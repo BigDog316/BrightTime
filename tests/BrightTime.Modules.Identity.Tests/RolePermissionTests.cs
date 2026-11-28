@@ -122,6 +122,10 @@ public sealed class RolePermissionTests
             (Permissions.Mentors.Search, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin, BrightTimeRoles.NetworkOrganiser]),
             // Training (D130): the county writes its courses.
             (Permissions.Courses.Author, [BrightTimeRoles.NetworkOrganiser]),
+            // The gig board (D131): organisations post and decide; mentors apply.
+            (Permissions.Gigs.Post, [BrightTimeRoles.ProviderAdmin, BrightTimeRoles.NetworkOrganiser]),
+            (Permissions.Gigs.Apply, [BrightTimeRoles.Mentor]),
+            (Permissions.Gigs.Decide, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin, BrightTimeRoles.NetworkOrganiser]),
         ];
         foreach ((string permission, string[] roles) in expected)
         {

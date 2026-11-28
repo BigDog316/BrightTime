@@ -1,0 +1,165 @@
+@page "/gigs/{GigId:guid}"
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Gigs
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    A gig as a mentor sees it (D131): what it asks and offers, how they match and why, and applying
+    with a note the organisation reads with their profile. Something flagged (a clearance or course
+    they don't hold yet) doesn't stop them applying; it has to be held before they start. An offer
+    is accepted or declined here, and an application can be withdrawn while it's still open.
+*@
+<PageTitle>@(_view?.Gig.Title ?? T["gigs.title"]) · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/gigs">@T["gigs.title"]</a></p>
+
+@if (_refused is not null)
+{
+    <h1>@T["gigs.title"]</h1>
+    <p>@_refused</p>
+}
+else if (_view is { } v)
+{
+    GigView g = v.Gig;
+    <h1 dir="auto">@g.Title</h1>
+    <p class="note" dir="auto">@g.Organisation</p>
+
+    @if (Done is { Length: > 0 } && T.Has("gigs.done." + Done))
+    {
+        <p class="notice success" role="status">@T["gigs.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    <p class="body" dir="auto">@g.Description</p>
+    <GigSummary Gig="@g" />
+
+    <section aria-labelledby="match-heading">
+        <h2 id="match-heading">@T["gigs.match.heading"]</h2>
+        <GigMatchView Match="@v.Match" ForMentor="true" />
+    </section>
+
+    @if (v.ApplicationState is { } state && state != GigApplicationStates.Withdrawn)
+    {
+        <section aria-labelledby="application-heading">
+            <h2 id="application-heading">@T["gigs.your_application"]</h2>
+            <p>@T["gigs.application." + state]</p>
+            @if (state == GigApplicationStates.Offered)
+            {
+                <p class="hint">@T["gigs.offer_hint"]</p>
+                <div class="actions">
+                    <form method="post" @formname="accept" @onsubmit="AcceptAsync" class="inline-form">
+                        <AntiforgeryToken />
+                        <button type="submit">@T["gigs.accept"]</button>
+                    </form>
+                    <form method="post" @formname="decline" @onsubmit="DeclineAsync" class="inline-form">
+                        <AntiforgeryToken />
+                        <button type="submit" class="secondary-button">@T["gigs.decline"]</button>
+                    </form>
+                </div>
+            }
+            @if (GigApplicationStates.Live.Contains(state))
+            {
+                <form method="post" @formname="withdraw" @onsubmit="WithdrawAsync" class="inline-form">
+                    <AntiforgeryToken />
+                    <button type="submit" class="secondary-button">@T["gigs.withdraw"]</button>
+                </form>
+            }
+        </section>
+    }
+    else if (g.Open)
+    {
+        <section aria-labelledby="apply-heading">
+            <h2 id="apply-heading">@T["gigs.apply"]</h2>
+            @if (!v.Match.Ready)
+            {
+                <p class="hint">@T["gigs.apply_flagged_hint"]</p>
+            }
+            <form method="post" @formname="apply" @onsubmit="ApplyAsync" class="message-form">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label for="cover-note">@T["gigs.cover_note"]</label>
+                    <p class="hint" id="cover-note-hint">@T["gigs.cover_note_hint"]</p>
+                    <textarea id="cover-note" name="note" rows="5" maxlength="@Gigs.MaxNote" dir="auto" aria-describedby="cover-note-hint"></textarea>
+                </div>
+                <button type="submit">@T["gigs.apply_button"]</button>
+            </form>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid GigId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private MentorGig? _view;
+    private string? _refused;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (!User.HasPermission(Permissions.Gigs.Apply))
+        {
+            _refused = T["gigs.denied"];
+            HttpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        Result<MentorGig> view = await Get<Gigs>().GigForMentorAsync(Actor, GigId);
+        if (view.IsSuccess)
+        {
+            _view = view.Value;
+        }
+        else if (view.Error.Kind == ErrorKind.NotFound)
+        {
+            Navigation.NotFound();
+        }
+        else
+        {
+            _refused = T.Error(view.Error);
+            HttpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        Result<Guid> applied = await Get<Gigs>().ApplyAsync(Actor, GigId, FormValue("note"));
+        Finish(applied.IsSuccess ? Result.Success() : Result.Failure(applied.Error!), "applied");
+    }
+
+    private async Task AcceptAsync() => Finish(await AnswerAsync((gigs, id) => gigs.AcceptAsync(Actor, id)), "accepted");
+
+    private async Task DeclineAsync() => Finish(await AnswerAsync((gigs, id) => gigs.DeclineAsync(Actor, id)), "declined");
+
+    private async Task WithdrawAsync() => Finish(await AnswerAsync((gigs, id) => gigs.WithdrawAsync(Actor, id)), "withdrawn");
+
+    private Task<Result> AnswerAsync(Func<Gigs, Guid, Task<Result>> answer) =>
+        _view?.ApplicationId is { } id
+            ? answer(Get<Gigs>(), id)
+            : Task.FromResult(Result.Failure(Error.NotFound("gigs.no_application", "There's no such application.")));
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/gigs/{GigId}?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

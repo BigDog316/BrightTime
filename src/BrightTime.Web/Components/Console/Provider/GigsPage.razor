@@ -1,0 +1,145 @@
+@page "/provider/orgs/{OrgId:guid}/gigs"
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Gigs
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    The organisation's gigs (D131): roles it offers the county's mentors, paid or not, each with how
+    many have applied and how many wait on a decision. Admins (gigs.post) begin new ones as drafts;
+    programme staff (gigs.decide) see the list to reach the applications.
+*@
+@if (Forbidden)
+{
+    <PageTitle>@T["site.denied.title"] · BrightTime</PageTitle>
+    <h1>@T["provider.gigs.denied"]</h1>
+    <p>@T["provider.gigs.denied_hint"] <a href="/provider">@T["provider.go_to_organisations"]</a></p>
+}
+else if (_rows is { } rows)
+{
+    <PageTitle>@T.Format("provider.gigs.title", ("organisation", _name)) · BrightTime</PageTitle>
+
+    <h1>@T.Format("provider.gigs.title", ("organisation", _name))</h1>
+    <OrgNav OrgId="@OrgId" Current="gigs" Role="@(RoleIn(Org) ?? "")" />
+    <p class="hint">@T["provider.gigs.intro"]</p>
+
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    @if (rows.Count == 0)
+    {
+        <p>@T["provider.gigs.none"]</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="queue">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["provider.gigs.col.title"]</th>
+                        <th scope="col">@T["provider.gigs.col.state"]</th>
+                        <th scope="col">@T["provider.gigs.col.openings"]</th>
+                        <th scope="col">@T["provider.gigs.col.applications"]</th>
+                        <th scope="col">@T["provider.gigs.col.waiting"]</th>
+                        <th scope="col">@T["provider.gigs.col.closes"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (GigRow g in rows)
+                    {
+                        <tr class="@(g.Status == GigStatuses.Closed ? "retired" : "")">
+                            <td><a href="/provider/orgs/@OrgId/gigs/@g.Id" dir="auto">@g.Title</a></td>
+                            <td>@T["gigs.status." + g.Status]</td>
+                            <td>@T.Format("gigs.openings_left", ("left", T.Number(Math.Max(0, g.Openings - g.Filled))), ("all", T.Number(g.Openings)))</td>
+                            <td>@T.Number(g.Applications)</td>
+                            <td>@T.Number(g.Waiting)</td>
+                            <td>@(g.ClosesOn is { } c ? T.DateShort(c) : T["provider.gigs.no_closing"])</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (_canPost)
+    {
+        <section aria-labelledby="new-heading">
+            <h2 id="new-heading">@T["provider.gigs.new"]</h2>
+            <form method="post" @formname="create" @onsubmit="CreateAsync" class="editor">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label for="gig-title">@T["provider.gigs.field.title"]</label>
+                    <input id="gig-title" name="title" type="text" maxlength="@Gigs.MaxTitle" required value="@_title" dir="auto" />
+                </div>
+                <div class="field">
+                    <label for="gig-description">@T["provider.gigs.field.description"]</label>
+                    <textarea id="gig-description" name="description" rows="5" maxlength="@Gigs.MaxDescription" required dir="auto">@_description</textarea>
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["provider.gigs.create"]</button>
+                </div>
+            </form>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid OrgId { get; set; }
+
+    private IReadOnlyList<GigRow>? _rows;
+    private string _name = "";
+    private bool _canPost;
+    private string? _problem;
+    private string? _title;
+    private string? _description;
+
+    private OrganisationId Org => new(OrgId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _canPost = await CanActForAsync(Org, Permissions.Gigs.Post, OrganisationRoles.Admin);
+        if (!_canPost && !await CanActForAsync(Org, Permissions.Gigs.Decide))
+        {
+            Forbid();
+            return;
+        }
+
+        _name = await Get<IDirectoryQueries>().GetOrganisationNameAsync(Org) ?? "";
+        _rows = await Get<Gigs>().ForOrganisationAsync(Org);
+    }
+
+    private async Task CreateAsync()
+    {
+        if (!_canPost)
+        {
+            Forbid();
+            return;
+        }
+
+        _title = FormValue("title");
+        _description = FormValue("description");
+        Result<Guid> made = await Get<Gigs>().SaveAsync(Org, null,
+            new GigInput(_title, _description, GigCompensation.Volunteer, null, null, null, null, null, 1, null, null, false, null, null), Actor);
+        if (!made.IsSuccess)
+        {
+            _problem = T.Error(made.Error);
+            return;
+        }
+
+        Navigation.NavigateTo($"/provider/orgs/{OrgId}/gigs/{made.Value}?done=created");
+    }
+}

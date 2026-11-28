@@ -1,0 +1,64 @@
+@* What a gig asks for and offers (D131), the same for the organisation and for mentors. *@
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Gigs
+@using BrightTime.Modules.Workforce.Training
+<dl class="facts">
+    <dt>@T["gigs.fact.pay"]</dt>
+    <dd>@Pay(Gig)</dd>
+    @if (Gig.HoursPerWeek is { } hours)
+    {
+        <dt>@T["gigs.fact.hours"]</dt>
+        <dd>@T.Number(hours)</dd>
+    }
+    @if (Gig.StartsOn is not null || Gig.EndsOn is not null)
+    {
+        <dt>@T["gigs.fact.dates"]</dt>
+        <dd>@Dates(Gig)</dd>
+    }
+    <dt>@T["gigs.fact.where"]</dt>
+    <dd>@(Gig.IsVirtual ? T["gigs.online"] : Gig.Neighbourhood ?? T["gigs.place_unsaid"])</dd>
+    <dt>@T["gigs.fact.openings"]</dt>
+    <dd>@T.Format("gigs.openings_left", ("left", T.Number(Math.Max(0, Gig.Openings - Gig.Filled))), ("all", T.Number(Gig.Openings)))</dd>
+    @if (Gig.Skills.Count > 0)
+    {
+        <dt>@T["gigs.fact.skills"]</dt>
+        <dd>@string.Join(", ", Gig.Skills.Select(s => s.Name))</dd>
+    }
+    @if (Gig.Courses.Count > 0)
+    {
+        <dt>@T["gigs.fact.courses"]</dt>
+        <dd>
+            @for (int i = 0; i < Gig.Courses.Count; i++)
+            {
+                CourseRef c = Gig.Courses[i];
+                @(i > 0 ? ", " : "")<a href="/training/@c.Slug" dir="auto">@c.Title</a>
+            }
+        </dd>
+    }
+    @if (Gig.ClosesOn is { } closes)
+    {
+        <dt>@T["gigs.fact.closes"]</dt>
+        <dd>@T.DateShort(closes)</dd>
+    }
+</dl>
+
+@code {
+    [Parameter, EditorRequired] public GigView Gig { get; set; } = default!;
+
+    private string Pay(GigView g) => g.CompensationKind switch
+    {
+        GigCompensation.Hourly when g.AmountCents is { } c => T.Format("gigs.pay.hourly", ("amount", T.Money(c))),
+        GigCompensation.Stipend when g.AmountCents is { } c && g.PayUnit is { } unit => T.Format("gigs.pay.stipend_per", ("amount", T.Money(c)), ("unit", T["gigs.unit." + unit])),
+        GigCompensation.Stipend when g.AmountCents is { } c => T.Format("gigs.pay.stipend", ("amount", T.Money(c))),
+        GigCompensation.CourseCredit => T["gigs.pay.course_credit"],
+        _ => T["gigs.pay.volunteer"],
+    };
+
+    private string Dates(GigView g) => (g.StartsOn, g.EndsOn) switch
+    {
+        ({ } s, { } e) => T.Range(T.DateShort(s), T.DateShort(e)),
+        ({ } s, null) => T.Format("gigs.from", ("date", T.DateShort(s))),
+        (null, { } e) => T.Format("gigs.until", ("date", T.DateShort(e))),
+        _ => "",
+    };
+}

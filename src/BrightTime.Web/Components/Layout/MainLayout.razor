@@ -17,6 +17,10 @@
             {
                 <a href="/mentor/profile">@T["site.nav.mentor_profile"]</a>
             }
+            @if (user.HasPermission(Permissions.Gigs.Apply))
+            {
+                <a href="/gigs">@T["site.nav.gigs"]</a>
+            }
             @if (TrainingRoles.Any(user.IsInRole))
             {
                 <a href="/training">@T["site.nav.training"]</a>

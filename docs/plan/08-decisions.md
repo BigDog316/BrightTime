@@ -4610,6 +4610,92 @@ Schema: `course.updated_at`, `course.published_at`, `ck_course_text`, `ck_course
 - `RolePermissionTests` and `SchemaDriftTests`; `ConsoleRouteMatrixTests` fills a course's page
   with an unseeded id, so the organiser gets not found there.
 
+### D131 — The gig board: posting, an explained match, applying and offers (**proposed**)
+
+M6's third slice. The `workforce` schema had gigs and applications, with a `match_explanation`
+column waiting for an explainable score. Sam chose on 2026-11-28: the gig board's posting and
+applying first, with a mentor missing a clearance or course allowed to apply, flagged.
+- **Organisations post gigs** (`/provider/orgs/{org}/gigs`, plan/04's `gigs.post` for the
+  organisation's admins):
+  - A gig has a title, what the mentor does, and its pay: volunteer, by the hour, a stipend (once,
+    or per session, week, month or project), or course credit.
+  - It also has hours a week, dates, openings, skills wanted, training required (published courses,
+    on top of the county's mentor requirements), online or a neighbourhood, and a last day to
+    apply.
+  - It's written as a draft, opened to mentors, paused and closed. A gig opens only with an opening
+    left and before its last day. A closed gig stays as it was.
+- **Mentors see open gigs** (`/gigs` and `/gigs/{id}` in the console, plan/04's `gigs.apply`):
+  - Open gigs of approved organisations, before their last day, best match first.
+  - Filtered by a skill, or online only.
+- **The match** is out of 100, and explains itself to both sides (`MatchExplanation`, kept in
+  `gig_application.match_explanation`):
+
+  | Factor | Points | How |
+  |---|---|---|
+  | Skills | 40 | in proportion to the gig's skills the mentor has |
+  | Time | 20 | 10 for giving free times; 10 when the gig's hours fit the hours they want |
+  | Place | 20 | online, and they'll meet online, or the same neighbourhood: 20. A neighbourhood not given on one side: 10. Another neighbourhood: 5. Online, and they won't meet online: 0 |
+  | Training | 20 | in proportion to the courses held: the gig's, and the county's blocking mentor courses (which count during their grace) |
+
+  - **Flagged, not scored:**
+    - a clearance the county requires that isn't current (judged as mentor search judges it, for
+      the mentor's organisations or the gig's);
+    - each required course not held.
+  - No sensitive attribute is an input (the column's comment says so).
+- **Applying:**
+  - With a note, and only with a mentor profile (`gigs.no_profile`).
+  - Flagged mentors can apply (Sam's choice). Both sides see what's missing, and the next slice's
+    assignment refuses until it's held.
+  - Once per gig (`gigs.already_applied`). Applying again after withdrawing starts afresh.
+  - The score at applying is kept.
+  - Young people don't apply (`gigs.adults_only`).
+- **Deciding** (plan/04's `gigs.decide`, the organisation's programme staff and admins):
+  - The applications, live ones first and best match first, each with the match as it stands now.
+    The score at applying shows too, when it differs.
+  - Shortlist, offer (needs an opening left, `gigs.full`) or reject, with a note the mentor sees.
+    Rejecting after an offer withdraws it.
+  - Reading the applications is audited (`workforce.gig_applications.read`), since they show
+    mentors' details.
+- **Answering** (the mentor):
+  - Accept an offer: it takes an opening in one statement, so two acceptances can't take the last.
+    The last opening fills the gig.
+  - Or decline it, or withdraw an application that's still open.
+- **API:**
+  - The organisation's: `GET`/`POST /org/{org}/gigs`, `GET`/`PUT /org/{org}/gigs/{id}`,
+    `POST …/{id}/status`, `GET …/{id}/applications`, and
+    `POST /org/{org}/gig-applications/{id}/decide`.
+  - The mentor's: `GET /gigs`, `GET /gigs/{id}`, `POST /gigs/{id}/apply`,
+    `GET /me/gig-applications`, and `POST …/{id}/accept`, `/decline` and `/withdraw`.
+
+  plan/05's `PATCH` for a gig is a `PUT`: it replaces the gig's fields.
+- **Audited:**
+  - `workforce.gig.saved` and `.status_set`;
+  - `workforce.gig_application.submitted`, `.decided`, `.accepted`, `.declined` and `.withdrawn`;
+  - `workforce.gig_applications.read`.
+- **Not in this** (the next slice):
+  - assignments, gated on clearance and training (`ck_gig_assignment_gates`, M6's acceptance
+    test);
+  - hours logging and approval;
+  - notices to either side;
+  - distance search (neighbourhoods only);
+  - gigs at a site or for a listing (the columns are kept);
+  - per-gig clearances beyond the county's;
+  - 16- and 17-year-old mentors (the schema allows a minimum age of 16; nobody under 18 applies yet).
+
+Schema: `gig.updated_at`, `ck_gig_text`, `ck_gig_hours`, `ck_gig_money`, `ck_gig_application_text`,
+`ck_gig_application_score`. Rebuild the compose volume. New permissions:
+- `gigs.post`: provider admins and network organisers;
+- `gigs.apply`: mentors;
+- `gigs.decide`: programme staff, provider admins and network organisers.
+
+Tests:
+- `GigsTests`: writing and opening a gig; a mentor's match of 80 with a missing clearance and course
+  flagged; applying anyway; applying twice refused; staff seeing and offering; accepting fills the
+  gig; a whole match once cleared and trained; someone not a mentor refused; another
+  organisation's staff refused;
+- `GigApiTests`: the API's side, through to a declined offer;
+- `RolePermissionTests`; `ConsoleRouteMatrixTests` fills a gig's page with an unseeded id.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

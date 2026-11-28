@@ -1,0 +1,353 @@
+@page "/provider/orgs/{OrgId:guid}/gigs/{GigId:guid}"
+@using System.Globalization
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Gigs
+@using BrightTime.Modules.Workforce.Training
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    One of the organisation's gigs (D131). Admins write it, open it to the county's mentors, pause
+    and close it. Programme staff and admins see who has applied, best match first, each with the
+    match as it stands now: its four factors and what's flagged (a clearance or course the mentor
+    doesn't hold yet). They shortlist, offer or reject, with a note the mentor sees.
+*@
+@if (Forbidden)
+{
+    <PageTitle>@T["site.denied.title"] · BrightTime</PageTitle>
+    <h1>@T["provider.gigs.denied"]</h1>
+    <p>@T["provider.gigs.denied_hint"] <a href="/provider">@T["provider.go_to_organisations"]</a></p>
+}
+else if (_gig is { } g)
+{
+    <PageTitle>@g.Title · BrightTime</PageTitle>
+
+    <p class="eyebrow"><a href="/provider/orgs/@OrgId/gigs">@T.Format("provider.gigs.title", ("organisation", g.Organisation))</a></p>
+    <h1 dir="auto">@g.Title</h1>
+    <OrgNav OrgId="@OrgId" Current="gigs" Role="@(RoleIn(Org) ?? "")" />
+    <p>@T["gigs.status." + g.Status]</p>
+
+    @if (Done is { Length: > 0 } && T.Has("provider.gigs.done." + Done))
+    {
+        <p class="notice success" role="status">@T["provider.gigs.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    <p class="body" dir="auto">@g.Description</p>
+    <GigSummary Gig="@g" />
+
+    @if (_canPost && g.Status != GigStatuses.Closed)
+    {
+        <section aria-labelledby="edit-heading">
+            <h2 id="edit-heading">@T["provider.gigs.edit"]</h2>
+            <form method="post" @formname="gig" @onsubmit="SaveAsync" class="editor">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label for="gig-title">@T["provider.gigs.field.title"]</label>
+                    <input id="gig-title" name="title" type="text" maxlength="@Gigs.MaxTitle" required value="@g.Title" dir="auto" />
+                </div>
+                <div class="field">
+                    <label for="gig-description">@T["provider.gigs.field.description"]</label>
+                    <textarea id="gig-description" name="description" rows="6" maxlength="@Gigs.MaxDescription" required dir="auto">@g.Description</textarea>
+                </div>
+                <div class="field">
+                    <label for="gig-pay">@T["provider.gigs.field.pay"]</label>
+                    <select id="gig-pay" name="compensation">
+                        @foreach (string kind in GigCompensation.All)
+                        {
+                            <option value="@kind" selected="@(g.CompensationKind == kind)">@T["gigs.compensation." + kind]</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="gig-amount">@T["provider.gigs.field.amount"]</label>
+                    <p class="hint" id="gig-amount-hint">@T["provider.gigs.field.amount_hint"]</p>
+                    <input id="gig-amount" name="amount" type="text" inputmode="decimal" value="@(g.AmountCents is { } cents ? (cents / 100m).ToString("0.00", CultureInfo.InvariantCulture) : "")" aria-describedby="gig-amount-hint" />
+                </div>
+                <div class="field">
+                    <label for="gig-unit">@T["provider.gigs.field.unit"]</label>
+                    <select id="gig-unit" name="unit">
+                        <option value="">@T["provider.gigs.unit_none"]</option>
+                        @foreach (string unit in GigCompensation.StipendUnits)
+                        {
+                            <option value="@unit" selected="@(g.PayUnit == unit)">@T["gigs.unit." + unit]</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="gig-hours">@T["provider.gigs.field.hours"]</label>
+                    <input id="gig-hours" name="hours" type="number" min="0.5" max="60" step="0.5" inputmode="decimal" value="@g.HoursPerWeek?.ToString(CultureInfo.InvariantCulture)" />
+                </div>
+                <div class="field">
+                    <label for="gig-starts">@T["provider.gigs.field.starts"]</label>
+                    <input id="gig-starts" name="starts" type="date" value="@g.StartsOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                </div>
+                <div class="field">
+                    <label for="gig-ends">@T["provider.gigs.field.ends"]</label>
+                    <input id="gig-ends" name="ends" type="date" value="@g.EndsOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                </div>
+                <div class="field">
+                    <label for="gig-openings">@T["provider.gigs.field.openings"]</label>
+                    <input id="gig-openings" name="openings" type="number" min="1" max="@Gigs.MaxOpenings" inputmode="numeric" required value="@g.Openings" />
+                </div>
+                <div class="field">
+                    <label for="gig-skills">@T["provider.gigs.field.skills"]</label>
+                    <select id="gig-skills" name="skill" multiple size="6">
+                        @foreach (VocabularyTerm s in _skills)
+                        {
+                            <option value="@s.Id" selected="@g.Skills.Any(x => x.Id == s.Id)">@s.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="gig-courses">@T["provider.gigs.field.courses"]</label>
+                    <p class="hint" id="gig-courses-hint">@T["provider.gigs.field.courses_hint"]</p>
+                    <select id="gig-courses" name="course" multiple size="4" aria-describedby="gig-courses-hint">
+                        @foreach (CourseRef c in _courses)
+                        {
+                            <option value="@c.Id" selected="@g.Courses.Any(x => x.Id == c.Id)">@c.Title</option>
+                        }
+                    </select>
+                </div>
+                <label class="check"><input type="checkbox" name="virtual" value="true" checked="@g.IsVirtual" /> @T["provider.gigs.field.virtual"]</label>
+                <div class="field">
+                    <label for="gig-hood">@T["provider.gigs.field.neighbourhood"]</label>
+                    <select id="gig-hood" name="neighbourhood">
+                        <option value="">@T["gigs.place_unsaid"]</option>
+                        @foreach (NeighbourhoodShape n in _hoods)
+                        {
+                            <option value="@n.Id" selected="@(g.NeighbourhoodId == n.Id)">@n.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="gig-closes">@T["provider.gigs.field.closes"]</label>
+                    <input id="gig-closes" name="closes" type="date" value="@g.ClosesOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["provider.gigs.save"]</button>
+                </div>
+            </form>
+
+            <div class="actions">
+                @if (g.Status is GigStatuses.Draft or GigStatuses.Paused)
+                {
+                    <form method="post" @formname="open" @onsubmit="() => StatusAsync(GigStatuses.Open)" class="inline-form">
+                        <AntiforgeryToken />
+                        <button type="submit">@T["provider.gigs.open"]</button>
+                    </form>
+                }
+                @if (g.Status == GigStatuses.Open)
+                {
+                    <form method="post" @formname="pause" @onsubmit="() => StatusAsync(GigStatuses.Paused)" class="inline-form">
+                        <AntiforgeryToken />
+                        <button type="submit" class="secondary-button">@T["provider.gigs.pause"]</button>
+                    </form>
+                }
+                <form method="post" @formname="close" @onsubmit="() => StatusAsync(GigStatuses.Closed)" class="inline-form">
+                    <AntiforgeryToken />
+                    <button type="submit" class="secondary-button">@T["provider.gigs.close"]</button>
+                </form>
+            </div>
+            <p class="hint">@T["provider.gigs.status_hint"]</p>
+        </section>
+    }
+
+    @if (_applications is { } applications)
+    {
+        <section aria-labelledby="applications-heading">
+            <h2 id="applications-heading">@T["provider.gigs.applications"] <span class="count">(@applications.Count)</span></h2>
+            @if (applications.Count == 0)
+            {
+                <p>@T["provider.gigs.applications_none"]</p>
+            }
+            else
+            {
+                <ol class="cards">
+                    @foreach (GigApplicationView a in applications)
+                    {
+                        GigApplicationView application = a;
+                        <li class="card">
+                            <h3 dir="auto">@a.MentorName</h3>
+                            @if (a.Headline is { Length: > 0 } headline)
+                            {
+                                <p class="lead" dir="auto">@headline</p>
+                            }
+                            <p class="note">
+                                @T["gigs.application." + a.State] · @T.Format("provider.gigs.applied_on", ("date", T.DateShort(a.AppliedAt)))
+                                @if (a.ScoreWhenApplied is { } then && then != a.Match.Score)
+                                {
+                                    @(" · ")@T.Format("provider.gigs.score_then", ("score", T.Number(then)))
+                                }
+                            </p>
+                            @if (a.CoverNote is { Length: > 0 } note)
+                            {
+                                <blockquote class="held-body" dir="auto">@note</blockquote>
+                            }
+                            @if (a.Email is { Length: > 0 } email)
+                            {
+                                <p><a href="mailto:@email">@email</a></p>
+                            }
+                            <GigMatchView Match="@a.Match" />
+                            @if (a.DecisionNote is { Length: > 0 } said)
+                            {
+                                <p>@T["provider.gigs.your_note"] <span dir="auto">@said</span></p>
+                            }
+                            @if (GigApplicationStates.Live.Contains(a.State))
+                            {
+                                <form method="post" @formname="@("decide-" + a.Id)" @onsubmit="() => DecideAsync(application)" class="reason-form">
+                                    <AntiforgeryToken />
+                                    <div class="field">
+                                        <label for="note-@a.Id">@T["provider.gigs.decision_note"]</label>
+                                        <textarea id="note-@a.Id" name="note" rows="2" maxlength="@Gigs.MaxDecisionNote" dir="auto"></textarea>
+                                    </div>
+                                    <div class="actions">
+                                        @if (a.State == GigApplicationStates.Submitted)
+                                        {
+                                            <button type="submit" name="decision" value="@GigDecisions.Shortlist" class="secondary-button">@T["provider.gigs.shortlist"]</button>
+                                        }
+                                        @if (a.State != GigApplicationStates.Offered)
+                                        {
+                                            <button type="submit" name="decision" value="@GigDecisions.Offer">@T["provider.gigs.offer"]</button>
+                                        }
+                                        <button type="submit" name="decision" value="@GigDecisions.Reject" class="secondary-button">@T[a.State == GigApplicationStates.Offered ? "provider.gigs.withdraw_offer" : "provider.gigs.reject"]</button>
+                                    </div>
+                                </form>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid OrgId { get; set; }
+
+    [Parameter] public Guid GigId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private GigView? _gig;
+    private IReadOnlyList<GigApplicationView>? _applications;
+    private IReadOnlyList<VocabularyTerm> _skills = [];
+    private IReadOnlyList<CourseRef> _courses = [];
+    private IReadOnlyList<NeighbourhoodShape> _hoods = [];
+    private bool _canPost;
+    private bool _canDecide;
+    private string? _problem;
+
+    private OrganisationId Org => new(OrgId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _canPost = await CanActForAsync(Org, Permissions.Gigs.Post, OrganisationRoles.Admin);
+        _canDecide = await CanActForAsync(Org, Permissions.Gigs.Decide);
+        if (!_canPost && !_canDecide)
+        {
+            Forbid();
+            return;
+        }
+
+        Gigs gigs = Get<Gigs>();
+        _gig = await gigs.GetAsync(Org, GigId);
+        if (_gig is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (_canPost)
+        {
+            _skills = await Get<ITaxonomyQueries>().GetVocabularyAsync(MentorVocabularies.Skill, T.Locale.Code);
+            _courses = await Get<Training>().PublishedAsync();
+            _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
+        }
+
+        // On a post too: a decision's form must be on the page for its handler to be found.
+        if (_canDecide)
+        {
+            Result<IReadOnlyList<GigApplicationView>> applications = await gigs.ApplicationsAsync(Org, GigId);
+            _applications = applications.IsSuccess ? applications.Value : [];
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!_canPost || _gig is null)
+        {
+            Forbid();
+            return;
+        }
+
+        var form = HttpContext.Request.Form;
+        int? amount = decimal.TryParse(FormValue("amount"), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal dollars)
+            ? (int)Math.Round(dollars * 100m) : null;
+        decimal? hours = decimal.TryParse(FormValue("hours"), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal h) ? h : null;
+        int openings = int.TryParse(FormValue("openings"), NumberStyles.None, CultureInfo.InvariantCulture, out int o) ? o : 0;
+        GigInput input = new(
+            FormValue("title"), FormValue("description"), FormValue("compensation"), amount, FormValue("unit"), hours,
+            Day("starts"), Day("ends"), openings,
+            [.. form["skill"].Select(s => Guid.TryParse(s, out Guid id) ? id : Guid.Empty).Where(id => id != Guid.Empty)],
+            [.. form["course"].Select(s => Guid.TryParse(s, out Guid id) ? id : Guid.Empty).Where(id => id != Guid.Empty)],
+            FormValue("virtual") == "true",
+            Guid.TryParse(FormValue("neighbourhood"), out Guid hood) ? hood : null,
+            Day("closes"));
+        Result<Guid> saved = await Get<Gigs>().SaveAsync(Org, GigId, input, Actor);
+        Finish(saved.IsSuccess ? Result.Success() : Result.Failure(saved.Error!), "saved");
+    }
+
+    private async Task StatusAsync(string status)
+    {
+        if (!_canPost)
+        {
+            Forbid();
+            return;
+        }
+
+        Finish(await Get<Gigs>().SetStatusAsync(Org, GigId, status), status);
+    }
+
+    private async Task DecideAsync(GigApplicationView application)
+    {
+        if (!_canDecide)
+        {
+            Forbid();
+            return;
+        }
+
+        string decision = FormValue("decision");
+        Finish(await Get<Gigs>().DecideAsync(Org, application.Id, decision, FormValue("note"), Actor), decision);
+    }
+
+    private DateOnly? Day(string name) =>
+        DateOnly.TryParseExact(FormValue(name), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly d) ? d : null;
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/provider/orgs/{OrgId}/gigs/{GigId}?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

@@ -97,6 +97,9 @@ public sealed record RequiredCourse(
 /// <summary>Someone's training against what the county requires of their roles; <see cref="Current"/> when every blocking course counts.</summary>
 public sealed record TrainingStatus(IReadOnlyList<RequiredCourse> Required, bool Current);
 
+/// <summary>A published course, by id, address and title: what a gig can require (D131).</summary>
+public sealed record CourseRef(Guid Id, string Slug, string Title);
+
 /// <summary>
 /// The county's training catalogue (M6, D130). The county's organisers write courses, unit by unit,
 /// and publish them; a published course's units are fixed, since people's progress is kept against
@@ -578,6 +581,37 @@ public sealed partial class Training(
         return new HashSet<Guid>(people.Where(p => blocking.All(b =>
             Standing(taken.GetValueOrDefault((p, b.CourseId)), b.GraceDays, since[p], today).Current)));
     }
+
+    /// <summary>Of these courses, the published ones, in title order: what a gig may require (D131).</summary>
+    public Task<IReadOnlyList<CourseRef>> PublishedAsync(IReadOnlyCollection<Guid>? only = null, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<CourseRef>>(async ct =>
+        {
+            IQueryable<CourseRecord> published = db.Courses.AsNoTracking().Where(c => c.Status == CourseStatuses.Published);
+            if (only is not null)
+            {
+                List<Guid> ids = [.. only];
+                published = published.Where(c => ids.Contains(c.Id));
+            }
+
+            return await published.OrderBy(c => c.Title).ThenBy(c => c.Id).Select(c => new CourseRef(c.Id, c.Slug, c.Title)).ToListAsync(ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    /// <summary>Of these courses, the ones this person has completed and whose completion still counts (D131).</summary>
+    public Task<IReadOnlySet<Guid>> HeldAsync(UserId user, IReadOnlyCollection<Guid> courses, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlySet<Guid>>(async ct =>
+        {
+            if (courses.Count == 0)
+            {
+                return new HashSet<Guid>();
+            }
+
+            List<Guid> ids = [.. courses];
+            DateOnly today = Today;
+            List<Guid> held = await db.CourseEnrollments.AsNoTracking()
+                .Where(e => e.UserId == user.Value && ids.Contains(e.CourseId) && e.CompletedAt != null && (e.ExpiresOn == null || e.ExpiresOn >= today))
+                .Select(e => e.CourseId).ToListAsync(ct).ConfigureAwait(false);
+            return new HashSet<Guid>(held);
+        }, cancellationToken);
 
     // ---- helpers -----------------------------------------------------------------------------
 

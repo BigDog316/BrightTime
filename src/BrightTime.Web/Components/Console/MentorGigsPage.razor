@@ -1,0 +1,140 @@
+@page "/gigs"
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Gigs
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    The gig board as a mentor sees it (D131): open gigs at the county's organisations, best match
+    first, each with its score and what's flagged, and the mentor's own applications with where they
+    stand. An offer is answered here or on the gig's page.
+*@
+<PageTitle>@T["gigs.title"] · BrightTime</PageTitle>
+
+<h1>@T["gigs.title"]</h1>
+
+@if (_refused is not null)
+{
+    <p>@_refused</p>
+}
+else
+{
+    <p class="hint">@T["gigs.intro"]</p>
+
+    @if (Done is { Length: > 0 } && T.Has("gigs.done." + Done))
+    {
+        <p class="notice success" role="status">@T["gigs.done." + Done]</p>
+    }
+    @if (_mine.Count > 0)
+    {
+        <section aria-labelledby="mine-heading">
+            <h2 id="mine-heading">@T["gigs.mine"]</h2>
+            <ul class="plain-list">
+                @foreach (MyGigApplication a in _mine)
+                {
+                    <li>
+                        <a href="/gigs/@a.Gig.Id" dir="auto">@a.Gig.Title</a> · <span dir="auto">@a.Gig.Organisation</span> · @T["gigs.application." + a.State]
+                        @if (a.DecisionNote is { Length: > 0 } note)
+                        {
+                            <p class="note">@T["gigs.their_note"] <span dir="auto">@note</span></p>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <form method="get" class="filters" action="/gigs">
+        <div class="field">
+            <label for="gig-skill">@T["gigs.filter.skill"]</label>
+            <select id="gig-skill" name="skill">
+                <option value="">@T["gigs.filter.any"]</option>
+                @foreach (VocabularyTerm s in _skills)
+                {
+                    <option value="@s.Id" selected="@(Skill == s.Id)">@s.Name</option>
+                }
+            </select>
+        </div>
+        <label class="check"><input type="checkbox" name="virtual" value="true" checked="@(Virtual == true)" /> @T["gigs.filter.online_only"]</label>
+        <button type="submit">@T["gigs.filter.find"]</button>
+    </form>
+
+    <section aria-labelledby="board-heading">
+        <h2 id="board-heading">@T["gigs.board"] <span class="count">(@_board.Count)</span></h2>
+        @if (_board.Count == 0)
+        {
+            <p>@T["gigs.board_none"]</p>
+        }
+        else
+        {
+            <ul class="cards">
+                @foreach (MentorGig m in _board)
+                {
+                    <li class="card">
+                        <h3><a href="/gigs/@m.Gig.Id" dir="auto">@m.Gig.Title</a></h3>
+                        <p class="note" dir="auto">@m.Gig.Organisation</p>
+                        <p>
+                            <strong>@T.Format("gigs.match.score", ("score", T.Number(m.Match.Score)))</strong>
+                            @if (!m.Match.Ready)
+                            {
+                                @(" · ")@T["gigs.match.flagged"]
+                            }
+                            @if (m.ApplicationState is { } state)
+                            {
+                                @(" · ")@T["gigs.application." + state]
+                            }
+                        </p>
+                        <GigSummary Gig="@m.Gig" />
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "skill")] public Guid? Skill { get; set; }
+
+    [SupplyParameterFromQuery(Name = "virtual")] public bool? Virtual { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<MentorGig> _board = [];
+    private IReadOnlyList<MyGigApplication> _mine = [];
+    private IReadOnlyList<VocabularyTerm> _skills = [];
+    private string? _refused;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (!User.HasPermission(Permissions.Gigs.Apply))
+        {
+            _refused = T["gigs.denied"];
+            HttpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        Gigs gigs = Get<Gigs>();
+        Result<IReadOnlyList<MentorGig>> board = await gigs.BoardAsync(Actor, Skill, Virtual == true);
+        if (!board.IsSuccess)
+        {
+            _refused = T.Error(board.Error);
+            HttpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        _board = board.Value;
+        _mine = await gigs.MineAsync(Actor);
+        _skills = await Get<ITaxonomyQueries>().GetVocabularyAsync(MentorVocabularies.Skill, T.Locale.Code);
+    }
+}

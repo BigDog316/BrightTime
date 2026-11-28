@@ -174,7 +174,97 @@ public sealed class TrainingRequirementRecord
     public short GraceDays { get; set; }
 }
 
-/// <summary>The Workforce module's context (M6): mentors (D129) and training (D130).</summary>
+/// <summary>A role an organisation offers mentors (<c>workforce.gig</c>, D131).</summary>
+public sealed class GigRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid OrgId { get; init; }
+
+    /// <summary>The schema's, unused so far: a gig at one of the organisation's sites.</summary>
+    public Guid? SiteId { get; init; }
+
+    /// <summary>The schema's, unused so far: the listing the gig serves.</summary>
+    public Guid? ListingId { get; init; }
+
+    public required string Title { get; set; }
+
+    public required string Description { get; set; }
+
+    public required string CompensationKind { get; set; }
+
+    public int? PayRateCents { get; set; }
+
+    public string? PayUnit { get; set; }
+
+    public int? StipendCents { get; set; }
+
+    public decimal? HoursPerWeek { get; set; }
+
+    public DateOnly? StartsOn { get; set; }
+
+    public DateOnly? EndsOn { get; set; }
+
+    public short Openings { get; set; } = 1;
+
+    public short FilledCount { get; set; }
+
+    public Guid[] RequiredSkillTermIds { get; set; } = [];
+
+    /// <summary>The schema's, unused so far: the county's required clearances apply to every gig.</summary>
+    public string[] RequiredClearances { get; set; } = [];
+
+    public Guid[] RequiredCourseIds { get; set; } = [];
+
+    public short MinAge { get; set; } = 18;
+
+    public bool IsVirtual { get; set; }
+
+    public Guid? NeighbourhoodId { get; set; }
+
+    public required string Status { get; set; }
+
+    public DateTimeOffset? ClosesAt { get; set; }
+
+    public Guid? CreatedBy { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A mentor's application for a gig (<c>workforce.gig_application</c>), with the match as it stood when they applied.</summary>
+public sealed class GigApplicationRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid GigId { get; init; }
+
+    public Guid MentorUserId { get; init; }
+
+    public string? CoverNote { get; set; }
+
+    public decimal? MatchScore { get; set; }
+
+    /// <summary>The match's factors, as JSON (D131's <c>MatchExplanation</c>).</summary>
+    public string MatchExplanation { get; set; } = "{}";
+
+    public required string State { get; set; }
+
+    public DateTimeOffset AppliedAt { get; set; }
+
+    public DateTimeOffset? DecidedAt { get; set; }
+
+    public Guid? DecidedBy { get; set; }
+
+    public string? DecisionNote { get; set; }
+}
+
+/// <summary>The Workforce module's context (M6): mentors (D129), training (D130) and the gig board (D131).</summary>
 public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> options, ITenantContext tenantContext)
     : BrightTimeDbContext(options, tenantContext)
 {
@@ -196,6 +286,10 @@ public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> opti
     public DbSet<CourseUnitProgressRecord> UnitProgress => Set<CourseUnitProgressRecord>();
 
     public DbSet<TrainingRequirementRecord> TrainingRequirements => Set<TrainingRequirementRecord>();
+
+    public DbSet<GigRecord> Gigs => Set<GigRecord>();
+
+    public DbSet<GigApplicationRecord> GigApplications => Set<GigApplicationRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -255,6 +349,25 @@ public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> opti
         {
             b.ToTable("training_requirement");
             b.HasKey(x => new { x.TenantId, x.AppliesTo, x.CourseId });
+        });
+
+        modelBuilder.Entity<GigRecord>(b =>
+        {
+            b.ToTable("gig");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.HoursPerWeek).HasPrecision(4, 1);
+            b.HasIndex(x => x.OrgId);
+        });
+
+        modelBuilder.Entity<GigApplicationRecord>(b =>
+        {
+            b.ToTable("gig_application");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.MatchScore).HasPrecision(5, 2);
+            b.Property(x => x.MatchExplanation).HasColumnType("jsonb");
+            b.HasIndex(x => new { x.GigId, x.MentorUserId }).IsUnique();
         });
 
         modelBuilder.ApplySnakeCaseNames();

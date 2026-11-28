@@ -389,11 +389,12 @@ public sealed class Mentors(
 
 public static class WorkforceServices
 {
-    /// <summary>The Workforce module's services (M6): mentors (D129) and training (D130). Needs the Workforce context, Directory's queries and its clearance gate.</summary>
+    /// <summary>The Workforce module's services (M6): mentors (D129), training (D130) and the gig board (D131). Needs the Workforce context, Directory's queries and its clearance gate.</summary>
     public static IServiceCollection AddWorkforce(this IServiceCollection services)
     {
         services.AddScoped<Mentors>();
         services.AddScoped<Training.Training>();
+        services.AddScoped<Gigs.Gigs>();
         return services;
     }
 }

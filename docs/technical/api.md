@@ -191,6 +191,16 @@ The owner alone reads or changes a family profile.
 | `GET /courses` | The county's published courses (D130), for adults with a role at an organisation: each with `units`, `done`, `state` (`not_started`, `in_progress`, `completed`, `expired`), `expiresOn` and `required`. A young person is refused (`training.adults_only`), as is someone with no role (`training.no_role`) |
 | `GET /courses/{slug}` | A published course with its units (`title`, `body` in plain Markdown, `link`, `minutes`), the units the caller has `done`, `state`, `completedAt` and `expiresOn` |
 | `PUT /courses/{courseId}/units/{unitId}/complete` | Marks a unit done, starting the course if need be; the last one completes it until today plus its validity. A unit of a run-out completion starts it again. Answers as `GET /courses/{slug}` |
+| `GET`, `POST /org/{orgId}/gigs` | The organisation's gigs (D131), for its admins with `gigs.post` (`POST`, and `GET`) or staff with `gigs.decide` (`GET`). `POST` takes `title`, `description`, `compensationKind` (`volunteer`, `hourly`, `stipend`, `course_credit`), `amountCents` (the hourly rate or stipend), `payUnit` (a stipend's `session`, `week`, `month` or `project`), `hoursPerWeek`, `startsOn`, `endsOn`, `openings`, `skills`, `courses`, `isVirtual`, `neighbourhoodId` and `closesOn`; answers `201` with `id`. A new gig is a draft |
+| `GET`, `PUT /org/{orgId}/gigs/{id}` | One gig; `PUT` replaces its fields as `POST` takes them. A closed gig is refused (`gigs.closed`) |
+| `POST /org/{orgId}/gigs/{id}/status` | `{ status }`: `open` (from a draft or paused, with an opening left and before its last day), `paused` (from open) or `closed` |
+| `GET /org/{orgId}/gigs/{id}/applications` | For staff with `gigs.decide`: each application with the mentor's name, headline, email address and note, its `state`, and the `match` now (`score`, `explanation`: `factors`, `skillsMatched`, `skillsMissing`, `coursesMissing`, `cleared`, `hasFreeTimes`, `hoursFit`, `place`), with `scoreWhenApplied`. Audited |
+| `POST /org/{orgId}/gig-applications/{id}/decide` | `{ decision, note }`: `shortlist`, `offer` (needs an opening left) or `reject`; the mentor sees the note |
+| `GET /gigs` | For mentors with `gigs.apply`: open gigs, best match first, `?skill=&virtual=`; each with `gig`, `match`, and the caller's `applicationId` and `applicationState` |
+| `GET /gigs/{id}` | An open gig, or one the mentor applied for, with their match |
+| `POST /gigs/{id}/apply` | `{ coverNote }`; needs a mentor profile (`gigs.no_profile`); once per gig (`gigs.already_applied`); answers `201` with `id`. A missing clearance or course doesn't stop it |
+| `GET /me/gig-applications` | The mentor's applications, newest first, with their gigs |
+| `POST /me/gig-applications/{id}/accept`, `/decline`, `/withdraw` | Accepting or declining an offer (accepting takes an opening; `gigs.full` when none is left), or withdrawing an application still open |
 | `GET /me/training` | `{ required: [...], current }`: each course the caller's roles require, with `appliesTo`, `isBlocking`, `state`, `expiresOn`, `dueBy` and `current`; `current` when every blocking course counts |
 
 ## Messages and devices

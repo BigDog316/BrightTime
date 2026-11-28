@@ -227,6 +227,11 @@ create table gig (
   closes_at     timestamptz,
   created_by    uuid references identity.app_user(id),
   created_at    timestamptz not null default now(),
+  -- When it was last changed (D131).
+  updated_at    timestamptz not null default now(),
+  constraint ck_gig_text check (length(btrim(title)) between 1 and 120 and length(btrim(description)) between 1 and 4000),
+  constraint ck_gig_hours check (hours_per_week is null or hours_per_week between 0.5 and 60),
+  constraint ck_gig_money check ((pay_rate_cents is null or pay_rate_cents between 0 and 100000000) and (stipend_cents is null or stipend_cents between 0 and 100000000)),
   constraint ck_gig_compensation check (compensation_kind in ('hourly','stipend','volunteer','course_credit')),
   constraint ck_gig_pay check (
     case compensation_kind
@@ -259,6 +264,8 @@ create table gig_application (
   decided_by    uuid references identity.app_user(id),
   decision_note text,
   constraint ux_gig_application unique (gig_id, mentor_user_id),
+  constraint ck_gig_application_text check ((cover_note is null or length(cover_note) <= 2000) and (decision_note is null or length(decision_note) <= 1000)),
+  constraint ck_gig_application_score check (match_score is null or match_score between 0 and 100),
   constraint ck_gig_application_state check (state in
     ('submitted','shortlisted','interviewing','offered','accepted','declined','withdrawn','rejected'))
 );

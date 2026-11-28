@@ -393,6 +393,24 @@ they're free, who they mentor with, and their email address to get in touch. A m
 clearance lapses drops out of the search by itself. Each also says whether their training is up to
 date with what the county requires of mentors.
 
+## Gigs
+
+**Gigs** are roles you offer the county's mentors, paid or not. Admins write one on the **Gigs**
+page: what the mentor does, the pay (volunteer, by the hour, a stipend, or course credit), hours a
+week, dates, openings, the skills you want, training required on top of what the county asks of
+every mentor, online or a neighbourhood, and the last day to apply. **Open to mentors** puts it on
+the board; **Pause** takes it off for now; **Close the gig** ends it.
+
+Programme staff and admins see who has applied, the best match first. Each match is out of 100 and
+says why: skills, time, place and training. It also says if the mentor isn't cleared yet, or hasn't
+done the training required. They can still apply, but they can't start until it's sorted. Shortlist,
+**Offer the gig** or **Don't take forward**, with a note the mentor sees. When a mentor accepts, they
+take one of the openings; the last one fills the gig.
+
+As a mentor, **Gigs** (at the top of the console) shows open gigs, the best match for you first.
+Open one to see why it matches, and apply with a note; the organisation reads it with your mentor
+profile. Answer an offer there, or withdraw your application while it's still open.
+
 ## Training
 
 **Training** (at the top of the console) is the county's courses for the adults who work with young

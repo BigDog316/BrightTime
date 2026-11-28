@@ -134,6 +134,18 @@ public static class Permissions
         public const string Search = "mentors.search";
     }
 
+    public static class Gigs
+    {
+        /// <summary>Posting the organisation's gigs, opening, pausing and closing them (docs/plan/04, D131): its admins, and the county's organisers.</summary>
+        public const string Post = "gigs.post";
+
+        /// <summary>Applying for gigs, and answering offers (docs/plan/04, D131): mentors.</summary>
+        public const string Apply = "gigs.apply";
+
+        /// <summary>Shortlisting, offering and rejecting applications for the organisation's gigs (docs/plan/04, D131): its programme staff and admins, and the county's organisers.</summary>
+        public const string Decide = "gigs.decide";
+    }
+
     public static class Courses
     {
         /// <summary>Writing the county's training courses, and requiring them of roles (docs/plan/04, D130): the county's network organisers.</summary>
@@ -267,6 +279,7 @@ public static class Permissions
         Showcase.Approve,
         Mentors.ManageOwnProfile, Mentors.Search,
         Courses.Author,
+        Gigs.Post, Gigs.Apply, Gigs.Decide,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

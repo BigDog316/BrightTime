@@ -1,0 +1,44 @@
+@* Why a mentor and a gig match as they do (D131): the score, its four factors, and what's flagged. Shown to both sides. *@
+@using BrightTime.Modules.Workforce.Gigs
+<div class="match">
+    <p><strong>@T.Format("gigs.match.score", ("score", T.Number(Match.Score)))</strong></p>
+    <ul class="plain-list">
+        @foreach (MatchFactor f in Match.Explanation.Factors)
+        {
+            <li>@T.Format("gigs.match.factor", ("factor", T["gigs.match." + f.Key]), ("points", T.Number(f.Points)), ("max", T.Number(f.Max)))@(" · ")@Detail(f.Key)</li>
+        }
+    </ul>
+    @if (!Match.Explanation.Cleared)
+    {
+        <p class="notice warning">@T[ForMentor ? "gigs.match.not_cleared_you" : "gigs.match.not_cleared"]</p>
+    }
+    @if (Match.Explanation.CoursesMissing.Count > 0)
+    {
+        <p class="notice warning">@T.Format(ForMentor ? "gigs.match.courses_missing_you" : "gigs.match.courses_missing", ("courses", string.Join(", ", Match.Explanation.CoursesMissing)))</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GigMatch Match { get; set; } = default!;
+
+    /// <summary>Worded to the mentor ("you") rather than about them.</summary>
+    [Parameter] public bool ForMentor { get; set; }
+
+    private string Detail(string key)
+    {
+        MatchExplanation e = Match.Explanation;
+        return key switch
+        {
+            "skills" when e.SkillsMatched.Count == 0 && e.SkillsMissing.Count == 0 => T["gigs.match.skills_none_asked"],
+            "skills" => string.Join(" · ", new[]
+            {
+                e.SkillsMatched.Count > 0 ? T.Format("gigs.match.skills_has", ("skills", string.Join(", ", e.SkillsMatched))) : null,
+                e.SkillsMissing.Count > 0 ? T.Format("gigs.match.skills_lacks", ("skills", string.Join(", ", e.SkillsMissing))) : null,
+            }.Where(s => s is not null)),
+            "schedule" => T[e.HasFreeTimes ? "gigs.match.free_times" : "gigs.match.no_free_times"] + " · " + T[e.HoursFit ? "gigs.match.hours_fit" : "gigs.match.hours_over"],
+            "place" => T["gigs.match.place." + e.Place],
+            "training" => e.CoursesMissing.Count == 0 ? T["gigs.match.training_held"] : T["gigs.match.training_missing"],
+            _ => "",
+        };
+    }
+}

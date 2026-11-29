@@ -415,10 +415,18 @@ just after midnight, an assignment whose clearance or training has run out is su
 the mentor are told. **Resume** it once that's put right. When it's over, **Mark completed**, or
 **End early** to free the opening for someone else.
 
+Mentors log the hours they work on the gig. **Hours** lists those waiting for you, the longest
+waiting first: approve each, or all of a mentor's at once, or reject one with a reason, which the
+mentor is told. They can change it and send it again. Approved hours are fixed, and each assignment
+shows its total. You can't approve your own hours: someone else in the organisation does.
+
 As a mentor, **Gigs** (at the top of the console) shows open gigs, the best match for you first.
 Open one to see why it matches, and apply with a note; the organisation reads it with your mentor
 profile. Answer an offer there, or withdraw your application while it's still open. Once you've
-accepted, your assignment shows there too: on the gig, or suspended and why.
+accepted, your assignment shows there too: on the gig, or suspended and why. Log your hours on the
+gig's page, a day at a time, for any day from the start, and for two weeks after it ends. The
+organisation approves them; if it rejects some, it says why, and you can change them and send them
+again. You can't log hours while the assignment is suspended.
 
 ## Training
 

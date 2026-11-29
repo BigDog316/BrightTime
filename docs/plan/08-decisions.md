@@ -4803,6 +4803,89 @@ Tests:
 - `TrainingTests` and `MentorsTests` now compare against the county's date. Before, they failed
   between about 7 p.m. and midnight in New York, when the database's UTC date is already tomorrow.
 
+### D133 — Hours: logged by the mentor, approved by the organisation (**proposed**)
+
+M6's fifth slice, and the last of the gig board. The schema had `hours_log`, and plan/04 had
+`hours.log` (mentors, their own) and `hours.approve` (an organisation's programme staff and
+admins). Sam chose on 2026-11-28 three things:
+- logging on an active assignment, and for 14 days after it ends;
+- approving or rejecting with a reason, with the mentor able to change a waiting or rejected entry;
+- totals on each assignment and for the mentor, with funder reporting left to Q10.
+
+- **Logging** (the mentor's gig page `/gigs/{id}`, `hours.log`):
+  - **Which days:** on an active assignment, a day from its start to today, at most 60 days back.
+    Once it has ended, for 14 more days, a day up to its last (`hours.day`). Not while it's
+    suspended (`hours.suspended`): logging is part of the youth-facing work the suspension stops.
+    Past the 14 days its hours are closed (`hours.closed`).
+  - **What:** the day, the hours (to the quarter hour in the console; minutes in the API, 1 to
+    960), what they did (optional, up to 100 characters) and a note for the organisation.
+  - **Limits:** one entry per day and activity (`hours.duplicate`, `ux_hours_log_day`, now
+    `nulls not distinct` so a day has one entry with no activity). No more than 16 hours on a day,
+    all activities together (`hours.day_total`).
+  - Each entry shows waiting, approved or rejected, with the organisation's reason.
+- **Changing:** the mentor changes a waiting or rejected entry on the same rules, which sends it
+  again (the rejection is cleared, `submitted_at` is now). They can withdraw one too, even while
+  the assignment is suspended or closed, since that only takes it away. An approved entry is fixed
+  (`hours.approved`).
+- **Approving** (`/provider/orgs/{org}/hours`, `hours.approve`, the organisation's programme staff
+  and admins; a new **Hours** tab):
+  - The page lists the assignments with hours waiting, the longest waiting first, each entry with
+    its day, hours, activity and note. `?assignment=` shows one assignment's hours, all of them.
+    The gig's page links there from each assignment.
+  - Staff approve an entry, or all of an assignment's waiting ones at once. They reject one with a
+    reason (`hours.reason`, up to 1000 characters), and the mentor gets an inbox notice
+    (`notify.hours.rejected`, kind `gig_decision`) linking to the gig's page.
+  - **No one decides on their own hours** (`hours.own`): a member of staff who is also the mentor
+    sees them marked as theirs, without the buttons.
+  - A decided entry isn't decided again (`hours.decided`); a rejected one comes back when the
+    mentor changes it.
+  - The county's organisers don't approve hours (plan/04 gives them `gigs.decide`, not
+    `hours.approve`).
+- **Totals:** every assignment carries `approvedMinutes` and `pendingMinutes`. Both sides see them
+  on the assignment, and the mentor sees the hours approved on all their assignments on `/gigs`.
+  Reports to funders wait on Q10.
+- **API:**
+  - The mentor's:
+    - `GET /me/assignments/{id}/hours` (`entries`, `logFrom`, `logUntil`, `closed`);
+    - `POST /me/assignments/{id}/hours` (`{ workedOn, minutes, activity, note }`, `201`);
+    - `PUT /me/hours/{id}` and `DELETE /me/hours/{id}`.
+  - The organisation's:
+    - `GET /org/{org}/hours` (assignments with their `pending` entries);
+    - `GET /org/{org}/gig-assignments/{id}/hours`;
+    - `POST /org/{org}/gig-assignments/{id}/hours/approve` (`{ count }`);
+    - `POST /org/{org}/hours/{id}/approve` and `POST /org/{org}/hours/{id}/reject` (`{ reason }`).
+  - `GET /me/assignments` gains the totals.
+- **Audited:** `workforce.hours.logged`, `.edited`, `.withdrawn`, `.approved` and `.rejected`,
+  each naming the entry, the assignment and the mentor.
+- **Not in this:**
+  - pay: a stipend gig's hours aren't turned into money, and nothing is exported;
+  - hours on the portfolio or a mentor credential (training credentials come later in M6);
+  - a reminder to staff about hours waiting.
+
+Schema: on `hours_log`:
+- the new columns `updated_at`, `rejected_by` and `rejected_at`;
+- the checks `ck_hours_text`, `ck_hours_approved`, `ck_hours_rejected` (who, when and why
+  together) and `ck_hours_decided` (never both approved and rejected);
+- `ux_hours_log_day` now `nulls not distinct`;
+- `ix_hours_log_approval`, now only undecided entries.
+
+Rebuild the compose volume. New permissions: `hours.log` (mentors) and `hours.approve`
+(programme staff and provider admins), as plan/04 has them.
+
+Tests:
+- `GigHoursTests`:
+  - the days open for logging: active, before the start, suspended, in the grace and after it;
+  - a mentor logging hours, refused a second entry for the day and activity, a day before the
+    start, and more than 16 hours on a day;
+  - staff seeing them waiting, rejecting with a reason (noticed and audited), the mentor seeing
+    why and changing the entry, which sends it again;
+  - no one approving their own hours;
+  - staff approving all at once, both sides seeing the total, and approved hours fixed;
+  - a suspended assignment taking no hours, with a waiting entry still withdrawn;
+  - an outsider and the mentor refused the organisation's hours page.
+- `GigHoursApiTests`: the API's side, from logging to an approved entry that can't change.
+- `RolePermissionTests`.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

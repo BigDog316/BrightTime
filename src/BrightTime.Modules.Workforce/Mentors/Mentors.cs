@@ -396,6 +396,7 @@ public static class WorkforceServices
         services.AddScoped<Training.Training>();
         services.AddScoped<Gigs.Gigs>();
         services.AddScoped<Gigs.Assignments>();
+        services.AddScoped<Gigs.HoursLog>();
         return services;
     }
 }

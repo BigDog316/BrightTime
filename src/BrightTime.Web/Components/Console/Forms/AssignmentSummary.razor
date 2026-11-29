@@ -1,4 +1,4 @@
-@* Where an assignment stands (D132): its status and days, when its gates were last checked, and why it's suspended. Shown to both sides. *@
+@* Where an assignment stands (D132): its status and days, when its gates were last checked, why it's suspended, and its hours (D133). Shown to both sides. *@
 @using BrightTime.Modules.Workforce.Contracts
 @using BrightTime.Modules.Workforce.Gigs
 <p>
@@ -32,6 +32,16 @@ else if (Assignment.Status == GigAssignmentStatuses.Active && !ForMentor && Assi
 @if (Assignment.EndNote is { Length: > 0 } note)
 {
     <p class="note">@T["gigs.assignment.end_note"] <span dir="auto">@note</span></p>
+}
+@if (Assignment.ApprovedMinutes > 0 || Assignment.PendingMinutes > 0)
+{
+    <p>
+        @T.Format("hours.approved_total", ("hours", HoursAmount.Of(T, Assignment.ApprovedMinutes)))
+        @if (Assignment.PendingMinutes > 0)
+        {
+            @(" · ")@T.Format("hours.pending_total", ("hours", HoursAmount.Of(T, Assignment.PendingMinutes)))
+        }
+    </p>
 }
 
 @code {

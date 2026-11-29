@@ -200,7 +200,16 @@ The owner alone reads or changes a family profile.
 | `POST /org/{orgId}/gig-applications/{id}/start` | `{ startsOn }`, from 30 days ago to a year ahead: starts an accepted offer as an assignment, once the mentor is cleared for the organisation (its record or a county-wide one; `gigs.not_cleared`) and holds the training required (`gigs.not_trained`); answers `201` with `id`. Once per offer (`gigs.already_started`) |
 | `POST /org/{orgId}/gig-assignments/{id}/resume` | Makes a suspended assignment active again once both gates hold |
 | `POST /org/{orgId}/gig-assignments/{id}/end` | `{ outcome, endedOn, note }`: `completed` or `ended_early`, from its start to today. Ending early gives the opening back |
-| `GET /me/assignments` | The mentor's assignments, running first, each with its gig, organisation and status |
+| `GET /me/assignments` | The mentor's assignments, running first, each with its gig, organisation and status, and its hours `approvedMinutes` and `pendingMinutes` (D133) |
+| `GET /me/assignments/{id}/hours` | One of the mentor's assignments with its hours, newest day first (each with `status`: `pending`, `approved`, `rejected`, and `rejectedReason`), and the days open for logging (`logFrom`, `logUntil`; null with `closed`: `suspended`, `ended`, `not_started`) |
+| `POST /me/assignments/{id}/hours` | `{ workedOn, minutes, activity, note }`: logs hours, from the start to today (at most 60 days back), or up to the end for 14 days after it; not while suspended (`hours.suspended`). One entry per day and activity, and 16 hours a day at most. Answers `201` with `id` |
+| `PUT /me/hours/{id}` | The same body: changes a waiting or rejected entry, which sends it again. Approved hours are fixed (`hours.approved`) |
+| `DELETE /me/hours/{id}` | Withdraws a waiting or rejected entry |
+| `GET /org/{orgId}/hours` | For staff with `hours.approve`: the organisation's assignments with hours waiting, longest waiting first, each with its `pending` entries |
+| `GET /org/{orgId}/gig-assignments/{id}/hours` | One assignment's hours, all of them |
+| `POST /org/{orgId}/gig-assignments/{id}/hours/approve` | Approves all its waiting entries; answers `{ count }` |
+| `POST /org/{orgId}/hours/{id}/approve` | Approves one waiting entry. Never one's own (`hours.own`); a decided one is `hours.decided` |
+| `POST /org/{orgId}/hours/{id}/reject` | `{ reason }`, required: rejects one waiting entry, and the mentor is told |
 | `GET /gigs` | For mentors with `gigs.apply`: open gigs, best match first, `?skill=&virtual=`; each with `gig`, `match`, and the caller's `applicationId` and `applicationState` |
 | `GET /gigs/{id}` | An open gig, or one the mentor applied for, with their match |
 | `POST /gigs/{id}/apply` | `{ coverNote }`; needs a mentor profile (`gigs.no_profile`); once per gig (`gigs.already_applied`); answers `201` with `id`. A missing clearance or course doesn't stop it |

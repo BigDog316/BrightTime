@@ -146,6 +146,15 @@ public static class Permissions
         public const string Decide = "gigs.decide";
     }
 
+    public static class Hours
+    {
+        /// <summary>Logging hours on one's own assignments, and editing or withdrawing them before they're approved (docs/plan/04, D133): mentors.</summary>
+        public const string Log = "hours.log";
+
+        /// <summary>Approving or rejecting the hours logged on the organisation's assignments (docs/plan/04, D133): its programme staff and admins.</summary>
+        public const string Approve = "hours.approve";
+    }
+
     public static class Courses
     {
         /// <summary>Writing the county's training courses, and requiring them of roles (docs/plan/04, D130): the county's network organisers.</summary>
@@ -280,6 +289,7 @@ public static class Permissions
         Mentors.ManageOwnProfile, Mentors.Search,
         Courses.Author,
         Gigs.Post, Gigs.Apply, Gigs.Decide,
+        Hours.Log, Hours.Approve,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

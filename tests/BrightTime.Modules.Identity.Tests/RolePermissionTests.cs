@@ -126,6 +126,8 @@ public sealed class RolePermissionTests
             (Permissions.Gigs.Post, [BrightTimeRoles.ProviderAdmin, BrightTimeRoles.NetworkOrganiser]),
             (Permissions.Gigs.Apply, [BrightTimeRoles.Mentor]),
             (Permissions.Gigs.Decide, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin, BrightTimeRoles.NetworkOrganiser]),
+            (Permissions.Hours.Log, [BrightTimeRoles.Mentor]),
+            (Permissions.Hours.Approve, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin]),
         ];
         foreach ((string permission, string[] roles) in expected)
         {

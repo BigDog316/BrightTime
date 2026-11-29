@@ -308,7 +308,39 @@ public sealed class GigAssignmentRecord
     public string? EndNote { get; set; }
 }
 
-/// <summary>The Workforce module's context (M6): mentors (D129), training (D130), the gig board (D131) and assignments (D132).</summary>
+/// <summary><c>workforce.hours_log</c> (D133): hours a mentor logged on an assignment, pending, approved or rejected.</summary>
+public sealed class HoursLogRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid AssignmentId { get; init; }
+
+    public DateOnly WorkedOn { get; set; }
+
+    public short Minutes { get; set; }
+
+    public string? Activity { get; set; }
+
+    public string? Note { get; set; }
+
+    public DateTimeOffset SubmittedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public Guid? ApprovedBy { get; set; }
+
+    public DateTimeOffset? ApprovedAt { get; set; }
+
+    public Guid? RejectedBy { get; set; }
+
+    public DateTimeOffset? RejectedAt { get; set; }
+
+    public string? RejectedReason { get; set; }
+}
+
+/// <summary>The Workforce module's context (M6): mentors (D129), training (D130), the gig board (D131), assignments (D132) and hours (D133).</summary>
 public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> options, ITenantContext tenantContext)
     : BrightTimeDbContext(options, tenantContext)
 {
@@ -336,6 +368,8 @@ public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> opti
     public DbSet<GigApplicationRecord> GigApplications => Set<GigApplicationRecord>();
 
     public DbSet<GigAssignmentRecord> GigAssignments => Set<GigAssignmentRecord>();
+
+    public DbSet<HoursLogRecord> Hours => Set<HoursLogRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -424,6 +458,14 @@ public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> opti
             b.HasIndex(x => x.ApplicationId).IsUnique();
             b.HasIndex(x => x.GigId);
             b.HasIndex(x => x.MentorUserId);
+        });
+
+        modelBuilder.Entity<HoursLogRecord>(b =>
+        {
+            b.ToTable("hours_log");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.AssignmentId, x.WorkedOn, x.Activity }).IsUnique();
         });
 
         modelBuilder.ApplySnakeCaseNames();

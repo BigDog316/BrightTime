@@ -22,6 +22,7 @@
     Assignments (D132): an accepted offer starts as an assignment once the mentor is cleared for this
     organisation and holds the training required; the nightly sweep suspends one whose gates stop
     holding, and staff resume it, or end it (completed, or early, which gives the opening back).
+    Each shows its hours approved and waiting (D133), with a link to them for those who approve.
 *@
 @if (Forbidden)
 {
@@ -279,6 +280,10 @@ else if (_gig is { } g)
                     <li class="card">
                         <h3 dir="auto">@a.MentorName</h3>
                         <AssignmentSummary Assignment="@a" />
+                        @if (_canApprove)
+                        {
+                            <p><a href="/provider/orgs/@OrgId/hours?assignment=@a.Id">@T["provider.hours.see"]</a></p>
+                        }
                         @if (a.Status == GigAssignmentStatuses.Suspended)
                         {
                             <form method="post" @formname="@("resume-" + a.Id)" @onsubmit="() => ResumeAsync(assignment)" class="inline-form">
@@ -328,6 +333,7 @@ else if (_gig is { } g)
     private IReadOnlyList<NeighbourhoodShape> _hoods = [];
     private bool _canPost;
     private bool _canDecide;
+    private bool _canApprove;
     private string? _problem;
 
     private OrganisationId Org => new(OrgId);
@@ -370,6 +376,7 @@ else if (_gig is { } g)
             _applications = applications.IsSuccess ? applications.Value : [];
             Result<GigAssignments> assignments = await Get<Assignments>().ForGigAsync(Org, GigId);
             _assignments = assignments.IsSuccess ? assignments.Value : null;
+            _canApprove = await CanActForAsync(Org, Permissions.Hours.Approve);
         }
     }
 

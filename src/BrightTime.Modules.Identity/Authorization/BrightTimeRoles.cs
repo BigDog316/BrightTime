@@ -75,6 +75,7 @@ public static class BrightTimeRoles
                 Permissions.Showcase.Approve,
                 Permissions.Mentors.Search,
                 Permissions.Gigs.Decide,
+                Permissions.Hours.Approve,
                 Permissions.Reports.RunProvider,
                 Permissions.Badges.Issue,
                 Permissions.Playlists.Author,
@@ -112,6 +113,7 @@ public static class BrightTimeRoles
                 Permissions.Mentors.Search,
                 Permissions.Gigs.Post,
                 Permissions.Gigs.Decide,
+                Permissions.Hours.Approve,
                 Permissions.Reports.RunProvider,
                 Permissions.Badges.Define,
                 Permissions.Badges.Issue,
@@ -130,6 +132,7 @@ public static class BrightTimeRoles
                 Permissions.Clearances.ViewStatus,
                 Permissions.Mentors.ManageOwnProfile,
                 Permissions.Gigs.Apply,
+                Permissions.Hours.Log,
             ],
 
             [NetworkOrganiser] =

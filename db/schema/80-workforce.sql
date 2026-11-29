@@ -316,6 +316,9 @@ create index ix_gig_assignment_mentor on gig_assignment (mentor_user_id);
 create index ix_gig_assignment_gig on gig_assignment (gig_id);
 create index ix_gig_assignment_running on gig_assignment (tenant_id) where status = 'active';
 
+-- Hours a mentor logs on an assignment (D133): pending until the organisation's staff approve or
+-- reject them. A rejected entry keeps its reason until the mentor edits it, which submits it
+-- again; an approved one is fixed.
 create table hours_log (
   id            uuid primary key,
   tenant_id     uuid not null references platform.tenant(id) on delete cascade,
@@ -325,11 +328,22 @@ create table hours_log (
   activity      text,
   note          text,
   submitted_at  timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
   approved_by   uuid references identity.app_user(id),
   approved_at   timestamptz,
+  rejected_by   uuid references identity.app_user(id),
+  rejected_at   timestamptz,
   rejected_reason text,
   constraint ck_hours_minutes check (minutes between 1 and 960),
-  constraint ck_hours_not_future check (worked_on <= (now() + interval '1 day')::date)
+  constraint ck_hours_not_future check (worked_on <= (now() + interval '1 day')::date),
+  constraint ck_hours_text check ((activity is null or char_length(activity) between 1 and 100)
+                                  and (note is null or char_length(note) <= 1000)
+                                  and (rejected_reason is null or char_length(rejected_reason) between 1 and 1000)),
+  -- Approved, rejected (with who and why) or neither, never both.
+  constraint ck_hours_approved check ((approved_at is null) = (approved_by is null)),
+  constraint ck_hours_rejected check ((rejected_at is null) = (rejected_by is null) and (rejected_at is null) = (rejected_reason is null)),
+  constraint ck_hours_decided check (approved_at is null or rejected_at is null)
 );
-create unique index ux_hours_log_day on hours_log (assignment_id, worked_on, activity);
-create index ix_hours_log_approval on hours_log (tenant_id, submitted_at) where approved_at is null;
+-- One entry per day and activity on an assignment; an entry without an activity is the day's.
+create unique index ux_hours_log_day on hours_log (assignment_id, worked_on, activity) nulls not distinct;
+create index ix_hours_log_approval on hours_log (tenant_id, submitted_at) where approved_at is null and rejected_at is null;

@@ -28,7 +28,8 @@ public sealed record GigCreated(Guid Id);
 /// <summary>
 /// The gig board (M6, D131). An organisation's admins post gigs and its staff decide on the
 /// applications, each with an explainable match; mentors see open gigs with how they match, apply,
-/// and answer offers. An accepted offer becomes an assignment when its gates hold (D132). Hours come next.
+/// and answer offers. An accepted offer becomes an assignment when its gates hold (D132); its hours
+/// are <see cref="HoursEndpoints"/>' (D133).
 /// </summary>
 public static class GigEndpoints
 {

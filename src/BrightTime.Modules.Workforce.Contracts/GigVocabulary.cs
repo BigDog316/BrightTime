@@ -79,3 +79,11 @@ public static class AssignmentGates
     public const string Clearance = "clearance";
     public const string Training = "training";
 }
+
+/// <summary>Where an hours entry stands (D133): waiting for the organisation, approved, or rejected with a reason.</summary>
+public static class HoursStatuses
+{
+    public const string Pending = "pending";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+}

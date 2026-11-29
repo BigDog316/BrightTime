@@ -12,7 +12,8 @@
 @*
     The gig board as a mentor sees it (D131): open gigs at the county's organisations, best match
     first, each with its score and what's flagged, and the mentor's own applications with where they
-    stand. An offer is answered here or on the gig's page. Their assignments (D132) are listed first.
+    stand. An offer is answered here or on the gig's page. Their assignments (D132) are listed first,
+    with the hours approved on them all (D133).
 *@
 <PageTitle>@T["gigs.title"] · BrightTime</PageTitle>
 
@@ -34,6 +35,10 @@ else
     {
         <section aria-labelledby="assignments-heading">
             <h2 id="assignments-heading">@T["gigs.assignments.mine"]</h2>
+            @if (_assignments.Sum(a => a.ApprovedMinutes) is > 0 and var approved)
+            {
+                <p>@T.Format("hours.your_total", ("hours", HoursAmount.Of(T, approved)))</p>
+            }
             <ul class="cards">
                 @foreach (AssignmentView a in _assignments)
                 {

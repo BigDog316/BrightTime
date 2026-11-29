@@ -1,0 +1,39 @@
+@* The fields of an hours entry (D133): the day (within the days open for logging), how many hours, what was done, and a note. Names start with Prefix so several forms can share a page. *@
+@using System.Globalization
+@using BrightTime.Modules.Workforce.Gigs
+<div class="field">
+    <label for="@(Prefix)-day">@T["hours.field.day"]</label>
+    <input id="@(Prefix)-day" name="@(Prefix)-day" type="date" required min="@Iso(From)" max="@Iso(Until)" value="@Iso(Day)" />
+</div>
+<div class="field">
+    <label for="@(Prefix)-hours">@T["hours.field.hours"]</label>
+    <p class="hint" id="@(Prefix)-hours-hint">@T["hours.field.hours_hint"]</p>
+    <input id="@(Prefix)-hours" name="@(Prefix)-hours" type="number" required min="0.25" max="16" step="0.25" inputmode="decimal"
+           value="@(Minutes is { } m ? HoursAmount.Field(m) : "")" aria-describedby="@(Prefix)-hours-hint" />
+</div>
+<div class="field">
+    <label for="@(Prefix)-activity">@T["hours.field.activity"]</label>
+    <input id="@(Prefix)-activity" name="@(Prefix)-activity" type="text" maxlength="@HoursLog.MaxActivity" value="@Activity" dir="auto" />
+</div>
+<div class="field">
+    <label for="@(Prefix)-note">@T["hours.field.note"]</label>
+    <textarea id="@(Prefix)-note" name="@(Prefix)-note" rows="2" maxlength="@HoursLog.MaxNote" dir="auto">@Note</textarea>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+
+    [Parameter, EditorRequired] public DateOnly From { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Until { get; set; }
+
+    [Parameter] public DateOnly Day { get; set; }
+
+    [Parameter] public int? Minutes { get; set; }
+
+    [Parameter] public string? Activity { get; set; }
+
+    [Parameter] public string? Note { get; set; }
+
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

@@ -27,6 +27,8 @@ public sealed record AssignmentGate(bool Cleared, IReadOnlyList<string> CoursesM
 /// <summary>
 /// A mentor on a gig (D132). <see cref="ClearanceVerifiedAt"/> and <see cref="TrainingVerifiedAt"/>
 /// are when the gates were last found to hold; <see cref="SuspendedFor"/> names those that stopped.
+/// <see cref="ApprovedMinutes"/> and <see cref="PendingMinutes"/> total its hours (D133): approved,
+/// and waiting for the organisation.
 /// </summary>
 public sealed record AssignmentView(
     Guid Id,
@@ -43,7 +45,9 @@ public sealed record AssignmentView(
     DateTimeOffset? TrainingVerifiedAt,
     DateTimeOffset? SuspendedAt,
     IReadOnlyList<string> SuspendedFor,
-    string? EndNote);
+    string? EndNote,
+    int ApprovedMinutes,
+    int PendingMinutes);
 
 /// <summary>An accepted offer not yet started, with whether the gates hold now.</summary>
 public sealed record AwaitingStart(Guid ApplicationId, Guid MentorUserId, string MentorName, AssignmentGate Gate);
@@ -109,7 +113,7 @@ public sealed class Assignments(
             List<GigApplicationRecord> accepted = await db.GigApplications.AsNoTracking()
                 .Where(a => a.GigId == gigId && a.State == GigApplicationStates.Accepted && !started.Contains(a.Id))
                 .OrderBy(a => a.AppliedAt).ToListAsync(ct).ConfigureAwait(false);
-            Dictionary<Guid, string> names = await NamesAsync([.. rows.Select(a => a.MentorUserId).Concat(accepted.Select(a => a.MentorUserId))], ct).ConfigureAwait(false);
+            Dictionary<Guid, string> names = await NamesAsync([.. accepted.Select(a => a.MentorUserId)], ct).ConfigureAwait(false);
 
             List<AwaitingStart> waiting = [];
             foreach (GigApplicationRecord a in accepted)
@@ -117,11 +121,7 @@ public sealed class Assignments(
                 waiting.Add(new AwaitingStart(a.Id, a.MentorUserId, names.GetValueOrDefault(a.MentorUserId, ""), await GateAsync(new UserId(a.MentorUserId), gig, ct).ConfigureAwait(false)));
             }
 
-            string organisation = await directory.GetOrganisationNameAsync(org, ct).ConfigureAwait(false) ?? "";
-            return Result<GigAssignments>.Success(new GigAssignments(
-                [.. rows.OrderBy(a => GigAssignmentStatuses.Running.Contains(a.Status) ? 0 : 1).ThenByDescending(a => a.StartedOn).ThenBy(a => a.Id)
-                    .Select(a => View(a, gig.Title, organisation, names.GetValueOrDefault(a.MentorUserId, "")))],
-                waiting));
+            return Result<GigAssignments>.Success(new GigAssignments(await ViewsAsync(rows, ct).ConfigureAwait(false), waiting));
         }, cancellationToken);
 
     /// <summary>
@@ -292,17 +292,7 @@ public sealed class Assignments(
         db.InTransactionAsync<IReadOnlyList<AssignmentView>>(async ct =>
         {
             List<GigAssignmentRecord> rows = await db.GigAssignments.AsNoTracking().Where(a => a.MentorUserId == mentor.Value).ToListAsync(ct).ConfigureAwait(false);
-            List<Guid> ids = [.. rows.Select(a => a.GigId).Distinct()];
-            Dictionary<Guid, string> titles = await db.Gigs.AsNoTracking().Where(g => ids.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Title, ct).ConfigureAwait(false);
-            Dictionary<Guid, string> orgs = [];
-            foreach (Guid org in rows.Select(a => a.OrgId).Distinct())
-            {
-                orgs[org] = await directory.GetOrganisationNameAsync(new OrganisationId(org), ct).ConfigureAwait(false) ?? "";
-            }
-
-            Dictionary<Guid, string> names = await NamesAsync([mentor.Value], ct).ConfigureAwait(false);
-            return [.. rows.OrderBy(a => GigAssignmentStatuses.Running.Contains(a.Status) ? 0 : 1).ThenByDescending(a => a.StartedOn).ThenBy(a => a.Id)
-                .Select(a => View(a, titles.GetValueOrDefault(a.GigId, ""), orgs[a.OrgId], names.GetValueOrDefault(a.MentorUserId, "")))];
+            return await ViewsAsync(rows, ct).ConfigureAwait(false);
         }, cancellationToken);
 
     // ---- the sweep ---------------------------------------------------------------------------
@@ -383,9 +373,33 @@ public sealed class Assignments(
         return await db.MentorProfiles.AsNoTracking().Where(p => ids.Contains(p.UserId)).ToDictionaryAsync(p => p.UserId, p => p.DisplayName ?? "", ct).ConfigureAwait(false);
     }
 
-    private static AssignmentView View(GigAssignmentRecord a, string gig, string organisation, string mentor) =>
-        new(a.Id, a.GigId, gig, a.OrgId, organisation, a.MentorUserId, mentor, a.Status, a.StartedOn, a.EndedOn,
-            a.ClearanceVerifiedAt, a.TrainingVerifiedAt, a.SuspendedAt, a.SuspendedFor, a.EndNote);
+    /// <summary>
+    /// Views of <paramref name="rows"/>, running first and then newest, with their gig, organisation,
+    /// mentor and hours totals. Called inside a transaction (here and by <see cref="HoursLog"/>).
+    /// </summary>
+    internal async Task<IReadOnlyList<AssignmentView>> ViewsAsync(IReadOnlyList<GigAssignmentRecord> rows, CancellationToken ct)
+    {
+        List<Guid> ids = [.. rows.Select(a => a.Id)];
+        List<Guid> gigIds = [.. rows.Select(a => a.GigId).Distinct()];
+        Dictionary<Guid, string> titles = await db.Gigs.AsNoTracking().Where(g => gigIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Title, ct).ConfigureAwait(false);
+        Dictionary<Guid, string> orgs = [];
+        foreach (Guid org in rows.Select(a => a.OrgId).Distinct())
+        {
+            orgs[org] = await directory.GetOrganisationNameAsync(new OrganisationId(org), ct).ConfigureAwait(false) ?? "";
+        }
+
+        Dictionary<Guid, string> names = await NamesAsync([.. rows.Select(a => a.MentorUserId)], ct).ConfigureAwait(false);
+        var totals = (await db.Hours.AsNoTracking().Where(h => ids.Contains(h.AssignmentId) && h.RejectedAt == null)
+                .GroupBy(h => new { h.AssignmentId, Approved = h.ApprovedAt != null })
+                .Select(g => new { g.Key.AssignmentId, g.Key.Approved, Minutes = g.Sum(h => (int)h.Minutes) })
+                .ToListAsync(ct).ConfigureAwait(false))
+            .ToLookup(t => t.AssignmentId);
+        return [.. rows.OrderBy(a => GigAssignmentStatuses.Running.Contains(a.Status) ? 0 : 1).ThenByDescending(a => a.StartedOn).ThenBy(a => a.Id)
+            .Select(a => new AssignmentView(
+                a.Id, a.GigId, titles.GetValueOrDefault(a.GigId, ""), a.OrgId, orgs[a.OrgId], a.MentorUserId, names.GetValueOrDefault(a.MentorUserId, ""),
+                a.Status, a.StartedOn, a.EndedOn, a.ClearanceVerifiedAt, a.TrainingVerifiedAt, a.SuspendedAt, a.SuspendedFor, a.EndNote,
+                totals[a.Id].Where(t => t.Approved).Sum(t => t.Minutes), totals[a.Id].Where(t => !t.Approved).Sum(t => t.Minutes)))];
+    }
 
     private Task AuditAsync(string action, GigAssignmentRecord a, CancellationToken ct, params (string Key, string Value)[] detail) =>
         audit.RecordInTransactionAsync(db, new AuditAccess

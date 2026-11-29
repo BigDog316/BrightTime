@@ -1,4 +1,5 @@
 @page "/gigs/{GigId:guid}"
+@using System.Globalization
 @using BrightTime.Modules.Identity.Authorization
 @using BrightTime.Modules.Workforce.Contracts
 @using BrightTime.Modules.Workforce.Gigs
@@ -15,6 +16,11 @@
     is accepted or declined here, and an application can be withdrawn while it's still open. Once
     accepted, the organisation starts the assignment when the gates hold (D132); it shows here, and
     says why if it's suspended.
+
+    Hours (D133): on the assignment, the mentor logs the hours they work, from its start to today
+    (and for two weeks after it ends, up to its last day), and sees each entry waiting, approved or
+    rejected with the organisation's reason. A waiting or rejected entry can be changed, which
+    sends it again, or withdrawn. Not while the assignment is suspended.
 *@
 <PageTitle>@(_view?.Gig.Title ?? T["gigs.title"]) · BrightTime</PageTitle>
 
@@ -87,6 +93,74 @@ else if (_view is { } v)
             <AssignmentSummary Assignment="@assignment" ForMentor="true" />
         </section>
     }
+    @if (_hours is { } hours)
+    {
+        <section aria-labelledby="hours-heading">
+            <h2 id="hours-heading">@T["hours.heading"]</h2>
+            @if (hours.LogFrom is { } from && hours.LogUntil is { } until)
+            {
+                <p class="hint">@T["hours.log_hint"]</p>
+                <form method="post" @formname="log" @onsubmit="LogAsync" class="editor">
+                    <AntiforgeryToken />
+                    <HoursFields Prefix="log" From="@from" Until="@until" Day="@until" />
+                    <button type="submit">@T["hours.log"]</button>
+                </form>
+            }
+            else if (hours.Closed is { } closed)
+            {
+                <p class="hint">@T["hours.closed." + closed]</p>
+            }
+            @if (hours.Entries.Count == 0)
+            {
+                <p>@T["hours.none"]</p>
+            }
+            else
+            {
+                <ul class="cards">
+                    @foreach (HoursEntry e in hours.Entries)
+                    {
+                        HoursEntry entry = e;
+                        <li class="card">
+                            <p>
+                                <strong>@T.DateShort(e.WorkedOn)</strong> · @HoursAmount.Of(T, e.Minutes)
+                                @if (e.Activity is { Length: > 0 } activity)
+                                {
+                                    @(" · ")<span dir="auto">@activity</span>
+                                }
+                                · @T["hours.status." + e.Status]
+                            </p>
+                            @if (e.Note is { Length: > 0 } note)
+                            {
+                                <p class="note" dir="auto">@note</p>
+                            }
+                            @if (e.RejectedReason is { Length: > 0 } reason)
+                            {
+                                <p class="notice warning">@T["hours.rejected_because"] <span dir="auto">@reason</span></p>
+                            }
+                            @if (e.Editable && hours.LogFrom is { } f && hours.LogUntil is { } u)
+                            {
+                                <details>
+                                    <summary>@T["hours.change"]</summary>
+                                    <form method="post" @formname="@("edit-" + e.Id)" @onsubmit="() => EditAsync(entry)" class="editor">
+                                        <AntiforgeryToken />
+                                        <HoursFields Prefix="@("edit-" + e.Id)" From="@f" Until="@u" Day="@e.WorkedOn" Minutes="@e.Minutes" Activity="@e.Activity" Note="@e.Note" />
+                                        <button type="submit">@T[e.Status == HoursStatuses.Rejected ? "hours.send_again" : "hours.save"]</button>
+                                    </form>
+                                </details>
+                            }
+                            @if (e.Status != HoursStatuses.Approved)
+                            {
+                                <form method="post" @formname="@("withdraw-" + e.Id)" @onsubmit="() => WithdrawHoursAsync(entry)" class="inline-form">
+                                    <AntiforgeryToken />
+                                    <button type="submit" class="secondary-button">@T["hours.withdraw"]</button>
+                                </form>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
     @if ((v.ApplicationState is null || v.ApplicationState == GigApplicationStates.Withdrawn) && g.Open)
     {
         <section aria-labelledby="apply-heading">
@@ -115,6 +189,7 @@ else if (_view is { } v)
 
     private MentorGig? _view;
     private AssignmentView? _assignment;
+    private AssignmentHours? _hours;
     private string? _refused;
     private string? _problem;
 
@@ -138,6 +213,11 @@ else if (_view is { } v)
         {
             _view = view.Value;
             _assignment = (await Get<Assignments>().MineAsync(Actor)).FirstOrDefault(a => a.GigId == GigId);
+            if (_assignment is not null && User.HasPermission(Permissions.Hours.Log))
+            {
+                Result<AssignmentHours> hours = await Get<HoursLog>().MineAsync(Actor, _assignment.Id);
+                _hours = hours.IsSuccess ? hours.Value : null;
+            }
         }
         else if (view.Error.Kind == ErrorKind.NotFound)
         {
@@ -154,6 +234,68 @@ else if (_view is { } v)
     {
         Result<Guid> applied = await Get<Gigs>().ApplyAsync(Actor, GigId, FormValue("note"));
         Finish(applied.IsSuccess ? Result.Success() : Result.Failure(applied.Error!), "applied");
+    }
+
+    private async Task LogAsync()
+    {
+        if (_assignment is null || _hours is null)
+        {
+            _problem = T["error.hours.no_assignment"];
+            return;
+        }
+
+        if (Hours("log") is not { } input)
+        {
+            return;
+        }
+
+        Result<Guid> logged = await Get<HoursLog>().LogAsync(Actor, _assignment.Id, input);
+        Finish(logged.IsSuccess ? Result.Success() : Result.Failure(logged.Error!), "hours_logged");
+    }
+
+    private async Task EditAsync(HoursEntry entry)
+    {
+        if (_hours is null)
+        {
+            _problem = T["error.hours.no_entry"];
+            return;
+        }
+
+        if (Hours("edit-" + entry.Id) is not { } input)
+        {
+            return;
+        }
+
+        Finish(await Get<HoursLog>().EditAsync(Actor, entry.Id, input), "hours_saved");
+    }
+
+    private async Task WithdrawHoursAsync(HoursEntry entry)
+    {
+        if (_hours is null)
+        {
+            _problem = T["error.hours.no_entry"];
+            return;
+        }
+
+        Finish(await Get<HoursLog>().WithdrawAsync(Actor, entry.Id), "hours_withdrawn");
+    }
+
+    /// <summary>The hours fields of the form posted, or null with the problem said.</summary>
+    private HoursInput? Hours(string prefix)
+    {
+        if (!DateOnly.TryParseExact(FormValue(prefix + "-day"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day))
+        {
+            _problem = T["error.hours.day"];
+            return null;
+        }
+
+        if (HoursAmount.Parse(FormValue(prefix + "-hours")) is not { } minutes)
+        {
+            _problem = T["error.hours.minutes"];
+            return null;
+        }
+
+        return new HoursInput(day, minutes, FormValue(prefix + "-activity"), FormValue(prefix + "-note"));
     }
 
     private async Task AcceptAsync() => Finish(await AnswerAsync((gigs, id) => gigs.AcceptAsync(Actor, id)), "accepted");

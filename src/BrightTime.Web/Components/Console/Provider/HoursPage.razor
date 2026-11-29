@@ -1,0 +1,226 @@
+@page "/provider/orgs/{OrgId:guid}/hours"
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Gigs
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    Hours to approve (D133): the hours mentors have logged on the organisation's assignments and
+    are waiting for a decision, the longest waiting first. Programme staff and admins (hours.approve)
+    approve an entry, or all of an assignment's at once, or reject one with a reason the mentor is
+    told. With ?assignment=, one assignment's hours, all of them, decided or not. No one decides on
+    their own hours.
+*@
+@if (Forbidden)
+{
+    <PageTitle>@T["site.denied.title"] · BrightTime</PageTitle>
+    <h1>@T["provider.hours.denied"]</h1>
+    <p>@T["provider.hours.denied_hint"] <a href="/provider">@T["provider.go_to_organisations"]</a></p>
+}
+else
+{
+    <PageTitle>@T.Format("provider.hours.title", ("organisation", _name)) · BrightTime</PageTitle>
+
+    @if (_one is not null)
+    {
+        <p class="eyebrow"><a href="/provider/orgs/@OrgId/hours">@T.Format("provider.hours.title", ("organisation", _name))</a></p>
+    }
+    <h1>@(_one is { } only ? only.Assignment.MentorName : T.Format("provider.hours.title", ("organisation", _name)))</h1>
+    <OrgNav OrgId="@OrgId" Current="hours" Role="@(RoleIn(Org) ?? "")" />
+
+    @if (Done is { Length: > 0 } && T.Has("provider.hours.done." + Done))
+    {
+        <p class="notice success" role="status">@T["provider.hours.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    @if (_one is { } one)
+    {
+        <p><a href="/provider/orgs/@OrgId/gigs/@one.Assignment.GigId" dir="auto">@one.Assignment.GigTitle</a></p>
+        <AssignmentSummary Assignment="@one.Assignment" />
+        @Entries(one.Assignment, one.Entries)
+    }
+    else
+    {
+        <p class="hint">@T["provider.hours.intro"]</p>
+        @if (_waiting.Count == 0)
+        {
+            <p>@T["provider.hours.none"]</p>
+        }
+        @foreach (HoursToApprove w in _waiting)
+        {
+            <section aria-labelledby="hours-@w.Assignment.Id" class="card">
+                <h2 id="hours-@w.Assignment.Id" dir="auto">@w.Assignment.MentorName</h2>
+                <p>
+                    <a href="/provider/orgs/@OrgId/gigs/@w.Assignment.GigId" dir="auto">@w.Assignment.GigTitle</a>
+                    · <a href="/provider/orgs/@OrgId/hours?assignment=@w.Assignment.Id">@T["provider.hours.all_for"]</a>
+                </p>
+                @Entries(w.Assignment, w.Pending)
+            </section>
+        }
+    }
+}
+
+@code {
+    [Parameter] public Guid OrgId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "assignment")] public Guid? Assignment { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private string _name = "";
+    private IReadOnlyList<HoursToApprove> _waiting = [];
+    private AssignmentHours? _one;
+    private string? _problem;
+
+    private OrganisationId Org => new(OrgId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (!await CanActForAsync(Org, Permissions.Hours.Approve))
+        {
+            Forbid();
+            return;
+        }
+
+        _name = await Get<IDirectoryQueries>().GetOrganisationNameAsync(Org) ?? "";
+        HoursLog hours = Get<HoursLog>();
+        if (Assignment is { } id)
+        {
+            Result<AssignmentHours> one = await hours.ForAssignmentAsync(Org, id);
+            if (!one.IsSuccess)
+            {
+                Navigation.NotFound();
+                return;
+            }
+
+            _one = one.Value;
+        }
+        else
+        {
+            _waiting = await hours.WaitingAsync(Org);
+        }
+    }
+
+    /// <summary>An assignment's entries as a table, with the decisions on the waiting ones; none on the viewer's own hours.</summary>
+    private RenderFragment Entries(AssignmentView assignment, IReadOnlyList<HoursEntry> entries) => __builder =>
+    {
+        bool own = assignment.MentorUserId == Actor.Value;
+        int waiting = entries.Count(e => e.Status == HoursStatuses.Pending);
+        if (entries.Count == 0)
+        {
+            <p>@T["provider.hours.none_logged"]</p>
+            return;
+        }
+
+        if (own)
+        {
+            <p class="notice warning">@T["provider.hours.own"]</p>
+        }
+
+        <div class="table-scroll">
+            <table class="queue">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["provider.hours.col.day"]</th>
+                        <th scope="col">@T["provider.hours.col.hours"]</th>
+                        <th scope="col">@T["provider.hours.col.activity"]</th>
+                        <th scope="col">@T["provider.hours.col.note"]</th>
+                        <th scope="col">@T["provider.hours.col.status"]</th>
+                        @if (!own && waiting > 0)
+                        {
+                            <th scope="col">@T["provider.hours.col.decide"]</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (HoursEntry e in entries)
+                    {
+                        HoursEntry entry = e;
+                        <tr>
+                            <td>@T.DateShort(e.WorkedOn)</td>
+                            <td>@HoursAmount.Of(T, e.Minutes)</td>
+                            <td dir="auto">@e.Activity</td>
+                            <td dir="auto">@e.Note</td>
+                            <td>
+                                @T["hours.status." + e.Status]
+                                @if (e.RejectedReason is { Length: > 0 } reason)
+                                {
+                                    <br /><span class="note" dir="auto">@reason</span>
+                                }
+                            </td>
+                            @if (!own && waiting > 0)
+                            {
+                                <td>
+                                    @if (e.Status == HoursStatuses.Pending)
+                                    {
+                                        <form method="post" @formname="@("approve-" + e.Id)" @onsubmit="() => ApproveAsync(entry)" class="inline-form">
+                                            <AntiforgeryToken />
+                                            <button type="submit">@T["provider.hours.approve"]</button>
+                                        </form>
+                                        <details>
+                                            <summary>@T["provider.hours.reject"]</summary>
+                                            <form method="post" @formname="@("reject-" + e.Id)" @onsubmit="() => RejectAsync(entry)" class="reason-form">
+                                                <AntiforgeryToken />
+                                                <div class="field">
+                                                    <label for="reason-@e.Id">@T["provider.hours.reason"]</label>
+                                                    <textarea id="reason-@e.Id" name="reason" rows="2" required maxlength="@HoursLog.MaxReason" dir="auto"></textarea>
+                                                </div>
+                                                <button type="submit" class="secondary-button">@T["provider.hours.reject_send"]</button>
+                                            </form>
+                                        </details>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (!own && waiting > 1)
+        {
+            <form method="post" @formname="@("approve-all-" + assignment.Id)" @onsubmit="() => ApproveAllAsync(assignment)" class="inline-form">
+                <AntiforgeryToken />
+                <button type="submit">@T.Format("provider.hours.approve_all", ("count", T.Number(waiting)))</button>
+            </form>
+        }
+    };
+
+    private async Task ApproveAsync(HoursEntry entry) =>
+        Finish(await Get<HoursLog>().ApproveAsync(Org, entry.Id, Actor), "approved");
+
+    private async Task RejectAsync(HoursEntry entry) =>
+        Finish(await Get<HoursLog>().RejectAsync(Org, entry.Id, FormValue("reason"), Actor), "rejected");
+
+    private async Task ApproveAllAsync(AssignmentView assignment)
+    {
+        Result<int> approved = await Get<HoursLog>().ApproveAllAsync(Org, assignment.Id, Actor);
+        Finish(approved.IsSuccess ? Result.Success() : Result.Failure(approved.Error!), "approved_all");
+    }
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/provider/orgs/{OrgId}/hours?{(Assignment is { } id ? $"assignment={id}&" : "")}done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

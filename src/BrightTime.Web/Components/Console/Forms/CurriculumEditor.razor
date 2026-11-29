@@ -1,0 +1,240 @@
+@*
+    A curriculum as its authors work on it (D134), for an organisation's admins and for the county's
+    organisers writing the county's own: where it stands and the county's note; while it's a draft
+    or sent back, its details, sessions and resources to change and a button to submit it; the
+    content once it's fixed. A curriculum never vetted can be deleted; a vetted one archived by its
+    authors, or by the county's organisers (Author null) whoever wrote it.
+*@
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Curriculum
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@inherits ConsoleComponent
+
+<p>
+    @T["curriculum.state." + State]
+    @if (Curriculum.SubmittedAt is { } sent && Waiting)
+    {
+        @(" · ")@T.Format("curriculum.submitted_on", ("date", T.DateShort(sent)))
+    }
+    @if (Curriculum.PublishedAt is { } at)
+    {
+        @(" · ")@T.Format("curriculum.vetted_on", ("date", T.DateShort(at)))
+    }
+</p>
+@if (Curriculum.ReviewNote is { Length: > 0 } note && Curriculum.ReviewState is CurriculumReviewStates.ChangesRequested or CurriculumReviewStates.Rejected or CurriculumReviewStates.Vetted)
+{
+    <div class="notice @(Curriculum.ReviewState == CurriculumReviewStates.Vetted ? "" : "warning")">
+        <p>@T["curriculum.county_note"]</p>
+        <p dir="auto">@note</p>
+    </div>
+}
+@if (_problem is not null)
+{
+    <p class="notice error" role="alert">@_problem</p>
+}
+
+@if (Editable)
+{
+    CurriculumView c = _posted ?? Curriculum;
+    <form method="post" @formname="curriculum-save" @onsubmit="SaveAsync" class="editor">
+        <AntiforgeryToken />
+        <div class="field">
+            <label for="curriculum-title">@T["curriculum.field.title"]</label>
+            <input id="curriculum-title" name="title" type="text" maxlength="@CurriculumLibrary.MaxTitle" required value="@c.Title" dir="auto" />
+        </div>
+        <div class="field">
+            <label for="curriculum-slug">@T["curriculum.field.slug"]</label>
+            <p class="hint" id="curriculum-slug-hint">@T["curriculum.field.slug_hint"]</p>
+            <input id="curriculum-slug" name="slug" type="text" maxlength="60" required value="@c.Slug" dir="ltr" aria-describedby="curriculum-slug-hint" />
+        </div>
+        <div class="field">
+            <label for="curriculum-summary">@T["curriculum.field.summary"]</label>
+            <p class="hint" id="curriculum-summary-hint">@T["curriculum.field.summary_hint"]</p>
+            <textarea id="curriculum-summary" name="summary" rows="4" maxlength="@CurriculumLibrary.MaxSummary" dir="auto" aria-describedby="curriculum-summary-hint">@c.Summary</textarea>
+        </div>
+        <div class="field">
+            <label for="curriculum-age-min">@T["curriculum.field.age_min"]</label>
+            <input id="curriculum-age-min" name="age-min" type="number" min="@CurriculumLibrary.MinAge" max="@CurriculumLibrary.MaxAge" inputmode="numeric" value="@c.AgeMin" />
+        </div>
+        <div class="field">
+            <label for="curriculum-age-max">@T["curriculum.field.age_max"]</label>
+            <input id="curriculum-age-max" name="age-max" type="number" min="@CurriculumLibrary.MinAge" max="@CurriculumLibrary.MaxAge" inputmode="numeric" value="@c.AgeMax" />
+        </div>
+        <div class="field">
+            <label for="curriculum-licence">@T["curriculum.field.licence"]</label>
+            <p class="hint" id="curriculum-licence-hint">@T["curriculum.field.licence_hint"]</p>
+            <select id="curriculum-licence" name="licence" aria-describedby="curriculum-licence-hint">
+                @foreach (string l in CurriculumLicences.All)
+                {
+                    <option value="@l" selected="@(c.Licence == l)">@T["curriculum.licence." + l]</option>
+                }
+            </select>
+        </div>
+
+        <h2>@T["curriculum.sessions"]</h2>
+        <p class="hint">@T["curriculum.sessions_hint"]</p>
+        @for (int i = 0; i < CurriculumForm.Rows(c.Sessions.Count, CurriculumLibrary.MaxSessions); i++)
+        {
+            CurriculumSessionView? s = i < c.Sessions.Count ? c.Sessions[i] : null;
+            int n = i;
+            <fieldset class="unit">
+                <legend>@T.Format("curriculum.session_n", ("n", T.Number(n + 1)))</legend>
+                <div class="field">
+                    <label for="session-title-@n">@T["curriculum.field.session_title"]</label>
+                    <input id="session-title-@n" name="session-title-@n" type="text" maxlength="@CurriculumLibrary.MaxTitle" value="@s?.Title" dir="auto" />
+                </div>
+                <div class="field">
+                    <label for="session-objectives-@n">@T["curriculum.field.objectives"]</label>
+                    <textarea id="session-objectives-@n" name="session-objectives-@n" rows="3" maxlength="@CurriculumLibrary.MaxObjectives" dir="auto">@s?.Objectives</textarea>
+                </div>
+                <div class="field">
+                    <label for="session-plan-@n">@T["curriculum.field.plan"]</label>
+                    <textarea id="session-plan-@n" name="session-plan-@n" rows="8" maxlength="@CurriculumLibrary.MaxPlan" dir="auto">@s?.Plan</textarea>
+                </div>
+                <div class="field">
+                    <label for="session-minutes-@n">@T["curriculum.field.minutes"]</label>
+                    <input id="session-minutes-@n" name="session-minutes-@n" type="number" min="1" max="600" inputmode="numeric" value="@s?.Minutes" />
+                </div>
+            </fieldset>
+        }
+
+        <h2>@T["curriculum.resources"]</h2>
+        <p class="hint">@T["curriculum.resources_hint"]</p>
+        @for (int i = 0; i < CurriculumForm.Rows(c.Resources.Count, CurriculumLibrary.MaxResources); i++)
+        {
+            CurriculumResourceView? r = i < c.Resources.Count ? c.Resources[i] : null;
+            int n = i;
+            int? sessionNumber = r?.SessionId is { } sid ? c.Sessions.FirstOrDefault(x => x.Id == sid)?.Order : null;
+            <fieldset class="unit">
+                <legend>@T.Format("curriculum.resource_n", ("n", T.Number(n + 1)))</legend>
+                <div class="field">
+                    <label for="resource-label-@n">@T["curriculum.field.resource_label"]</label>
+                    <input id="resource-label-@n" name="resource-label-@n" type="text" maxlength="@CurriculumLibrary.MaxLabel" value="@r?.Label" dir="auto" />
+                </div>
+                <div class="field">
+                    <label for="resource-link-@n">@T["curriculum.field.resource_link"]</label>
+                    <input id="resource-link-@n" name="resource-link-@n" type="url" maxlength="@CurriculumLibrary.MaxLink" value="@r?.Link" dir="ltr" />
+                </div>
+                <div class="field">
+                    <label for="resource-kind-@n">@T["curriculum.field.resource_kind"]</label>
+                    <select id="resource-kind-@n" name="resource-kind-@n">
+                        @foreach (string k in CurriculumResourceKinds.All)
+                        {
+                            <option value="@k" selected="@((r?.Kind ?? CurriculumResourceKinds.Handout) == k)">@T["curriculum.kind." + k]</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="resource-session-@n">@T["curriculum.field.resource_session"]</label>
+                    <select id="resource-session-@n" name="resource-session-@n">
+                        <option value="" selected="@(sessionNumber is null)">@T["curriculum.whole"]</option>
+                        @foreach (CurriculumSessionView s in c.Sessions)
+                        {
+                            <option value="@s.Order" selected="@(sessionNumber == s.Order)">@T.Format("curriculum.session_named", ("n", T.Number(s.Order)), ("title", s.Title))</option>
+                        }
+                    </select>
+                </div>
+            </fieldset>
+        }
+
+        <div class="actions">
+            <button type="submit">@T["curriculum.save"]</button>
+        </div>
+    </form>
+
+    <form method="post" @formname="curriculum-submit" @onsubmit="SubmitAsync" class="editor">
+        <AntiforgeryToken />
+        <p class="hint">@T[Author is null ? "curriculum.submit_hint_county" : "curriculum.submit_hint"]</p>
+        <button type="submit">@T["curriculum.submit"]</button>
+    </form>
+}
+else
+{
+    <CurriculumContent Curriculum="@Curriculum" />
+}
+
+@if (Mine && Curriculum.Status == CurriculumStatuses.Draft && !Waiting)
+{
+    <details class="editor">
+        <summary>@T["curriculum.delete"]</summary>
+        <form method="post" @formname="curriculum-delete" @onsubmit="DeleteAsync">
+            <AntiforgeryToken />
+            <p class="hint">@T["curriculum.delete_hint"]</p>
+            <button type="submit" class="secondary-button">@T["curriculum.delete_confirm"]</button>
+        </form>
+    </details>
+}
+@if (Curriculum.Status == CurriculumStatuses.Published && (Mine || Author is null))
+{
+    <form method="post" @formname="curriculum-archive" @onsubmit="ArchiveAsync" class="editor">
+        <AntiforgeryToken />
+        <p class="hint">@T["curriculum.archive_hint"]</p>
+        <button type="submit" class="secondary-button">@T["curriculum.archive"]</button>
+    </form>
+}
+
+@code {
+    [Parameter, EditorRequired] public CurriculumView Curriculum { get; set; } = default!;
+
+    /// <summary>The organisation the page acts for, or null for the county's organisers.</summary>
+    [Parameter] public Guid? Author { get; set; }
+
+    /// <summary>The list this curriculum belongs to: its page is <c>{Base}/{id}</c>.</summary>
+    [Parameter, EditorRequired] public string Base { get; set; } = "";
+
+    private string? _problem;
+
+    /// <summary>What was posted, when a save was refused: the form shows it again.</summary>
+    private CurriculumView? _posted;
+
+    private OrganisationId? Org => Author is { } a ? new OrganisationId(a) : null;
+
+    private bool Mine => Curriculum.AuthorOrgId == Author;
+
+    private bool Waiting => Curriculum.ReviewState is CurriculumReviewStates.Submitted or CurriculumReviewStates.InReview;
+
+    private bool Editable => Mine && Curriculum.ReviewState is CurriculumReviewStates.Draft or CurriculumReviewStates.ChangesRequested;
+
+    /// <summary>The review state, or archived once it's out of the library.</summary>
+    private string State => Curriculum.Status == CurriculumStatuses.Archived ? CurriculumStatuses.Archived : Curriculum.ReviewState;
+
+    private async Task SaveAsync()
+    {
+        CurriculumInput input = CurriculumForm.Read(HttpContext.Request.Form);
+        Result<Guid> saved = await Get<CurriculumLibrary>().SaveAsync(Org, Curriculum.Id, input, Actor);
+        if (!saved.IsSuccess)
+        {
+            _posted = CurriculumForm.Posted(Curriculum, input);
+        }
+
+        Finish(saved.IsSuccess ? Result.Success() : Result.Failure(saved.Error!), "saved");
+    }
+
+    private async Task SubmitAsync() => Finish(await Get<CurriculumLibrary>().SubmitAsync(Org, Curriculum.Id, Actor), "submitted");
+
+    private async Task ArchiveAsync() => Finish(await Get<CurriculumLibrary>().ArchiveAsync(Org, Curriculum.Id, Actor), "archived");
+
+    private async Task DeleteAsync()
+    {
+        Result deleted = await Get<CurriculumLibrary>().DeleteAsync(Org, Curriculum.Id);
+        if (deleted.IsSuccess)
+        {
+            Navigation.NavigateTo($"{Base}?done=deleted");
+            return;
+        }
+
+        _problem = T.Error(deleted.Error!);
+    }
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"{Base}/{Curriculum.Id}?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

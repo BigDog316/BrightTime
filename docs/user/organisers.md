@@ -296,6 +296,19 @@ has current ones. The vetting checklist says how many owners aren't cleared yet.
 - **Retire the course** takes it out of the catalogue and keeps everyone's completions. Stop
   requiring it first.
 
+## Curriculum vetting
+
+**Curriculum vetting** lists the curricula organisations have submitted, the longest waiting
+first, then every other one (organisations' drafts stay theirs).
+
+- Open one to read its sessions and resources, then decide: **Vet it** puts it in the library,
+  where it's fixed; **Ask for changes** or **Reject it** need a note, which its authors read. The
+  person who submitted it is told.
+- You can't decide on a curriculum from an organisation you belong to.
+- **Write one for the county**: it's written like an organisation's, submitted, and vetted here.
+- **Archive** takes any vetted curriculum out of the library. Organisations keep their adoptions on
+  record, but listings stop showing it.
+
 ## Wording
 
 **Wording** lets you change any sentence on the site, in any of its languages, for your county

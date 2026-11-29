@@ -1,0 +1,285 @@
+@page "/provider/orgs/{OrgId:guid}/curriculum"
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Opportunities.Editing
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Curriculum
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    An organisation's curricula (D134). Programme staff and admins (curriculum.adopt) see the vetted
+    curricula the organisation uses, for which of its listings, and adopt another from the library
+    or stop using one. Admins (curriculum.submit) see the curricula the organisation has written,
+    where each stands with the county, and begin a new one.
+*@
+@if (Forbidden)
+{
+    <PageTitle>@T["site.denied.title"] · BrightTime</PageTitle>
+    <h1>@T["provider.curriculum.denied"]</h1>
+    <p>@T["provider.curriculum.denied_hint"] <a href="/provider">@T["provider.go_to_organisations"]</a></p>
+}
+else
+{
+    <PageTitle>@T.Format("provider.curriculum.title", ("organisation", _name)) · BrightTime</PageTitle>
+    <h1>@T.Format("provider.curriculum.title", ("organisation", _name))</h1>
+    <OrgNav OrgId="@OrgId" Current="curriculum" Role="@(RoleIn(Org) ?? "")" />
+
+    @if (Done is { Length: > 0 } && T.Has("provider.curriculum.done." + Done))
+    {
+        <p class="notice success" role="status">@T["provider.curriculum.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    <p class="hint">@T["provider.curriculum.intro"] <a href="/curriculum">@T["provider.curriculum.to_library"]</a></p>
+
+    @if (_canAdopt)
+    {
+        <section aria-labelledby="used-heading">
+            <h2 id="used-heading">@T["provider.curriculum.used"]</h2>
+            @if (_adoptions.Count == 0)
+            {
+                <p>@T["provider.curriculum.used_none"]</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="queue">
+                        <thead>
+                            <tr>
+                                <th scope="col">@T["provider.curriculum.col.curriculum"]</th>
+                                <th scope="col">@T["provider.curriculum.col.for"]</th>
+                                <th scope="col">@T["provider.curriculum.col.note"]</th>
+                                <th scope="col"><span class="visually-hidden">@T["provider.curriculum.col.actions"]</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (AdoptionView a in _adoptions)
+                            {
+                                AdoptionView adoption = a;
+                                <tr>
+                                    <td>
+                                        @if (a.Status == CurriculumStatuses.Published)
+                                        {
+                                            <a href="/curriculum/@a.Slug" dir="auto">@a.Title</a>
+                                        }
+                                        else
+                                        {
+                                            <bdi>@a.Title</bdi>@(" · ")@T["curriculum.state.archived"]
+                                        }
+                                    </td>
+                                    <td dir="auto">@(a.ListingId is null ? T["provider.curriculum.whole_organisation"] : a.ListingTitle ?? T["provider.curriculum.listing_gone"])</td>
+                                    <td dir="auto">@a.Note</td>
+                                    <td>
+                                        <form method="post" @formname="@("unadopt-" + a.Id)" @onsubmit="() => UnadoptAsync(adoption)" class="inline-form">
+                                            <AntiforgeryToken />
+                                            <button type="submit" class="secondary-button"
+                                                    aria-label="@T.Format("provider.curriculum.stop_for", ("curriculum", a.Title))">@T["provider.curriculum.stop"]</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section aria-labelledby="adopt-heading">
+            <h2 id="adopt-heading">@T["provider.curriculum.adopt"]</h2>
+            @if (_library.Count == 0)
+            {
+                <p>@T["curriculum.library_none"]</p>
+            }
+            else
+            {
+                <form method="post" @formname="adopt" @onsubmit="AdoptAsync" class="editor">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="adopt-curriculum">@T["provider.curriculum.field.curriculum"]</label>
+                        <select id="adopt-curriculum" name="curriculum">
+                            @foreach (CurriculumRow c in _library)
+                            {
+                                <option value="@c.Id" selected="@(c.Id == Adopt)">@c.Title</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="adopt-listing">@T["provider.curriculum.field.listing"]</label>
+                        <p class="hint" id="adopt-listing-hint">@T["provider.curriculum.field.listing_hint"]</p>
+                        <select id="adopt-listing" name="listing" aria-describedby="adopt-listing-hint">
+                            <option value="">@T["provider.curriculum.whole_organisation"]</option>
+                            @foreach (ListingRow l in _listings)
+                            {
+                                <option value="@l.Id">@l.Title</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="adopt-note">@T["provider.curriculum.field.note"]</label>
+                        <textarea id="adopt-note" name="note" rows="2" maxlength="@CurriculumLibrary.MaxAdoptionNote" dir="auto"></textarea>
+                    </div>
+                    <div class="actions">
+                        <button type="submit">@T["provider.curriculum.adopt_save"]</button>
+                    </div>
+                </form>
+            }
+        </section>
+    }
+
+    @if (_canWrite)
+    {
+        <section aria-labelledby="written-heading">
+            <h2 id="written-heading">@T["provider.curriculum.written"]</h2>
+            @if (_written.Count == 0)
+            {
+                <p>@T["provider.curriculum.written_none"]</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="queue">
+                        <thead>
+                            <tr>
+                                <th scope="col">@T["provider.curriculum.col.curriculum"]</th>
+                                <th scope="col">@T["provider.curriculum.col.state"]</th>
+                                <th scope="col">@T["provider.curriculum.col.sessions"]</th>
+                                <th scope="col">@T["provider.curriculum.col.used_by"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (CurriculumRow c in _written)
+                            {
+                                <tr>
+                                    <td><a href="/provider/orgs/@OrgId/curriculum/@c.Id" dir="auto">@c.Title</a></td>
+                                    <td>@T["curriculum.state." + (c.Status == CurriculumStatuses.Archived ? CurriculumStatuses.Archived : c.ReviewState)]</td>
+                                    <td>@T.Number(c.Sessions)</td>
+                                    <td>@T.Number(c.Adoptions)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <form method="post" @formname="create" @onsubmit="CreateAsync" class="editor" aria-labelledby="new-heading">
+                <AntiforgeryToken />
+                <h3 id="new-heading">@T["provider.curriculum.new"]</h3>
+                <div class="field">
+                    <label for="new-title">@T["curriculum.field.title"]</label>
+                    <input id="new-title" name="title" type="text" maxlength="@CurriculumLibrary.MaxTitle" required value="@_title" dir="auto" />
+                </div>
+                <div class="field">
+                    <label for="new-slug">@T["curriculum.field.slug"]</label>
+                    <p class="hint" id="new-slug-hint">@T["curriculum.field.slug_hint"]</p>
+                    <input id="new-slug" name="slug" type="text" maxlength="60" required value="@_slug" dir="ltr" aria-describedby="new-slug-hint" />
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["provider.curriculum.create"]</button>
+                </div>
+            </form>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid OrgId { get; set; }
+
+    /// <summary>A curriculum to adopt, chosen in the library.</summary>
+    [SupplyParameterFromQuery(Name = "adopt")] public Guid? Adopt { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private string _name = "";
+    private bool _canAdopt;
+    private bool _canWrite;
+    private IReadOnlyList<AdoptionView> _adoptions = [];
+    private IReadOnlyList<CurriculumRow> _library = [];
+    private IReadOnlyList<ListingRow> _listings = [];
+    private IReadOnlyList<CurriculumRow> _written = [];
+    private string? _problem;
+    private string? _title;
+    private string? _slug;
+
+    private OrganisationId Org => new(OrgId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _canAdopt = await CanActForAsync(Org, Permissions.Curriculum.Adopt);
+        _canWrite = await CanActForAsync(Org, Permissions.Curriculum.Submit, OrganisationRoles.Admin);
+        if (!_canAdopt && !_canWrite)
+        {
+            Forbid();
+            return;
+        }
+
+        _name = await Get<IDirectoryQueries>().GetOrganisationNameAsync(Org) ?? "";
+        CurriculumLibrary library = Get<CurriculumLibrary>();
+        if (_canAdopt)
+        {
+            _adoptions = await library.AdoptionsAsync(Org);
+            Result<IReadOnlyList<CurriculumRow>> vetted = await library.LibraryAsync(Actor, false);
+            _library = vetted.IsSuccess ? vetted.Value : [];
+            _listings = await Get<ListingEditor>().ListForOrganisationAsync(Org);
+        }
+
+        if (_canWrite)
+        {
+            _written = await library.WrittenByAsync(Org);
+        }
+    }
+
+    private async Task AdoptAsync()
+    {
+        if (!Guid.TryParse(FormValue("curriculum"), out Guid curriculum))
+        {
+            _problem = T["provider.curriculum.choose"];
+            return;
+        }
+
+        Guid? listing = Guid.TryParse(FormValue("listing"), out Guid l) ? l : null;
+        Result<Guid> adopted = await Get<CurriculumLibrary>().AdoptAsync(Org, curriculum, listing, FormValue("note"), Actor);
+        Finish(adopted.IsSuccess ? Result.Success() : Result.Failure(adopted.Error!), "adopted");
+    }
+
+    private async Task UnadoptAsync(AdoptionView adoption) =>
+        Finish(await Get<CurriculumLibrary>().UnadoptAsync(Org, adoption.Id), "stopped");
+
+    private async Task CreateAsync()
+    {
+        _title = FormValue("title");
+        _slug = FormValue("slug");
+        Result<Guid> made = await Get<CurriculumLibrary>().SaveAsync(Org, null, new CurriculumInput(_slug, _title, null, null, null, null, null, null), Actor);
+        if (!made.IsSuccess)
+        {
+            _problem = T.Error(made.Error);
+            return;
+        }
+
+        Navigation.NavigateTo($"/provider/orgs/{OrgId}/curriculum/{made.Value}?done=created");
+    }
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/provider/orgs/{OrgId}/curriculum?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

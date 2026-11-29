@@ -158,6 +158,8 @@ rather than merely unassigned — and the data model cannot express it
 | `hours.log` | — | — | — | — | — | — | ◐ own | — | — | — | — | — | — |
 | `hours.approve` | — | — | — | — | ◐ org | ◐ org | — | — | — | — | — | — | — |
 | `courses.author` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
+| `curriculum.submit` | — | — | — | — | — | ◐ org | — | — | — | — | — | — | — |
+| `curriculum.adopt` | — | — | — | — | ◐ org | ◐ org | — | — | — | — | — | — | — |
 | `curriculum.vet` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
 
 ### Landscaping

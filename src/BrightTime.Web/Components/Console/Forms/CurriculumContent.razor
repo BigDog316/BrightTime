@@ -1,0 +1,80 @@
+@* A curriculum as its readers see it (D134): what it's for, the ages, its sessions in order with their aims and plans, and its resources, each for the whole curriculum or a session. *@
+@using BrightTime.Modules.Workforce.Curriculum
+<dl class="facts">
+    <dt>@T["curriculum.fact.author"]</dt>
+    <dd dir="auto">@(Curriculum.AuthorName ?? T["curriculum.county"])</dd>
+    @if (Ages is { } ages)
+    {
+        <dt>@T["curriculum.fact.ages"]</dt>
+        <dd>@ages</dd>
+    }
+    <dt>@T["curriculum.fact.sessions"]</dt>
+    <dd>@T.Number(Curriculum.Sessions.Count)@(Curriculum.TotalHours is { } h ? " · " + T.Format("curriculum.hours", ("hours", T.Number(h))) : "")</dd>
+    <dt>@T["curriculum.fact.licence"]</dt>
+    <dd>@T["curriculum.licence." + Curriculum.Licence]</dd>
+</dl>
+
+@if (Curriculum.Summary is { Length: > 0 } summary)
+{
+    <p dir="auto" class="summary">@summary</p>
+}
+
+@if (Whole.Count > 0)
+{
+    <h2>@T["curriculum.resources"]</h2>
+    @Links(Whole)
+}
+
+<h2>@T["curriculum.sessions"]</h2>
+@if (Curriculum.Sessions.Count == 0)
+{
+    <p>@T["curriculum.no_sessions"]</p>
+}
+<ol class="units">
+    @foreach (CurriculumSessionView s in Curriculum.Sessions)
+    {
+        IReadOnlyList<CurriculumResourceView> mine = [.. Curriculum.Resources.Where(r => r.SessionId == s.Id)];
+        <li>
+            <h3 dir="auto">@s.Title@(s.Minutes is { } m ? " · " + T.Format("curriculum.minutes", ("minutes", T.Number(m))) : "")</h3>
+            @if (s.Objectives is { Length: > 0 } aims)
+            {
+                <h4>@T["curriculum.objectives"]</h4>
+                <MarkdownView Source="@aims" />
+            }
+            @if (s.Plan is { Length: > 0 } plan)
+            {
+                <h4>@T["curriculum.plan"]</h4>
+                <MarkdownView Source="@plan" />
+            }
+            @if (mine.Count > 0)
+            {
+                <h4>@T["curriculum.resources"]</h4>
+                @Links(mine)
+            }
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired] public CurriculumView Curriculum { get; set; } = default!;
+
+    private IReadOnlyList<CurriculumResourceView> Whole => [.. Curriculum.Resources.Where(r => r.SessionId is null)];
+
+    private string? Ages => (Curriculum.AgeMin, Curriculum.AgeMax) switch
+    {
+        ({ } low, { } high) => T.Format("curriculum.ages_between", ("min", T.Number(low)), ("max", T.Number(high))),
+        ({ } low, null) => T.Format("curriculum.ages_from", ("min", T.Number(low))),
+        (null, { } high) => T.Format("curriculum.ages_up_to", ("max", T.Number(high))),
+        _ => null,
+    };
+
+    private RenderFragment Links(IReadOnlyList<CurriculumResourceView> resources) => __builder =>
+    {
+        <ul class="plain-list">
+            @foreach (CurriculumResourceView r in resources)
+            {
+                <li><a href="@r.Link" rel="noopener noreferrer" dir="auto">@r.Label</a> · @T["curriculum.kind." + r.Kind]</li>
+            }
+        </ul>
+    };
+}

@@ -1,0 +1,100 @@
+@page "/organiser/curriculum/{CurriculumId:guid}"
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Curriculum
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.CurriculumPolicy)]
+@inherits ConsoleComponent
+
+@*
+    One curriculum, as the county's organisers see it (D134). One waiting for the county is read
+    here and decided: vetted, which puts it in the library; changes asked for; or rejected, the
+    last two with a note its authors read. No one decides on a curriculum from an organisation they
+    belong to. The county's own is written here like an organisation's; any vetted one can be
+    archived.
+*@
+<PageTitle>@(_curriculum?.Title ?? T["organiser.curriculum.title"]) · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/curriculum">@T["organiser.curriculum.title"]</a></p>
+
+@if (_curriculum is { } c)
+{
+    <h1 dir="auto">@c.Title</h1>
+
+    @if (Done is { Length: > 0 } && T.Has("curriculum.done." + Done))
+    {
+        <p class="notice success" role="status">@T["curriculum.done." + Done]</p>
+    }
+
+    <CurriculumEditor Curriculum="@c" Author="@null" Base="/organiser/curriculum" />
+
+    @if (c.ReviewState is CurriculumReviewStates.Submitted or CurriculumReviewStates.InReview)
+    {
+        <section aria-labelledby="decide-heading">
+            <h2 id="decide-heading">@T["organiser.curriculum.decide"]</h2>
+            @if (_problem is not null)
+            {
+                <p class="notice error" role="alert">@_problem</p>
+            }
+            <form method="post" @formname="decide" @onsubmit="DecideAsync" class="editor">
+                <AntiforgeryToken />
+                <fieldset>
+                    <legend>@T["organiser.curriculum.decision"]</legend>
+                    @foreach (string d in CurriculumDecisions.All)
+                    {
+                        <label class="check"><input type="radio" name="decision" value="@d" required /> @T["organiser.curriculum.decision." + d]</label>
+                    }
+                </fieldset>
+                <div class="field">
+                    <label for="decide-note">@T["organiser.curriculum.note"]</label>
+                    <p class="hint" id="decide-note-hint">@T["organiser.curriculum.note_hint"]</p>
+                    <textarea id="decide-note" name="note" rows="4" maxlength="@CurriculumLibrary.MaxNote" dir="auto" aria-describedby="decide-note-hint"></textarea>
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["organiser.curriculum.decide_send"]</button>
+                </div>
+            </form>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid CurriculumId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private CurriculumView? _curriculum;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        // An organisation's draft is its own until it's submitted.
+        _curriculum = await Get<CurriculumLibrary>().GetAsync(null, CurriculumId);
+        if (_curriculum is null || (_curriculum.AuthorOrgId is not null && _curriculum.ReviewState == CurriculumReviewStates.Draft))
+        {
+            _curriculum = null;
+            Navigation.NotFound();
+        }
+    }
+
+    private async Task DecideAsync()
+    {
+        string decision = FormValue("decision");
+        Result decided = await Get<CurriculumLibrary>().DecideAsync(CurriculumId, decision, FormValue("note"), Actor);
+        if (decided.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/curriculum/{CurriculumId}?done={decision}");
+            return;
+        }
+
+        _problem = T.Error(decided.Error!);
+    }
+}

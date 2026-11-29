@@ -5,6 +5,7 @@
 @using BrightTime.Modules.Directory.Contracts
 @using BrightTime.Web.Composition
 @using BrightTime.Web.Finder
+@using BrightTime.Modules.Workforce.Curriculum
 @inject ITenantContext Tenant
 
 @* The listing as a family sees it. The public page and the organiser's preview both render
@@ -278,6 +279,20 @@
         </section>
     }
 
+    @if (Curricula is { Count: > 0 } curricula)
+    {
+        @* The vetted curricula the organisation follows here (D134). The library itself is for staff, so no link. *@
+        <section aria-labelledby="curriculum-heading">
+            <h2 id="curriculum-heading">@T["listing.curriculum"]</h2>
+            <ul class="plain-list">
+                @foreach (ListingCurriculum c in curricula)
+                {
+                    <li><bdi>@c.Title</bdi> · @(c.AuthorName is { } by ? T.Format("listing.curriculum_by", ("author", by)) : T["listing.curriculum_county"])</li>
+                }
+            </ul>
+        </section>
+    }
+
     @if (l.Pictures.Count > 1)
     {
         <section aria-labelledby="pictures-heading">
@@ -315,6 +330,9 @@
 
     /// <summary>Neighbourhood codes by id, for linking a place to its neighbourhood's page.</summary>
     [Parameter] public IReadOnlyDictionary<Guid, string>? NeighbourhoodCodes { get; set; }
+
+    /// <summary>The vetted curricula the listing follows (D134), shown on its public page.</summary>
+    [Parameter] public IReadOnlyList<ListingCurriculum>? Curricula { get; set; }
 
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 

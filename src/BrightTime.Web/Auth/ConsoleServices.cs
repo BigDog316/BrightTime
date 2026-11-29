@@ -47,6 +47,9 @@ public static class ConsoleServices
     /// <summary>The county's training courses and what it requires of whom (D130), for network organisers.</summary>
     public const string TrainingPolicy = "console.training";
 
+    /// <summary>The county's curriculum vetting and its own curricula (D134), for network organisers.</summary>
+    public const string CurriculumPolicy = "console.curriculum";
+
     private const string AuthDataSourceKey = "auth";
 
     /// <summary>How long a cookie's claims are trusted before they are rebuilt from the database.</summary>
@@ -98,6 +101,7 @@ public static class ConsoleServices
             .AddPolicy(ClearanceRulesPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Tenant.Settings)))
             .AddPolicy(ModerationPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Moderation.Triage)))
             .AddPolicy(TrainingPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Courses.Author)))
+            .AddPolicy(CurriculumPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Curriculum.Vet)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))

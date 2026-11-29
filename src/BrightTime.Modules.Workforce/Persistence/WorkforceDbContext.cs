@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace BrightTime.Modules.Workforce.Persistence;
 
 // The workforce tables (db/schema/80-workforce.sql). M6 starts with mentors (D129): their
-// profiles and the hours they're free. Training, curriculum and the gig board come later.
+// profiles and the hours they're free; training (D130), the gig board (D131 to D133) and the
+// curriculum library (D134) followed.
 
 /// <summary>A mentor's profile (<c>workforce.mentor_profile</c>): one per person, county-wide.</summary>
 public sealed class MentorProfileRecord
@@ -340,7 +341,115 @@ public sealed class HoursLogRecord
     public string? RejectedReason { get; set; }
 }
 
-/// <summary>The Workforce module's context (M6): mentors (D129), training (D130), the gig board (D131), assignments (D132) and hours (D133).</summary>
+/// <summary><c>workforce.curriculum</c> (D134): a curriculum an organisation (or the county) writes and the county vets.</summary>
+public sealed class CurriculumRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public string Slug { get; set; } = "";
+
+    public string Title { get; set; } = "";
+
+    public string? Summary { get; set; }
+
+    public Guid[] SubjectTermIds { get; set; } = [];
+
+    public short? AgeMin { get; set; }
+
+    public short? AgeMax { get; set; }
+
+    public decimal? TotalHours { get; set; }
+
+    public short SessionCount { get; set; }
+
+    public string Licence { get; set; } = "";
+
+    public Guid? AuthorOrgId { get; init; }
+
+    public string ReviewState { get; set; } = "";
+
+    public string? ReviewNote { get; set; }
+
+    public Guid? SubmittedBy { get; set; }
+
+    public DateTimeOffset? SubmittedAt { get; set; }
+
+    public Guid? ReviewedBy { get; set; }
+
+    public DateTimeOffset? ReviewedAt { get; set; }
+
+    public string Status { get; set; } = "";
+
+    public DateTimeOffset? PublishedAt { get; set; }
+
+    public Guid? CreatedBy { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary><c>workforce.curriculum_session</c>: one session of a curriculum, in order.</summary>
+public sealed class CurriculumSessionRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid CurriculumId { get; init; }
+
+    public short SortOrder { get; init; }
+
+    public string Title { get; init; } = "";
+
+    public string? ObjectivesMd { get; init; }
+
+    public string? PlanMd { get; init; }
+
+    public short? Minutes { get; init; }
+}
+
+/// <summary><c>workforce.curriculum_resource</c>: a link for the whole curriculum or one session (D134: links only).</summary>
+public sealed class CurriculumResourceRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid CurriculumId { get; init; }
+
+    public Guid? SessionId { get; init; }
+
+    public short SortOrder { get; init; }
+
+    public string Label { get; init; } = "";
+
+    public Guid? MediaId { get; init; }
+
+    public string? ExternalUrl { get; init; }
+
+    public string ResourceKind { get; init; } = "";
+}
+
+/// <summary><c>workforce.curriculum_adoption</c>: an organisation using a vetted curriculum, perhaps for one of its listings.</summary>
+public sealed class CurriculumAdoptionRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid CurriculumId { get; init; }
+
+    public Guid OrgId { get; init; }
+
+    public Guid? ListingId { get; init; }
+
+    public Guid? AdoptedBy { get; init; }
+
+    public DateTimeOffset AdoptedAt { get; init; }
+
+    public string? Note { get; init; }
+}
+
+/// <summary>The Workforce module's context (M6): mentors (D129), training (D130), the gig board (D131), assignments (D132), hours (D133) and the curriculum library (D134).</summary>
 public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> options, ITenantContext tenantContext)
     : BrightTimeDbContext(options, tenantContext)
 {
@@ -370,6 +479,14 @@ public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> opti
     public DbSet<GigAssignmentRecord> GigAssignments => Set<GigAssignmentRecord>();
 
     public DbSet<HoursLogRecord> Hours => Set<HoursLogRecord>();
+
+    public DbSet<CurriculumRecord> Curricula => Set<CurriculumRecord>();
+
+    public DbSet<CurriculumSessionRecord> CurriculumSessions => Set<CurriculumSessionRecord>();
+
+    public DbSet<CurriculumResourceRecord> CurriculumResources => Set<CurriculumResourceRecord>();
+
+    public DbSet<CurriculumAdoptionRecord> CurriculumAdoptions => Set<CurriculumAdoptionRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -466,6 +583,42 @@ public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> opti
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
             b.HasIndex(x => new { x.AssignmentId, x.WorkedOn, x.Activity }).IsUnique();
+        });
+
+        modelBuilder.Entity<CurriculumRecord>(b =>
+        {
+            b.ToTable("curriculum");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Slug).HasColumnType("citext");
+            b.Property(x => x.TotalHours).HasPrecision(6, 2);
+            b.HasIndex(x => new { x.TenantId, x.Slug }).IsUnique();
+            b.HasIndex(x => x.AuthorOrgId);
+        });
+
+        modelBuilder.Entity<CurriculumSessionRecord>(b =>
+        {
+            b.ToTable("curriculum_session");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.CurriculumId, x.SortOrder }).IsUnique();
+        });
+
+        modelBuilder.Entity<CurriculumResourceRecord>(b =>
+        {
+            b.ToTable("curriculum_resource");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.CurriculumId, x.SortOrder }).IsUnique();
+        });
+
+        modelBuilder.Entity<CurriculumAdoptionRecord>(b =>
+        {
+            b.ToTable("curriculum_adoption");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => x.OrgId);
+            b.HasIndex(x => x.ListingId);
         });
 
         modelBuilder.ApplySnakeCaseNames();

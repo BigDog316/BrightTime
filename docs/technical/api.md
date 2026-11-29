@@ -210,6 +210,22 @@ The owner alone reads or changes a family profile.
 | `POST /org/{orgId}/gig-assignments/{id}/hours/approve` | Approves all its waiting entries; answers `{ count }` |
 | `POST /org/{orgId}/hours/{id}/approve` | Approves one waiting entry. Never one's own (`hours.own`); a decided one is `hours.decided` |
 | `POST /org/{orgId}/hours/{id}/reject` | `{ reason }`, required: rejects one waiting entry, and the mentor is told |
+| `GET /curriculum` | The curriculum library (D134): every vetted curriculum, by title, with its author, ages, sessions, hours and how many organisations use it. For adults with a role at an organisation, and organisers; a young person gets `curriculum.adults_only` |
+| `GET /curriculum/{slug}` | One vetted curriculum with its `sessions` and `resources` (each with `sessionId`, null for the whole curriculum) |
+| `GET /org/{orgId}/curriculum` | For admins with `curriculum.submit`: the curricula the organisation wrote, with `reviewState` (`draft`, `submitted`, `vetted`, `changes_requested`, `rejected`) and `status` (`draft`, `published`, `archived`) |
+| `POST /org/{orgId}/curriculum` | `{ slug, title, summary, ageMin, ageMax, licence, sessions: [{ title, objectives, plan, minutes }], resources: [{ label, link, kind, session }] }`, where `session` is a session's number: writes a draft. Answers `201` with `id` |
+| `GET /org/{orgId}/curriculum/{id}` | One of its curricula in any state, with the county's `reviewNote` |
+| `PUT /org/{orgId}/curriculum/{id}` | The same body: changes a draft or one sent back, replacing its sessions and resources. Waiting is `curriculum.under_review`, vetted is `curriculum.fixed` |
+| `DELETE /org/{orgId}/curriculum/{id}` | Deletes one never vetted and not waiting |
+| `POST /org/{orgId}/curriculum/{id}/submit` | Sends it to the county: needs a summary and a session (`curriculum.incomplete`) |
+| `POST /org/{orgId}/curriculum/{id}/archive` | Takes its vetted curriculum out of the library |
+| `POST /org/{orgId}/curriculum/{id}/adopt` | For staff with `curriculum.adopt`: `{ listingId, note }`, `listingId` one of its own listings or null. Answers `201` with `id`; twice is `curriculum.adopted` |
+| `GET /org/{orgId}/curriculum-adoptions` | The curricula it uses, archived ones too, with `listingId` and `listingTitle` |
+| `DELETE /org/{orgId}/curriculum-adoptions/{id}` | Stops using one |
+| `GET /organiser/curriculum` | For organisers with `curriculum.vet`: those waiting, the longest waiting first, then every other but organisations' drafts |
+| `GET /organiser/curriculum/{id}` | One of them |
+| `POST /organiser/curriculum/{id}/vet` | `{ decision, note }`: `vet` publishes it, `changes` and `reject` need a `note`. Never one from an organisation the organiser belongs to (`curriculum.own`); the submitter is told |
+| `POST /organiser/curriculum/{id}/archive` | Takes any vetted curriculum out of the library |
 | `GET /gigs` | For mentors with `gigs.apply`: open gigs, best match first, `?skill=&virtual=`; each with `gig`, `match`, and the caller's `applicationId` and `applicationState` |
 | `GET /gigs/{id}` | An open gig, or one the mentor applied for, with their match |
 | `POST /gigs/{id}/apply` | `{ coverNote }`; needs a mentor profile (`gigs.no_profile`); once per gig (`gigs.already_applied`); answers `201` with `id`. A missing clearance or course doesn't stop it |

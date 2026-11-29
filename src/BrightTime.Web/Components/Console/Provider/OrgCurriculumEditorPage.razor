@@ -1,0 +1,72 @@
+@page "/provider/orgs/{OrgId:guid}/curriculum/{CurriculumId:guid}"
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Workforce.Curriculum
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    One of the organisation's own curricula (D134), for its admins (curriculum.submit): written
+    session by session and submitted to the county, changed and sent again when the county asks,
+    deleted while it was never vetted, archived once it's in the library.
+*@
+@if (Forbidden)
+{
+    <PageTitle>@T["site.denied.title"] · BrightTime</PageTitle>
+    <h1>@T["provider.curriculum.denied"]</h1>
+    <p>@T["provider.curriculum.denied_hint"] <a href="/provider">@T["provider.go_to_organisations"]</a></p>
+}
+else if (_curriculum is { } c)
+{
+    <PageTitle>@c.Title · BrightTime</PageTitle>
+    <p class="eyebrow"><a href="/provider/orgs/@OrgId/curriculum">@T.Format("provider.curriculum.title", ("organisation", _name))</a></p>
+    <h1 dir="auto">@c.Title</h1>
+    <OrgNav OrgId="@OrgId" Current="curriculum" Role="@(RoleIn(Org) ?? "")" />
+
+    @if (Done is { Length: > 0 } && T.Has("curriculum.done." + Done))
+    {
+        <p class="notice success" role="status">@T["curriculum.done." + Done]</p>
+    }
+
+    <CurriculumEditor Curriculum="@c" Author="@OrgId" Base="@($"/provider/orgs/{OrgId}/curriculum")" />
+}
+
+@code {
+    [Parameter] public Guid OrgId { get; set; }
+
+    [Parameter] public Guid CurriculumId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private string _name = "";
+    private CurriculumView? _curriculum;
+
+    private OrganisationId Org => new(OrgId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (!await CanActForAsync(Org, Permissions.Curriculum.Submit, OrganisationRoles.Admin))
+        {
+            Forbid();
+            return;
+        }
+
+        _curriculum = await Get<CurriculumLibrary>().GetAsync(Org, CurriculumId);
+        if (_curriculum is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _name = await Get<IDirectoryQueries>().GetOrganisationNameAsync(Org) ?? "";
+    }
+}

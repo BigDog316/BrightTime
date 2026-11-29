@@ -29,7 +29,8 @@ public sealed class ModuleBoundaryTests
         ["Community"] = ["Platform", "Identity", "Directory", "Opportunities", "Enrollment", "Learning"],
         ["Learning"] = ["Platform", "Identity", "Directory", "Opportunities", "Enrollment", "Attendance"],
         // M6 (D129): mentors are adults an organisation makes; their clearances are Directory's.
-        ["Workforce"] = ["Platform", "Identity", "Directory"],
+        // A curriculum is adopted for one of the organisation's listings (D134), as forms are.
+        ["Workforce"] = ["Platform", "Identity", "Directory", "Opportunities"],
     };
 
     private static IEnumerable<Assembly> ModuleAssemblies =>

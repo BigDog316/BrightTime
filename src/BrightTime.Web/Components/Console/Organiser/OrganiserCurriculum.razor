@@ -1,0 +1,151 @@
+@page "/organiser/curriculum"
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Curriculum
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.CurriculumPolicy)]
+@inherits ConsoleComponent
+
+@*
+    The county's curriculum vetting (D134): the curricula organisations have submitted, the longest
+    waiting first, then every other one but organisations' drafts; and the county's own, begun here
+    as a draft. Curricula say nothing about anyone, so nothing here is a youth record.
+*@
+<PageTitle>@T["organiser.curriculum.title"] · BrightTime</PageTitle>
+
+<h1>@T["organiser.curriculum.title"]</h1>
+<p class="hint">@T["organiser.curriculum.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is { Length: > 0 } && T.Has("curriculum.done." + Done))
+    {
+        <p class="notice success" role="status">@T["curriculum.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    <section aria-labelledby="waiting-heading">
+        <h2 id="waiting-heading">@T["organiser.curriculum.waiting"]</h2>
+        @if (Waiting.Count == 0)
+        {
+            <p>@T["organiser.curriculum.waiting_none"]</p>
+        }
+        else
+        {
+            @Table(Waiting, true)
+        }
+    </section>
+
+    <section aria-labelledby="all-heading">
+        <h2 id="all-heading">@T["organiser.curriculum.all"]</h2>
+        @if (Others.Count == 0)
+        {
+            <p>@T["organiser.curriculum.all_none"]</p>
+        }
+        else
+        {
+            @Table(Others, false)
+        }
+    </section>
+
+    <section aria-labelledby="new-heading">
+        <h2 id="new-heading">@T["organiser.curriculum.new"]</h2>
+        <p class="hint">@T["organiser.curriculum.new_hint"]</p>
+        <form method="post" @formname="create" @onsubmit="CreateAsync" class="editor">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="new-title">@T["curriculum.field.title"]</label>
+                <input id="new-title" name="title" type="text" maxlength="@CurriculumLibrary.MaxTitle" required value="@_title" dir="auto" />
+            </div>
+            <div class="field">
+                <label for="new-slug">@T["curriculum.field.slug"]</label>
+                <p class="hint" id="new-slug-hint">@T["curriculum.field.slug_hint"]</p>
+                <input id="new-slug" name="slug" type="text" maxlength="60" required value="@_slug" dir="ltr" aria-describedby="new-slug-hint" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["organiser.curriculum.create"]</button>
+            </div>
+        </form>
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<CurriculumRow> _rows = [];
+    private string? _problem;
+    private string? _title;
+    private string? _slug;
+
+    private List<CurriculumRow> Waiting => [.. _rows.Where(c => c.ReviewState is CurriculumReviewStates.Submitted or CurriculumReviewStates.InReview)];
+
+    private List<CurriculumRow> Others => [.. _rows.Where(c => c.ReviewState is not (CurriculumReviewStates.Submitted or CurriculumReviewStates.InReview))];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _rows = await Get<CurriculumLibrary>().ForCountyAsync();
+        }
+    }
+
+    private RenderFragment Table(IReadOnlyList<CurriculumRow> rows, bool waiting) => __builder =>
+    {
+        <div class="table-scroll">
+            <table class="queue">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["provider.curriculum.col.curriculum"]</th>
+                        <th scope="col">@T["organiser.curriculum.col.author"]</th>
+                        <th scope="col">@T[waiting ? "organiser.curriculum.col.submitted" : "provider.curriculum.col.state"]</th>
+                        <th scope="col">@T["provider.curriculum.col.sessions"]</th>
+                        <th scope="col">@T["provider.curriculum.col.used_by"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (CurriculumRow c in rows)
+                    {
+                        <tr>
+                            <td><a href="/organiser/curriculum/@c.Id" dir="auto">@c.Title</a></td>
+                            <td dir="auto">@(c.AuthorName ?? T["curriculum.county"])</td>
+                            <td>
+                                @if (waiting && c.SubmittedAt is { } sent)
+                                {
+                                    @T.DateShort(sent)
+                                }
+                                else
+                                {
+                                    @T["curriculum.state." + (c.Status == CurriculumStatuses.Archived ? CurriculumStatuses.Archived : c.ReviewState)]
+                                }
+                            </td>
+                            <td>@T.Number(c.Sessions)</td>
+                            <td>@T.Number(c.Adoptions)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    };
+
+    private async Task CreateAsync()
+    {
+        _title = FormValue("title");
+        _slug = FormValue("slug");
+        Result<Guid> made = await Get<CurriculumLibrary>().SaveAsync(null, null, new CurriculumInput(_slug, _title, null, null, null, null, null, null), Actor);
+        if (!made.IsSuccess)
+        {
+            _problem = T.Error(made.Error);
+            return;
+        }
+
+        Navigation.NavigateTo($"/organiser/curriculum/{made.Value}?done=created");
+    }
+}

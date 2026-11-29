@@ -1,0 +1,80 @@
+@page "/curriculum/{Slug}"
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Workforce.Curriculum
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    One curriculum in the library (D134): its sessions and resources as vetted, and, for those who
+    can adopt curricula at an organisation, a link to adopt it there.
+*@
+<PageTitle>@(_curriculum?.Title ?? T["curriculum.library"]) · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/curriculum">@T["curriculum.library"]</a></p>
+
+@if (_refused is not null)
+{
+    <h1>@T["curriculum.library"]</h1>
+    <p>@_refused</p>
+}
+else if (_curriculum is { } c)
+{
+    <h1 dir="auto">@c.Title</h1>
+    <p>@T.Format("curriculum.used_by", ("count", T.Number(c.Adoptions)))</p>
+    @if (_adoptAt.Count > 0)
+    {
+        <ul class="plain-list">
+            @foreach ((Guid org, string name) in _adoptAt)
+            {
+                <li><a href="/provider/orgs/@org/curriculum?adopt=@c.Id#adopt-heading">@T.Format("curriculum.adopt_at", ("organisation", name))</a></li>
+            }
+        </ul>
+    }
+    <CurriculumContent Curriculum="@c" />
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+
+    private CurriculumView? _curriculum;
+    private string? _refused;
+    private List<(Guid Org, string Name)> _adoptAt = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        Result<CurriculumView> read = await Get<CurriculumLibrary>().ReadAsync(Actor, User.HasPermission(Permissions.Curriculum.Vet), Slug);
+        if (!read.IsSuccess)
+        {
+            if (read.Error.Kind == ErrorKind.NotFound)
+            {
+                Navigation.NotFound();
+                return;
+            }
+
+            HttpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+            _refused = T.Error(read.Error);
+            return;
+        }
+
+        _curriculum = read.Value;
+        IDirectoryQueries directory = Get<IDirectoryQueries>();
+        foreach (OrganisationMembership m in (await directory.GetMembershipsAsync(Actor)).DistinctBy(m => m.OrganisationId))
+        {
+            if (await CanActForAsync(m.OrganisationId, Permissions.Curriculum.Adopt))
+            {
+                _adoptAt.Add((m.OrganisationId.Value, await directory.GetOrganisationNameAsync(m.OrganisationId) ?? ""));
+            }
+        }
+    }
+}

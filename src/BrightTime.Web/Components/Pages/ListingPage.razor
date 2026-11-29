@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 @inject BrightTime.Modules.Directory.Contracts.IOrganisationProfiles Organisations
 @inject BrightTime.Modules.Platform.Contracts.IGeographyQueries Geography
+@inject IServiceProvider Services
 
 @if (_listing is { } l)
 {
@@ -14,7 +15,7 @@
         <meta name="description" content="@l.Summary" />
     </HeadContent>
 
-    <ListingView Listing="l" Lang="@Lang" OrganisationSlug="@_orgSlug" OrganisationLogo="@_orgLogo" NeighbourhoodCodes="_hoodCodes" />
+    <ListingView Listing="l" Lang="@Lang" OrganisationSlug="@_orgSlug" OrganisationLogo="@_orgLogo" NeighbourhoodCodes="_hoodCodes" Curricula="_curricula" />
 }
 
 @code {
@@ -26,6 +27,7 @@
     private string? _orgSlug;
     private Guid? _orgLogo;
     private IReadOnlyDictionary<Guid, string> _hoodCodes = new Dictionary<Guid, string>();
+    private IReadOnlyList<BrightTime.Modules.Workforce.Curriculum.ListingCurriculum> _curricula = [];
 
     protected override async Task OnParametersSetAsync()
     {
@@ -45,6 +47,11 @@
         {
             BrightTime.Modules.Directory.Contracts.OrganisationLink? link = (await Organisations.GetLinksAsync([org])).GetValueOrDefault(org);
             (_orgSlug, _orgLogo) = (link?.Slug, link?.Logo);
+        }
+
+        if (Services.GetService<BrightTime.Modules.Workforce.Curriculum.CurriculumLibrary>() is { } library)
+        {
+            _curricula = await library.ForListingAsync(_listing.Id.Value);
         }
 
         if (_listing.Places.Any(p => p.NeighbourhoodId is not null))

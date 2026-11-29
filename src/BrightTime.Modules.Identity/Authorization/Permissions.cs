@@ -155,6 +155,18 @@ public static class Permissions
         public const string Approve = "hours.approve";
     }
 
+    public static class Curriculum
+    {
+        /// <summary>Writing the organisation's curricula and submitting them to the county (D134): its admins.</summary>
+        public const string Submit = "curriculum.submit";
+
+        /// <summary>Adopting a vetted curriculum for the organisation, or one of its listings (D134): its programme staff and admins.</summary>
+        public const string Adopt = "curriculum.adopt";
+
+        /// <summary>Vetting the curricula organisations submit, writing the county's own, and archiving any (docs/plan/04, D134): the county's network organisers.</summary>
+        public const string Vet = "curriculum.vet";
+    }
+
     public static class Courses
     {
         /// <summary>Writing the county's training courses, and requiring them of roles (docs/plan/04, D130): the county's network organisers.</summary>
@@ -290,6 +302,7 @@ public static class Permissions
         Courses.Author,
         Gigs.Post, Gigs.Apply, Gigs.Decide,
         Hours.Log, Hours.Approve,
+        Curriculum.Submit, Curriculum.Adopt, Curriculum.Vet,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

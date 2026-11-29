@@ -4886,6 +4886,131 @@ Tests:
 - `GigHoursApiTests`: the API's side, from logging to an approved entry that can't change.
 - `RolePermissionTests`.
 
+### D134 — The curriculum library: written by organisations, vetted by the county, adopted for listings (**proposed**)
+
+M6's sixth slice. The schema had `curriculum`, its sessions, resources and adoptions, and plan/04
+had `curriculum.vet` (network organisers) but nothing for writing or adopting. Sam chose on
+2026-11-29 four things:
+- organisations' admins write curricula and submit them, and the county vets them;
+- resources as `https` links only;
+- an adoption recorded, perhaps for one of the organisation's listings, whose public page says so;
+- the library read by signed-in staff and organisers, with no public pages.
+
+- **Writing** (`/provider/orgs/{org}/curriculum`, its new **Curriculum** tab, and
+  `/provider/orgs/{org}/curriculum/{id}`; `curriculum.submit`, the organisation's admins):
+  - **What:** a curriculum has an address (`/curriculum/{slug}`), a title, a summary, the ages
+    (3 to 25) and a licence. The licences are CC BY, BY-SA, BY-NC and BY-NC-SA, all 4.0, with
+    BY-NC-SA the default.
+  - **Sessions:** up to 20 sessions in order, each with a title, what it's for and its plan (both the
+    plain Markdown of D95) and its minutes. The curriculum keeps the session count and the total
+    hours of the minutes given.
+  - **Resources:** up to 20 resources, each a labelled `https` link of a kind (handout, slides,
+    video, worksheet, other), for the whole curriculum or one session.
+  - **Saving:** a save replaces the sessions and resources, and a refused save shows what was typed
+    again.
+  - **Submitting** sends it to the county; it needs a summary and a session (`curriculum.incomplete`)
+    and is fixed while it waits (`curriculum.under_review`).
+  - **Deleting:** one never vetted, and not waiting, can be deleted.
+- **Vetting** (`/organiser/curriculum` and `/organiser/curriculum/{id}`, `curriculum.vet`):
+  - The organisers see those waiting, the longest waiting first, then every other one, but not
+    organisations' drafts.
+  - They decide: **vet it**, which publishes it in the library, or **ask for changes**, or
+    **reject it**. The last two need a note (`curriculum.note`), which the authors see on its page.
+  - The submitter gets an inbox notice (`notify.curriculum.vetted`, `.changes`, `.rejected`, the new
+    kind `curriculum_decision`).
+  - Sent back, the curriculum can be changed and submitted again. Rejected, it can only be deleted
+    (`curriculum.rejected`).
+  - **No one decides on a curriculum from an organisation they belong to** (`curriculum.own`).
+  - **The county writes its own** the same way, there, and its organisers vet it.
+  - The schema's `in_review` isn't used: decisions are made from `submitted`.
+- **Fixed once vetted** (`curriculum.fixed`): organisations adopt what was vetted. To change one,
+  archive it and write a new one.
+- **Archiving** takes a vetted curriculum out of the library. Its authors archive it, or the county's
+  organisers archive any. Adoptions stay on record, but listings stop showing it.
+- **The library** (`/curriculum` and `/curriculum/{slug}`; a **Curriculum** link at the top of the
+  console):
+  - It shows every vetted curriculum by title, with who wrote it, its ages, sessions and hours, and
+    how many organisations use it. A curriculum's page shows its sessions and resources.
+  - It's for adults with a role at an organisation (staff, admins, mentors), and the county's
+    organisers. A young person is refused (`curriculum.adults_only`).
+- **Adopting** (`curriculum.adopt`, programme staff and admins):
+  - A curriculum's page links to adopting it at each organisation where the reader can adopt.
+  - On the **Curriculum** tab, staff choose one from the library, for one of their listings or the
+    whole organisation, with a note. Another organisation's listing is refused
+    (`curriculum.no_listing`), and so is the same adoption twice (`curriculum.adopted`).
+  - The tab lists what the organisation uses, archived ones marked, and stops one.
+  - The listing's public page names the vetted curricula it follows, by title and who wrote them,
+    without a link, since the library isn't public.
+- **API:**
+  - The library: `GET /curriculum` and `GET /curriculum/{slug}`.
+  - The organisation's authors:
+    - `GET` and `POST /org/{org}/curriculum`;
+    - `GET`, `PUT` and `DELETE /org/{org}/curriculum/{id}`;
+    - `POST .../{id}/submit` and `.../{id}/archive`.
+  - Adopting:
+    - `POST /org/{org}/curriculum/{id}/adopt` (`{ listingId, note }`);
+    - `GET /org/{org}/curriculum-adoptions` and `DELETE /org/{org}/curriculum-adoptions/{id}`.
+  - The county's: `GET /organiser/curriculum`, `GET /organiser/curriculum/{id}`,
+    `POST /organiser/curriculum/{id}/vet` (`{ decision, note }`) and `.../archive`.
+  - The county writes its own only in the console.
+- **Audited:** `workforce.curriculum.saved`, `.submitted`, `.deleted`, `.vetted`,
+  `.changes_requested`, `.rejected`, `.archived`, `.adopted` and `.unadopted`. None of it is a young
+  person's record.
+- **Module edge:** Workforce now reads Opportunities' contracts (`IListingDetails`), as Enrollment
+  does, to check that a listing is the organisation's own and to name it.
+- **Not in this:**
+  - uploading files (`curriculum_resource.media_id` is kept for it);
+  - subjects (`subject_term_ids` is kept);
+  - an organiser taking one into review;
+  - withdrawing a submission;
+  - a new version of a vetted curriculum;
+  - the curriculum on the app's listing screen or in the public listing API;
+  - reminders about curricula waiting.
+
+Schema:
+- `curriculum`:
+  - the new columns `review_note`, `submitted_by`, `submitted_at`, `published_at`, `created_by` and
+    `updated_at`;
+  - `summary` is now optional until submitting, and `review_state` starts at the new `draft`;
+  - the checks `ck_curriculum_vetted_live`, `ck_curriculum_published_at`, `ck_curriculum_text`,
+    `ck_curriculum_licence`, `ck_curriculum_counts`, `ck_curriculum_submitted` and
+    `ck_curriculum_reviewed`, and wider `ck_curriculum_ages`;
+  - the indexes `ix_curriculum_author` and `ix_curriculum_review`.
+- `curriculum_session`: `ck_curriculum_session_text` and `ck_curriculum_session_minutes`.
+- `curriculum_resource`: `sort_order`, with `ux_curriculum_resource_order`, and
+  `ck_curriculum_resource_link`, `_label` and `_kind`.
+- `curriculum_adoption`: `ck_curriculum_adoption_note`, `ix_curriculum_adoption_org` and
+  `ix_curriculum_adoption_listing`.
+- `ck_notification_kind` gains `curriculum_decision`.
+
+Rebuild the compose volume. New permissions:
+- `curriculum.submit` (provider admins);
+- `curriculum.adopt` (programme staff and provider admins);
+- `curriculum.vet` (network organisers), as plan/04 has it.
+
+plan/04 gains the first two rows.
+
+Tests:
+- `CurriculumTests`:
+  - an admin writing two sessions and a link that isn't https, refused with what was typed kept;
+  - a resource for one session, and submitting, fixed while it waits;
+  - the organiser asking for changes, a note needed and the submitter told;
+  - the admin changing it and submitting again, and the organiser vetting it (audited);
+  - another organisation's staff reading it and adopting it for a published listing, a second time
+    refused, the listing's public page naming it;
+  - archived by its authors, gone from the library and the listing, the adoption kept;
+  - staff refused writing, the county not seeing an organisation's draft, a young person refused
+    the library.
+- `CurriculumApiTests`:
+  - staff refused writing, and the admin's curriculum with its session and resource;
+  - refused changes while it waits;
+  - an organiser from the organisation refused (`curriculum.own`), and an admin not an organiser;
+  - the waiting first in the county's list, and a rejection without a note refused;
+  - vetting, then deciding again refused;
+  - adopting another organisation's listing refused, then their own, then twice refused;
+  - the adoption listed and stopped.
+- `RolePermissionTests`, `ModuleBoundaryTests` and `ConsoleRouteMatrixTests` (`CurriculumId`).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

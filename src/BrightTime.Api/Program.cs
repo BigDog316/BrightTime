@@ -81,6 +81,7 @@ v1.MapMentorEndpoints();
 v1.MapTrainingEndpoints();
 v1.MapGigEndpoints();
 v1.MapHoursEndpoints();
+v1.MapCurriculumEndpoints();
 v1.MapPaymentEndpoints();
 v1.MapReportEndpoints();
 v1.MapPortfolioEndpoints();

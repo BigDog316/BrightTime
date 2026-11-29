@@ -128,6 +128,10 @@ public sealed class RolePermissionTests
             (Permissions.Gigs.Decide, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin, BrightTimeRoles.NetworkOrganiser]),
             (Permissions.Hours.Log, [BrightTimeRoles.Mentor]),
             (Permissions.Hours.Approve, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin]),
+            // The curriculum library (D134): organisations write and adopt; the county vets.
+            (Permissions.Curriculum.Submit, [BrightTimeRoles.ProviderAdmin]),
+            (Permissions.Curriculum.Adopt, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin]),
+            (Permissions.Curriculum.Vet, [BrightTimeRoles.NetworkOrganiser]),
         ];
         foreach ((string permission, string[] roles) in expected)
         {

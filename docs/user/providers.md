@@ -438,6 +438,20 @@ Open a course and read each unit, following its link if it has one, then **Mark 
 unit completes the course. A completion counts for the months the course says, or for good; when it
 runs out, mark a unit done to take the course again.
 
+## Curriculum
+
+**Curriculum** (at the top of the console) is the county's library of vetted curricula: session
+plans and their resources, written by organisations or by the county, for any organisation to run.
+
+On your organisation's **Curriculum** tab:
+- **Adopt a curriculum** from the library, for one of your listings or the whole organisation. A
+  listing's public page then says it follows that curriculum. **Stop using** takes it off.
+- **Write a curriculum** (admins): give it a title and an address, then on its page a summary, the
+  ages, a licence, its sessions (what each is for, the plan and how long it takes) and links to its
+  resources. **Submit to the county** when it's ready. It can't change while it waits.
+- If the county asks for changes, its note is on the curriculum's page: change it and submit it
+  again. Once vetted it's in the library and fixed; to change it, archive it and write a new one.
+
 ## Reports
 
 **Reports** makes a file when you download it, as **PDF**, **Excel** or **CSV**. Nothing is kept on

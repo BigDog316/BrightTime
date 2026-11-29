@@ -134,32 +134,55 @@ create table training_requirement (
 -- ---------------------------------------------------------------------
 -- Curriculum library
 -- ---------------------------------------------------------------------
+-- An organisation's admins write a curriculum and submit it; the county's organisers vet it,
+-- which publishes it, or ask for changes, or reject it (D134). author_org_id null is the
+-- county's own. A vetted curriculum's content is fixed: organisations adopt what was vetted.
 create table curriculum (
   id          uuid primary key,
   tenant_id   uuid not null references platform.tenant(id) on delete cascade,
   slug        citext not null,
   title       text not null,
-  summary     text not null,
+  summary     text,
   subject_term_ids uuid[] not null default '{}',
   age_min     smallint,
   age_max     smallint,
   total_hours numeric(6,2),
-  session_count smallint,
+  session_count smallint not null default 0,
   licence     text not null default 'cc-by-nc-sa-4.0',
   author_org_id uuid references directory.organisation(id) on delete set null,
-  review_state text not null default 'submitted',
+  review_state text not null default 'draft',
+  review_note text,
+  submitted_by uuid references identity.app_user(id),
+  submitted_at timestamptz,
   reviewed_by uuid references identity.app_user(id),
   reviewed_at timestamptz,
   status      text not null default 'draft',
+  published_at timestamptz,
+  created_by  uuid references identity.app_user(id),
   created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
   constraint ux_curriculum_slug unique (tenant_id, slug),
-  constraint ck_curriculum_review check (review_state in ('submitted','in_review','vetted','changes_requested','rejected')),
+  constraint ck_curriculum_review check (review_state in ('draft','submitted','in_review','vetted','changes_requested','rejected')),
   constraint ck_curriculum_status check (status in ('draft','published','archived')),
   constraint ck_curriculum_published_vetted
     check (status <> 'published' or review_state = 'vetted'),
-  constraint ck_curriculum_ages check (age_min is null or age_max is null or age_min <= age_max)
+  -- Vetting publishes; an archived curriculum was vetted once.
+  constraint ck_curriculum_vetted_live check ((review_state = 'vetted') = (status <> 'draft')),
+  constraint ck_curriculum_published_at check ((published_at is null) = (status = 'draft')),
+  constraint ck_curriculum_ages check ((age_min is null or age_min between 3 and 25)
+    and (age_max is null or age_max between 3 and 25)
+    and (age_min is null or age_max is null or age_min <= age_max)),
+  constraint ck_curriculum_text check (length(btrim(title)) between 1 and 120
+    and (summary is null or length(btrim(summary)) between 1 and 2000)
+    and (review_note is null or length(btrim(review_note)) between 1 and 2000)),
+  constraint ck_curriculum_licence check (licence in ('cc-by-4.0','cc-by-sa-4.0','cc-by-nc-4.0','cc-by-nc-sa-4.0')),
+  constraint ck_curriculum_counts check (session_count between 0 and 20 and (total_hours is null or total_hours between 0 and 9999)),
+  constraint ck_curriculum_submitted check ((submitted_at is null) = (submitted_by is null)),
+  constraint ck_curriculum_reviewed check ((reviewed_at is null) = (reviewed_by is null))
 );
 create index ix_curriculum_subjects on curriculum using gin (subject_term_ids);
+create index ix_curriculum_author on curriculum (author_org_id);
+create index ix_curriculum_review on curriculum (submitted_at) where review_state in ('submitted','in_review');
 
 create table curriculum_session (
   id            uuid primary key,
@@ -169,20 +192,31 @@ create table curriculum_session (
   objectives_md text,
   plan_md       text,
   minutes       smallint,
-  constraint ux_curriculum_session_order unique (curriculum_id, sort_order)
+  constraint ux_curriculum_session_order unique (curriculum_id, sort_order),
+  constraint ck_curriculum_session_text check (length(btrim(title)) between 1 and 120
+    and (objectives_md is null or length(objectives_md) <= 4000)
+    and (plan_md is null or length(plan_md) <= 20000)),
+  constraint ck_curriculum_session_minutes check (minutes is null or minutes between 1 and 600)
 );
 
+-- Links only for now (D134): media_id stays for uploads later.
 create table curriculum_resource (
   id            uuid primary key,
   curriculum_id uuid not null references curriculum(id) on delete cascade,
   session_id    uuid references curriculum_session(id) on delete cascade,
+  sort_order    smallint not null,
   label         text not null,
   media_id      uuid references platform.media_object(id),
   external_url  text,
   resource_kind text not null default 'handout',
-  constraint ck_curriculum_resource_target check (media_id is not null or external_url is not null)
+  constraint ux_curriculum_resource_order unique (curriculum_id, sort_order),
+  constraint ck_curriculum_resource_target check (media_id is not null or external_url is not null),
+  constraint ck_curriculum_resource_link check (external_url is null or (external_url like 'https://%' and length(external_url) <= 2000)),
+  constraint ck_curriculum_resource_label check (length(btrim(label)) between 1 and 120),
+  constraint ck_curriculum_resource_kind check (resource_kind in ('handout','slides','video','worksheet','other'))
 );
 
+-- An organisation using a vetted curriculum, for one of its listings or in general (D134).
 create table curriculum_adoption (
   id            uuid primary key,
   tenant_id     uuid not null references platform.tenant(id) on delete cascade,
@@ -191,11 +225,14 @@ create table curriculum_adoption (
   listing_id    uuid references opportunity.listing(id) on delete set null,
   adopted_by    uuid references identity.app_user(id),
   adopted_at    timestamptz not null default now(),
-  note          text
+  note          text,
+  constraint ck_curriculum_adoption_note check (note is null or length(btrim(note)) between 1 and 1000)
 );
 create unique index ux_curriculum_adoption
   on curriculum_adoption (curriculum_id, org_id,
                           coalesce(listing_id, '00000000-0000-0000-0000-000000000000'::uuid));
+create index ix_curriculum_adoption_org on curriculum_adoption (org_id);
+create index ix_curriculum_adoption_listing on curriculum_adoption (listing_id) where listing_id is not null;
 
 -- ---------------------------------------------------------------------
 -- Gig board

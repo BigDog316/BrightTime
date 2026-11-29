@@ -33,7 +33,7 @@
 @code {
     [Parameter, EditorRequired] public Guid OrgId { get; set; }
 
-    /// <summary>listings, profile, sites, staff, import, forms, applications, attendance, payments, messages, spaces, work or reports.</summary>
+    /// <summary>The tab shown as current: one of <see cref="Tabs"/>' keys.</summary>
     [Parameter, EditorRequired] public string Current { get; set; } = "listings";
 
     /// <summary>The signed-in person's role in this organisation.</summary>
@@ -76,6 +76,7 @@
         ("mentors", "/mentors", HttpContext.User.HasPermission(Permissions.Mentors.Search)),
         ("gigs", "/gigs", (IsAdmin && HttpContext.User.HasPermission(Permissions.Gigs.Post)) || HttpContext.User.HasPermission(Permissions.Gigs.Decide)),
         ("hours", "/hours", HttpContext.User.HasPermission(Permissions.Hours.Approve)),
+        ("curriculum", "/curriculum", (IsAdmin && HttpContext.User.HasPermission(Permissions.Curriculum.Submit)) || HttpContext.User.HasPermission(Permissions.Curriculum.Adopt)),
         ("reports", "/reports", HttpContext.User.HasPermission(Permissions.Reports.RunProvider)),
     ];
 }

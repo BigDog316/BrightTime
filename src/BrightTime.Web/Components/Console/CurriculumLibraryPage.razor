@@ -1,0 +1,90 @@
+@page "/curriculum"
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Workforce.Curriculum
+@using BrightTime.SharedKernel.Primitives
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    The curriculum library (D134): every curriculum the county has vetted, by title, with who wrote
+    it, the ages, its sessions and how many organisations use it. For adults who hold a role at an
+    organisation, and the county's organisers; a young person is refused.
+*@
+<PageTitle>@T["curriculum.library"] · BrightTime</PageTitle>
+
+<h1>@T["curriculum.library"]</h1>
+
+@if (_refused is not null)
+{
+    <p>@_refused</p>
+}
+else
+{
+    <p class="hint">@T["curriculum.library_intro"]</p>
+    @if (_rows.Count == 0)
+    {
+        <p>@T["curriculum.library_none"]</p>
+    }
+    else
+    {
+        <ul class="plain-list cards">
+            @foreach (CurriculumRow c in _rows)
+            {
+                <li class="card">
+                    <h2><a href="/curriculum/@c.Slug" dir="auto">@c.Title</a></h2>
+                    <p>
+                        <bdi>@(c.AuthorName ?? T["curriculum.county"])</bdi>
+                        · @T.Format("curriculum.session_count", ("count", T.Number(c.Sessions)))
+                        @if (c.TotalHours is { } h)
+                        {
+                            @(" · ")@T.Format("curriculum.hours", ("hours", T.Number(h)))
+                        }
+                        @if (c.AgeMin is not null || c.AgeMax is not null)
+                        {
+                            @(" · ")@Ages(c)
+                        }
+                        · @T.Format("curriculum.used_by", ("count", T.Number(c.Adoptions)))
+                    </p>
+                    @if (c.Summary is { Length: > 0 } summary)
+                    {
+                        <p dir="auto">@summary</p>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private IReadOnlyList<CurriculumRow> _rows = [];
+    private string? _refused;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        Result<IReadOnlyList<CurriculumRow>> library = await Get<CurriculumLibrary>().LibraryAsync(Actor, User.HasPermission(Permissions.Curriculum.Vet));
+        if (library.IsSuccess)
+        {
+            _rows = library.Value;
+        }
+        else
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+            _refused = T.Error(library.Error);
+        }
+    }
+
+    private string Ages(CurriculumRow c) => (c.AgeMin, c.AgeMax) switch
+    {
+        ({ } low, { } high) => T.Format("curriculum.ages_between", ("min", T.Number(low)), ("max", T.Number(high))),
+        ({ } low, null) => T.Format("curriculum.ages_from", ("min", T.Number(low))),
+        (null, { } high) => T.Format("curriculum.ages_up_to", ("max", T.Number(high))),
+        _ => "",
+    };
+}

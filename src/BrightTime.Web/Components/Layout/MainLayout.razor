@@ -25,6 +25,10 @@
             {
                 <a href="/training">@T["site.nav.training"]</a>
             }
+            @if (TrainingRoles.Any(user.IsInRole) || user.HasPermission(Permissions.Curriculum.Vet))
+            {
+                <a href="/curriculum">@T["site.nav.curriculum"]</a>
+            }
             @if (user.HasPermission(Permissions.Listings.Review))
             {
                 <a href="/organiser/review">@T["site.nav.review"]</a>
@@ -52,6 +56,10 @@
             @if (user.HasPermission(Permissions.Courses.Author))
             {
                 <a href="/organiser/training">@T["site.nav.courses"]</a>
+            }
+            @if (user.HasPermission(Permissions.Curriculum.Vet))
+            {
+                <a href="/organiser/curriculum">@T["site.nav.curriculum_vetting"]</a>
             }
             @if (user.HasPermission(Permissions.Tenant.Settings))
             {

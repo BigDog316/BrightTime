@@ -4610,7 +4610,7 @@ Schema: `course.updated_at`, `course.published_at`, `ck_course_text`, `ck_course
 - `RolePermissionTests` and `SchemaDriftTests`; `ConsoleRouteMatrixTests` fills a course's page
   with an unseeded id, so the organiser gets not found there.
 
-### D131 — The gig board: posting, an explained match, applying and offers (**proposed**)
+### D131 — The gig board: posting, an explained match, applying and offers (**accepted 2026-11-28**)
 
 M6's third slice. The `workforce` schema had gigs and applications, with a `match_explanation`
 column waiting for an explainable score. Sam chose on 2026-11-28: the gig board's posting and

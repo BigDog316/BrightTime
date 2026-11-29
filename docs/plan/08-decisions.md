@@ -5095,7 +5095,7 @@ Rebuild the compose volume. No new permission. Tests:
   profile, revocation list, DID document and credential answering at the tenant's id.
 - `ModuleBoundaryTests` and `SchemaDriftTests`.
 
-### D136 — Workforce notices: training running out, hours waiting, curricula to vet (**proposed**)
+### D136 — Workforce notices: training running out, hours waiting, curricula to vet (**accepted 2026-11-29**)
 
 M6's last slice: the notices D130, D133 and D134 left out. Sam chose on 2026-11-29:
 - the adult told, 30 days before a completion runs out and on the day, in the inbox and by email;

@@ -5011,7 +5011,7 @@ Tests:
   - the adoption listed and stopped.
 - `RolePermissionTests`, `ModuleBoundaryTests` and `ConsoleRouteMatrixTests` (`CurriculumId`).
 
-### D135 — Training badges: the county's Open Badge for completing a course (**proposed**)
+### D135 — Training badges: the county's Open Badge for completing a course (**accepted 2026-11-29**)
 
 M6's seventh slice. D130 left credentials for finishing a course to later, since Workforce couldn't
 use Learning. The schema had `course.badge_class_id` and `course_enrollment.badge_assertion_id`.

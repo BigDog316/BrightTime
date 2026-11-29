@@ -4803,7 +4803,7 @@ Tests:
 - `TrainingTests` and `MentorsTests` now compare against the county's date. Before, they failed
   between about 7 p.m. and midnight in New York, when the database's UTC date is already tomorrow.
 
-### D133 — Hours: logged by the mentor, approved by the organisation (**proposed**)
+### D133 — Hours: logged by the mentor, approved by the organisation (**accepted 2026-11-29**)
 
 M6's fifth slice, and the last of the gig board. The schema had `hours_log`, and plan/04 had
 `hours.log` (mentors, their own) and `hours.approve` (an organisation's programme staff and

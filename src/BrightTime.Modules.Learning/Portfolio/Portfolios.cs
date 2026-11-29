@@ -315,8 +315,9 @@ public static class LearningModule
 
     /// <summary>
     /// The worker's side: participation kept in step with attendance and with the account an
-    /// enrolment belongs to, counted towards playlists (D91), and a shown portfolio checked again
-    /// when a family name arrives (D80). Finishing a playlist awards its badge, so the host also
+    /// enrolment belongs to, counted towards playlists (D91), a shown portfolio checked again when a
+    /// family name arrives (D80), and the county's badge for a training completion (D135). Finishing
+    /// a playlist awards its badge, so the host also
     /// provides an <see cref="Infrastructure.Tenancy.ISiteAddress"/>, the key vault, and identity and directory queries.
     /// </summary>
     public static IServiceCollection AddLearningJobs(this IServiceCollection services)
@@ -330,6 +331,7 @@ public static class LearningModule
         services.AddScoped<PortfolioNameCheck>();
         services.AddMessageHandler<FamilyNamesChanged, FamilyNamesChangedHandler>();
         services.AddMessageHandler<PortfolioTakenDown, PortfolioTakenDownHandler>();
+        services.AddMessageHandler<Workforce.Contracts.CourseBadgeDue, Badges.CourseBadgeDueHandler>();
         return services;
     }
 }

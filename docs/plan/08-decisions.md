@@ -5011,6 +5011,90 @@ Tests:
   - the adoption listed and stopped.
 - `RolePermissionTests`, `ModuleBoundaryTests` and `ConsoleRouteMatrixTests` (`CurriculumId`).
 
+### D135 — Training badges: the county's Open Badge for completing a course (**proposed**)
+
+M6's seventh slice. D130 left credentials for finishing a course to later, since Workforce couldn't
+use Learning. The schema had `course.badge_class_id` and `course_enrollment.badge_assertion_id`.
+Sam chose on 2026-11-29 four things:
+- a signed Open Badge from the county's issuer, not a PDF certificate;
+- the organiser ticking it on the course;
+- the badge expiring with the completion;
+- showing it on the adult's training page and in mentor search.
+
+- **The county's issuer** (D68's, with no organisation, under the tenant's id and the
+  `clr-issuer-{tenant}` key) now issues badges too. Every badge is OB 3.0 and OB 2.0, as D66's
+  are, and checkable at `/badges/{slug}`.
+- **Fixes on the way:** the issuer's public routes named by the tenant's id now find the county's
+  issuer:
+  - its OB 2.0 profile (`/public/issuers/{tenant}/ob2`) and its revocation list, where they answered
+    not found;
+  - the OB 2.0 assertion and badge class, which pointed at an empty id.
+
+  Organisations' issuers are unchanged.
+- **The organiser's side** (the course's page, `courses.author`):
+  - **Making it:** a published course gets **Make a badge for this course**. That writes a draft
+    county badge from the course: its title as the name, its summary (or a sentence) as the
+    description, and its units, numbered, as the criteria. It needs the course published, since
+    its units are fixed (`training.badge_unpublished`).
+  - **Before starting:** the organiser changes its name, description and criteria, and gives it a
+    picture (D87 and D112's rules), or **doesn't award a badge**, which retires the draft.
+  - **Starting it** publishes the badge and awards it to everyone whose completion still counts,
+    as well as to everyone who completes the course from then on.
+  - **Stopping it**, or retiring the course, retires the badge, and the course awards no more.
+    Those who hold it keep it until it expires.
+- **Awarding** (on the worker):
+  - **Who is told:** Workforce publishes `CourseBadgeDue` (the person, the completion, the badge and
+    the completion's last day) when a course with a badge is completed, and for each current
+    completion when the badge starts.
+  - **Signing:** Learning's handler signs the badge as the county's. It expires at the start of the
+    day after the completion's last day, in the county's time, or never.
+  - **Recorded:** the award keeps the completion (`badge_assertion.source_course_enrollment_id`).
+  - **Notice:** the person gets the usual notice ("{org} gave you the {badge} badge"), linking to
+    `/training`.
+  - **Skipped:** nothing when the badge isn't being awarded, when the completion has run out
+    already, or when they hold the badge unexpired and unrevoked.
+  - **Taking it again:** completing again after a completion runs out earns a new badge; the old
+    one stays, expired.
+- **The adult's side:** `/training` lists their badges: valid, expired or revoked, when awarded and
+  until when, with the check link and the OB 3.0 credential. `GET /me/training/badges` has the
+  same, with the JWT.
+- **Organisations' side:**
+  - Mentor search (`/provider/orgs/{org}/mentors`, and `GET /org/{org}/mentors/search`'s new
+    `badges`) shows each mentor's valid county badges, linked to their check pages. They're
+    credentials anyone can check, so showing them isn't audited.
+  - Organisations' own badge lists don't include them, nor do the badges a playlist or a listing
+    can require (`Badges.CountyAsync` leaves out the county's): they're never for young people.
+- **Module edge:** Learning now reads Workforce's contracts, for the message. Workforce doesn't
+  read Learning: the console and the API compose the badge with the course and the mentor card.
+- **Audited:**
+  - `workforce.course.badge_set`, `.badge_removed` and `.badge_holders_awarded`;
+  - Learning's `learning.badge.defined` and `.issued` (detail `training`), with no organisation
+    as the actor's.
+- **Not in this:**
+  - a printable certificate (`course_enrollment.certificate_media_id` is kept);
+  - revoking an adult's training badge;
+  - courses written by organisations;
+  - the badges on the app's screens (the API has them).
+
+Schema:
+- `course_enrollment.badge_assertion_id` is dropped: Learning keeps the link, in the new
+  `badge_assertion.source_course_enrollment_id`, which has no key because `60-learning.sql` comes
+  first.
+- `course.badge_class_id` is now used.
+
+Rebuild the compose volume. No new permission. Tests:
+- `CourseBadgeTests`:
+  - a mentor completing a course before it has a badge;
+  - the organiser making it (a county draft with the units as criteria), renaming it and starting
+    it, and the mentor due it;
+  - the award signed and expiring after the last day, a second award and a run-out completion
+    getting nothing;
+  - the mentor's training page, the public check page and mentor search showing it;
+  - stopping it, retired and the mentor's kept.
+- `CourseBadgeApiTests`: `GET /me/training/badges` with the JWT, and the county issuer's OB 2.0
+  profile, revocation list, DID document and credential answering at the tenant's id.
+- `ModuleBoundaryTests` and `SchemaDriftTests`.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

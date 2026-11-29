@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using BrightTime.Infrastructure.Auditing;
+using BrightTime.Infrastructure.Outbox;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Directory.Contracts;
 using BrightTime.Modules.Identity.Contracts;
@@ -34,7 +35,7 @@ public sealed record CourseInput(
 /// <summary>One unit of a course, in order.</summary>
 public sealed record CourseUnitView(Guid Id, int Order, string Title, string? Body, string? Link, int? Minutes);
 
-/// <summary>A course with its units (D130).</summary>
+/// <summary>A course with its units (D130), and the county's badge for completing it (D135), if any.</summary>
 public sealed record CourseView(
     Guid Id,
     string Slug,
@@ -46,10 +47,11 @@ public sealed record CourseView(
     int? ValidityMonths,
     string Status,
     DateTimeOffset? PublishedAt,
-    IReadOnlyList<CourseUnitView> Units);
+    IReadOnlyList<CourseUnitView> Units,
+    Guid? BadgeClassId = null);
 
-/// <summary>A course in the organiser's list: its state, its units, how many have completed it, and whom it's required of.</summary>
-public sealed record CourseRow(Guid Id, string Slug, string Title, string Status, int Units, int Completions, IReadOnlyList<string> RequiredOf);
+/// <summary>A course in the organiser's list: its state, its units, how many have completed it, whom it's required of, and whether it awards a badge.</summary>
+public sealed record CourseRow(Guid Id, string Slug, string Title, string Status, int Units, int Completions, IReadOnlyList<string> RequiredOf, bool Badge = false);
 
 /// <summary>A course the county requires of a role (D130).</summary>
 public sealed record TrainingRequirementView(string AppliesTo, Guid CourseId, string CourseTitle, bool IsBlocking, int GraceDays);
@@ -135,6 +137,9 @@ public sealed partial class Training(
     public const string RequirementRemoved = "workforce.training.requirement_removed";
     public const string UnitDone = "workforce.training.unit_done";
     public const string CourseCompleted = "workforce.training.completed";
+    public const string BadgeSet = "workforce.course.badge_set";
+    public const string BadgeRemoved = "workforce.course.badge_removed";
+    public const string BadgeHoldersAwarded = "workforce.course.badge_holders_awarded";
 
     public const int MaxTitle = 120;
     public const int MaxSummary = 1000;
@@ -158,7 +163,7 @@ public sealed partial class Training(
             List<TrainingRequirementRecord> requirements = await db.TrainingRequirements.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
             return [.. courses.Select(c => new CourseRow(
                 c.Id, c.Slug, c.Title, c.Status, units.GetValueOrDefault(c.Id), completions.GetValueOrDefault(c.Id),
-                [.. requirements.Where(r => r.CourseId == c.Id).Select(r => r.AppliesTo).Order(StringComparer.Ordinal)]))];
+                [.. requirements.Where(r => r.CourseId == c.Id).Select(r => r.AppliesTo).Order(StringComparer.Ordinal)], c.BadgeClassId is not null))];
         }, cancellationToken);
 
     /// <summary>One course with its units, in any state.</summary>
@@ -332,6 +337,71 @@ public sealed partial class Training(
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             await AuditAsync(CourseRetired, courseId, ct).ConfigureAwait(false);
             return Result.Success();
+        }, cancellationToken);
+
+    /// <summary>
+    /// Gives a published course the county's badge for completing it (D135), which Learning has
+    /// made, or takes it away (null). Answers the badge it had, for the caller to retire: those who
+    /// hold it keep it.
+    /// </summary>
+    public Task<Result<Guid?>> SetBadgeAsync(Guid courseId, Guid? badgeClassId, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(async ct =>
+        {
+            CourseRecord? course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId, ct).ConfigureAwait(false);
+            if (course is null)
+            {
+                return Result<Guid?>.Failure(NoCourse());
+            }
+
+            if (badgeClassId is not null && course.Status != CourseStatuses.Published)
+            {
+                return Result<Guid?>.Failure(Error.Conflict("training.badge_unpublished", "Publish the course before it awards a badge: its units are the badge's criteria."));
+            }
+
+            if (badgeClassId is not null && course.BadgeClassId is not null)
+            {
+                return Result<Guid?>.Failure(Error.Conflict("training.badge_exists", "The course already awards a badge."));
+            }
+
+            Guid? previous = course.BadgeClassId;
+            course.BadgeClassId = badgeClassId;
+            course.UpdatedAt = clock.StoredNow();
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await AuditAsync(badgeClassId is null ? BadgeRemoved : BadgeSet, courseId, ct,
+                ("badge_class", (badgeClassId ?? previous)?.ToString() ?? "none")).ConfigureAwait(false);
+            return Result<Guid?>.Success(previous);
+        }, cancellationToken);
+
+    /// <summary>
+    /// Once the county starts awarding a course's badge (D135): everyone whose completion of it
+    /// still counts is due the badge, as if they had just completed it. Learning awards them on the
+    /// worker, skipping anyone who holds it. Answers how many are due.
+    /// </summary>
+    public Task<Result<int>> AwardBadgeToHoldersAsync(Guid courseId, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(async ct =>
+        {
+            CourseRecord? course = await db.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == courseId, ct).ConfigureAwait(false);
+            if (course is null)
+            {
+                return Result<int>.Failure(NoCourse());
+            }
+
+            if (course.BadgeClassId is not { } badge)
+            {
+                return Result<int>.Failure(Error.Conflict("training.no_badge", "The course doesn't award a badge."));
+            }
+
+            DateOnly today = Today;
+            List<CourseEnrollmentRecord> holders = await db.CourseEnrollments.AsNoTracking()
+                .Where(e => e.CourseId == courseId && e.CompletedAt != null && (e.ExpiresOn == null || e.ExpiresOn >= today))
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (CourseEnrollmentRecord e in holders)
+            {
+                await db.PublishAsync(tenant.TenantId, new CourseBadgeDue(e.UserId, courseId, e.Id, badge, course.Title, e.ExpiresOn), ct).ConfigureAwait(false);
+            }
+
+            await AuditAsync(BadgeHoldersAwarded, courseId, ct, ("holders", holders.Count.ToString(CultureInfo.InvariantCulture))).ConfigureAwait(false);
+            return Result<int>.Success(holders.Count);
         }, cancellationToken);
 
     /// <summary>What the county requires of whom.</summary>
@@ -511,6 +581,11 @@ public sealed partial class Training(
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 await AuditAsync(CourseCompleted, courseId, ct,
                     ("expires_on", enrolment.ExpiresOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "never")).ConfigureAwait(false);
+                if (course.BadgeClassId is { } badge)
+                {
+                    // The county's badge (D135), awarded on the worker: a vault that's slow or down doesn't hold up the completion.
+                    await db.PublishAsync(tenant.TenantId, new CourseBadgeDue(person, courseId, enrolmentId, badge, course.Title, enrolment.ExpiresOn), ct).ConfigureAwait(false);
+                }
             }
 
             return Result<TrainingCourseView>.Success(await TakingAsync(user, courseId, ct).ConfigureAwait(false));
@@ -718,7 +793,7 @@ public sealed partial class Training(
 
         List<CourseUnitView> units = await db.CourseUnits.AsNoTracking().Where(u => u.CourseId == courseId).OrderBy(u => u.SortOrder)
             .Select(u => new CourseUnitView(u.Id, u.SortOrder, u.Title, u.BodyMd, u.ExternalUrl, u.Minutes)).ToListAsync(ct).ConfigureAwait(false);
-        return new CourseView(c.Id, c.Slug, c.Title, c.Summary, c.ProviderName, c.Delivery, c.Hours, c.ValidityMonths, c.Status, c.PublishedAt, units);
+        return new CourseView(c.Id, c.Slug, c.Title, c.Summary, c.ProviderName, c.Delivery, c.Hours, c.ValidityMonths, c.Status, c.PublishedAt, units, c.BadgeClassId);
     }
 
     private static string StateOf(CourseEnrollmentRecord? e, DateOnly today) => e switch

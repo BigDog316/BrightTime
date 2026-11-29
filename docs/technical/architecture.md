@@ -78,7 +78,7 @@ migrations-history table name). Other modules see it only through its `.Contract
 | Notifications | `notify` | Push devices, preferences, the inbox, deliveries | Built |
 | Community | `community` | Conversations, messages, broadcasts, screening holds (M3); the moderation queue for held messages (D114) and reported messages (D115). Spaces and posts are M5 | Messaging, reports and moderation of messages built |
 | Learning | `learning` | Learner profiles, participation, issuers and keys, badge classes and assertions, playlists and progress, unlock rules (D65 to D67). Goals, skills, projects and exports to come | Partly built |
-| Workforce | `workforce` | Mentor profiles and availability (D129); training courses, requirements and progress (D130); the gig board's gigs and applications (D131); assignments behind clearance and training, with a nightly sweep on the worker (D132); hours logged and approved (D133); the curriculum library, vetted by the county and adopted for listings (D134). It reads Opportunities' contracts for listings | Mentors, training, gigs, assignments, hours and curriculum built |
+| Workforce | `workforce` | Mentor profiles and availability (D129); training courses, requirements and progress (D130); the gig board's gigs and applications (D131); assignments behind clearance and training, with a nightly sweep on the worker (D132); hours logged and approved (D133); the curriculum library, vetted by the county and adopted for listings (D134); courses awarding the county's badge, which Learning signs on the worker (D135). It reads Opportunities' contracts for listings | Mentors, training, gigs, assignments, hours and curriculum built |
 | Landscape, Analytics, Integrations | `landscape`, `analytics`, `integration` | Asset mapping and surveys; suppressed rollups; external systems | Schema only |
 
 **Dependencies.** A module may reference the contracts of the modules beneath it in this order,
@@ -93,9 +93,9 @@ and never the other way:
 | Notifications | Platform, Identity |
 | Enrollment | Platform, Identity, Directory, Opportunities |
 | Attendance | Platform, Identity, Directory, Opportunities, Enrollment |
-| Learning | Platform, Identity, Directory, Opportunities, Enrollment, Attendance |
+| Learning | Platform, Identity, Directory, Opportunities, Enrollment, Attendance, Workforce |
 | Community | Platform, Identity, Directory, Opportunities, Enrollment, Learning |
-| Workforce | Platform, Identity, Directory |
+| Workforce | Platform, Identity, Directory, Opportunities |
 
 `ModuleBoundaryTests` in `BrightTime.Architecture.Tests` fails the build on any other reference,
 and on a module referencing another module's implementation rather than its contracts.

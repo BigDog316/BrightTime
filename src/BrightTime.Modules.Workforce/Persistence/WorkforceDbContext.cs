@@ -94,7 +94,8 @@ public sealed class CourseRecord
     public short? ValidityMonths { get; set; }
 
     /// <summary>The schema's, unused so far: a badge for finishing waits on Learning.</summary>
-    public Guid? BadgeClassId { get; init; }
+    /// <summary>The county's badge for completing it (D135); null when none is awarded.</summary>
+    public Guid? BadgeClassId { get; set; }
 
     public required string Status { get; set; }
 
@@ -145,8 +146,6 @@ public sealed class CourseEnrollmentRecord
     public decimal? Score { get; init; }
 
     public Guid? CertificateMediaId { get; init; }
-
-    public Guid? BadgeAssertionId { get; init; }
 
     public DateOnly? ExpiresOn { get; set; }
 }

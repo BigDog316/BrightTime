@@ -16,6 +16,7 @@
     <ProjectReference Include="../BrightTime.Modules.Opportunities.Contracts/BrightTime.Modules.Opportunities.Contracts.csproj" />
     <ProjectReference Include="../BrightTime.Modules.Enrollment.Contracts/BrightTime.Modules.Enrollment.Contracts.csproj" />
     <ProjectReference Include="../BrightTime.Modules.Attendance.Contracts/BrightTime.Modules.Attendance.Contracts.csproj" />
+    <ProjectReference Include="../BrightTime.Modules.Workforce.Contracts/BrightTime.Modules.Workforce.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

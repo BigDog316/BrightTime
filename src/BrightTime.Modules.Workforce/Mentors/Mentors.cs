@@ -77,7 +77,14 @@ public sealed record MentorCard(
     IReadOnlyList<AvailabilitySlot> Availability,
     IReadOnlyList<string> Organisations,
     string? Email,
-    bool TrainingCurrent);
+    bool TrainingCurrent,
+    IReadOnlyList<MentorBadge>? Badges = null);
+
+/// <summary>
+/// A county training badge a mentor holds and is valid now (D135): its name and where anyone can
+/// check it. Learning holds badges, so the caller fills <see cref="MentorCard.Badges"/>.
+/// </summary>
+public sealed record MentorBadge(string Name, Uri Page);
 
 /// <summary>
 /// Mentors (M6, D129). An organisation's admins make someone a mentor, as they make someone staff;

@@ -207,6 +207,9 @@ public sealed class BadgeAssertionRecord
     public Guid? EnrollmentId { get; init; }
 
     public Guid? SourcePlaylistEnrollmentId { get; init; }
+
+    /// <summary>The county training completion it was awarded for (D135).</summary>
+    public Guid? SourceCourseEnrollmentId { get; init; }
 }
 
 /// <summary>A sequence of steps an organisation sets, with a badge at the end (D67).</summary>

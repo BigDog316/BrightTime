@@ -64,6 +64,8 @@ create table course (
   delivery      text not null default 'self_paced',
   hours         numeric(5,2),
   validity_months smallint,
+  -- The county's badge for completing it (D135), made and awarded by Learning; the award
+  -- remembers the completion (learning.badge_assertion.source_course_enrollment_id).
   badge_class_id uuid references learning.badge_class(id) on delete set null,
   status        text not null default 'draft',
   created_at    timestamptz not null default now(),
@@ -102,7 +104,6 @@ create table course_enrollment (
   completed_at timestamptz,
   score       numeric(5,2),
   certificate_media_id uuid references platform.media_object(id),
-  badge_assertion_id uuid references learning.badge_assertion(id) on delete set null,
   expires_on  date,
   constraint ux_course_enrollment unique (course_id, user_id),
   constraint ck_course_score check (score is null or score between 0 and 100),

@@ -45,7 +45,8 @@ public static class MentorEndpoints
     }
 
     private static async Task<IResult> SearchAsync(
-        Guid orgId, Guid? skill, int? dayOfWeek, Guid? neighbourhood, bool? @virtual, ClaimsPrincipal user, IAuthorizationService authorization, Mentors mentors, CancellationToken ct)
+        Guid orgId, Guid? skill, int? dayOfWeek, Guid? neighbourhood, bool? @virtual, ClaimsPrincipal user, IAuthorizationService authorization, Mentors mentors,
+        BrightTime.Modules.Learning.Badges.Badges badges, BrightTime.Hosting.Tenancy.SiteContext site, CancellationToken ct)
     {
         AuthorizationResult allowed = await authorization.AuthorizeAsync(
             user, new AuthorizationTarget { OrganisationId = new OrganisationId(orgId) }, new OrganisationScopeRequirement(Permissions.Mentors.Search, OrganisationRoles.Staff));
@@ -54,7 +55,13 @@ public static class MentorEndpoints
             return ApiProblems.From(Error.Forbidden("mentors.forbidden", "Your role in this organisation doesn't cover finding mentors."));
         }
 
-        return Results.Ok(await mentors.SearchAsync(new OrganisationId(orgId), new MentorQuery(skill, dayOfWeek, neighbourhood, @virtual ?? false), ct));
+        IReadOnlyList<MentorCard> found = await mentors.SearchAsync(new OrganisationId(orgId), new MentorQuery(skill, dayOfWeek, neighbourhood, @virtual ?? false), ct);
+
+        // The county's training badges each holds, valid now (D135).
+        IReadOnlyList<BrightTime.Modules.Learning.Badges.TrainingBadge> held = site.BaseUrl is { } address
+            ? await badges.TrainingBadgesAsync([.. found.Select(m => m.UserId)], address, validOnly: true, ct)
+            : [];
+        return Results.Ok(found.Select(m => m with { Badges = [.. held.Where(b => b.UserId == m.UserId).Select(b => new MentorBadge(b.Name, b.Page))] }).ToList());
     }
 
     /// <summary>Refused unless the person may keep a mentor's profile.</summary>

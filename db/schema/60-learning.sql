@@ -221,6 +221,9 @@ create table badge_assertion (
   -- the family's share does, and only while it does.
   enrollment_id     uuid references enrollment.enrollment(id) on delete set null,
   source_playlist_enrollment_id uuid,
+  -- The county's training completion it was awarded for (D135): workforce.course_enrollment,
+  -- which this schema comes before, so no key. The recipient is an adult.
+  source_course_enrollment_id uuid,
   constraint ux_badge_assertion_verify_slug unique (verify_slug),
   constraint ux_badge_assertion_once unique (badge_class_id, recipient_user_id, issued_on),
   constraint ck_badge_assertion_expiry check (expires_on is null or expires_on > issued_on),

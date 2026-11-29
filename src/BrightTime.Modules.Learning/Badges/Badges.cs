@@ -12,6 +12,7 @@ using BrightTime.Modules.Enrollment.Contracts;
 using BrightTime.Modules.Learning.Persistence;
 using BrightTime.Modules.Learning.Records;
 using BrightTime.Modules.Platform.Contracts;
+using BrightTime.Modules.Workforce.Contracts;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
 using BrightTime.SharedKernel.Privacy;
@@ -64,6 +65,22 @@ public sealed record Verification(string Status, string Name, string Issuer, Dat
 }
 
 /// <summary>
+/// A county training badge an adult holds (D135): <see cref="Status"/> is <c>valid</c>,
+/// <c>expired</c> or <c>revoked</c>; <see cref="Page"/> is where anyone can check it.
+/// </summary>
+public sealed record TrainingBadge(
+    Guid Id,
+    Guid UserId,
+    Guid? CourseEnrollmentId,
+    string Name,
+    DateTimeOffset IssuedOn,
+    DateTimeOffset? ExpiresOn,
+    string Status,
+    Uri Page,
+    Uri Credential,
+    string Jwt);
+
+/// <summary>
 /// Open Badges (M4, D66): an organisation's achievements, awarded to the young people who took part
 /// with it, as an OB 3.0 credential signed RS256 and an OB 2.0 hosted assertion; revoked with a
 /// reason; and verified by anyone without signing in.
@@ -79,6 +96,12 @@ public sealed record Verification(string Status, string Name, string Issuer, Dat
 /// <para>
 /// A badge goes only to a young person with their own account who is enrolled with the
 /// organisation, and once: a second award of the same badge waits until the first is revoked.
+/// </para>
+/// <para>
+/// The county's own issuer (D68) also awards badges for its training courses (D135), to the
+/// adults who complete them, on the worker when Workforce says a completion is due one. The
+/// county's organisers make and start those badges from the course; they never go to young people
+/// and aren't among the badges a playlist or a listing can ask for.
 /// </para>
 /// </remarks>
 public sealed partial class Badges(
@@ -129,7 +152,7 @@ public sealed partial class Badges(
         db.InTransactionAsync<IReadOnlyList<CountyBadge>>(async ct =>
             await (from c in db.BadgeClasses.AsNoTracking()
                    join i in db.Issuers on c.IssuerId equals i.Id
-                   where c.Status != Draft
+                   where c.Status != Draft && i.OrgId != null
                    orderby c.Name, i.Name
                    select new CountyBadge(c.Id, c.Name, i.Name)).Take(500).ToListAsync(ct).ConfigureAwait(false), cancellationToken);
 
@@ -144,37 +167,47 @@ public sealed partial class Badges(
             }
 
             IssuerProfileRecord issuer = await IssuerAsync(org, site, ct).ConfigureAwait(false);
-            string stem = Slugged(input.Name!);
-            List<string> taken = await db.BadgeClasses.AsNoTracking().Where(c => c.TenantId == tenant.TenantId.Value && c.Slug.StartsWith(stem))
-                .Select(c => c.Slug).ToListAsync(ct).ConfigureAwait(false);
-            string slug = stem;
-            for (int n = 2; taken.Contains(slug, StringComparer.OrdinalIgnoreCase); n++)
-            {
-                slug = $"{stem}-{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-            }
-
-            BadgeClassRecord badge = new()
-            {
-                Id = UuidV7.NewId(),
-                TenantId = tenant.TenantId.Value,
-                IssuerId = issuer.Id,
-                Slug = slug,
-                Name = input.Name!.Trim(),
-                Description = input.Description!.Trim(),
-                CriteriaMd = input.Criteria!.Trim(),
-                Version = 1,
-                ExpiresAfterMonths = input.ExpiresAfterMonths,
-                Status = Draft,
-                CreatedAt = clock.StoredNow(),
-            };
-            db.BadgeClasses.Add(badge);
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            BadgeClassRecord badge = await NewClassAsync(issuer, input, ct).ConfigureAwait(false);
             await AuditAsync(Defined, org, [badge.Id], ct, "created").ConfigureAwait(false);
             return Result<BadgeClassView>.Success(View(badge, 0));
         }, cancellationToken);
 
+    /// <summary>A new draft badge class from an issuer, with a slug no other badge in the tenant has.</summary>
+    private async Task<BadgeClassRecord> NewClassAsync(IssuerProfileRecord issuer, BadgeClassInput input, CancellationToken ct)
+    {
+        string stem = Slugged(input.Name!);
+        List<string> taken = await db.BadgeClasses.AsNoTracking().Where(c => c.TenantId == tenant.TenantId.Value && c.Slug.StartsWith(stem))
+            .Select(c => c.Slug).ToListAsync(ct).ConfigureAwait(false);
+        string slug = stem;
+        for (int n = 2; taken.Contains(slug, StringComparer.OrdinalIgnoreCase); n++)
+        {
+            slug = $"{stem}-{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+        }
+
+        BadgeClassRecord badge = new()
+        {
+            Id = UuidV7.NewId(),
+            TenantId = tenant.TenantId.Value,
+            IssuerId = issuer.Id,
+            Slug = slug,
+            Name = input.Name!.Trim(),
+            Description = input.Description!.Trim(),
+            CriteriaMd = input.Criteria!.Trim(),
+            Version = 1,
+            ExpiresAfterMonths = input.ExpiresAfterMonths,
+            Status = Draft,
+            CreatedAt = clock.StoredNow(),
+        };
+        db.BadgeClasses.Add(badge);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return badge;
+    }
+
     /// <summary>Changes a draft. A published badge never changes: what was awarded is what it says.</summary>
     public Task<Result<BadgeClassView>> UpdateAsync(OrganisationId org, Guid id, BadgeClassInput input, CancellationToken cancellationToken = default) =>
+        UpdateCoreAsync(org, id, input, cancellationToken);
+
+    private Task<Result<BadgeClassView>> UpdateCoreAsync(OrganisationId? org, Guid id, BadgeClassInput input, CancellationToken cancellationToken) =>
         db.InTransactionAsync(async ct =>
         {
             ArgumentNullException.ThrowIfNull(input);
@@ -208,6 +241,150 @@ public sealed partial class Badges(
     /// <summary>Stops a badge being awarded. Badges already awarded stand.</summary>
     public Task<Result<BadgeClassView>> RetireAsync(OrganisationId org, Guid id, CancellationToken cancellationToken = default) =>
         MoveAsync(org, id, Published, Retired, "badges.not_published", NotPublished, cancellationToken);
+
+    // ---- the county's training badges (D135) ---------------------------------------------------
+
+    /// <summary>
+    /// A draft badge from the county's issuer for completing a training course, its name, description
+    /// and criteria written from the course for the organiser to change while it's a draft. The
+    /// county becomes an issuer the first time (as D68's records do), named as the site is.
+    /// </summary>
+    public Task<Result<BadgeClassView>> CreateForCourseAsync(Uri site, string siteName, string courseTitle, string? summary, IReadOnlyList<string> units, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(async ct =>
+        {
+            ArgumentNullException.ThrowIfNull(site);
+            ArgumentNullException.ThrowIfNull(units);
+            string name = courseTitle.Trim() is { Length: > MaxName } longName ? longName[..MaxName] : courseTitle.Trim();
+            string description = summary?.Trim() is { Length: > 0 and <= MaxDescription } s ? s : $"Completed the county's training course “{name}”.";
+            string criteria = $"Completed every unit of the county's training course “{name}”:" + "\n\n"
+                + string.Join("\n", units.Select((u, i) => $"{(i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)}. {u}"));
+            BadgeClassInput input = new(name, description, criteria.Length > MaxCriteria ? criteria[..MaxCriteria] : criteria, null);
+            if (Check(input) is { } invalid)
+            {
+                return Result<BadgeClassView>.Failure(invalid);
+            }
+
+            IssuerProfileRecord issuer = await CountyIssuerAsync(site, siteName, ct).ConfigureAwait(false);
+            BadgeClassRecord badge = await NewClassAsync(issuer, input, ct).ConfigureAwait(false);
+            await AuditAsync(Defined, null, [badge.Id], ct, "created").ConfigureAwait(false);
+            return Result<BadgeClassView>.Success(View(badge, 0));
+        }, cancellationToken);
+
+    /// <summary>One of the county's own badges, in any state.</summary>
+    public Task<BadgeClassView?> CountyBadgeAsync(Guid id, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(async ct =>
+        {
+            if (await OwnAsync(null, id, ct).ConfigureAwait(false) is not { } badge)
+            {
+                return null;
+            }
+
+            int awarded = await db.BadgeAssertions.CountAsync(a => a.BadgeClassId == id && a.RevokedAt == null, ct).ConfigureAwait(false);
+            return View(badge, awarded);
+        }, cancellationToken);
+
+    /// <summary>Changes one of the county's draft badges.</summary>
+    public Task<Result<BadgeClassView>> UpdateCountyAsync(Guid id, BadgeClassInput input, CancellationToken cancellationToken = default) =>
+        UpdateCoreAsync(null, id, input, cancellationToken);
+
+    /// <summary>Gives one of the county's draft badges its own picture.</summary>
+    public Task<Result<BadgeClassView>> SetCountyImageAsync(UserId organiser, Guid id, ReadOnlyMemory<byte> file, CancellationToken cancellationToken = default) =>
+        SetImageCoreAsync(null, organiser, id, file, cancellationToken);
+
+    /// <summary>Takes one of the county's draft badges' own picture away.</summary>
+    public async Task<Result<BadgeClassView>> RemoveCountyImageAsync(UserId organiser, Guid id, CancellationToken cancellationToken = default) =>
+        await LetGoAsync(await PointAsync(null, id, null, "image_removed", cancellationToken).ConfigureAwait(false), organiser, null, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Starts awarding one of the county's badges: it's fixed from now on.</summary>
+    public Task<Result<BadgeClassView>> PublishCountyAsync(Guid id, CancellationToken cancellationToken = default) =>
+        MoveAsync(null, id, Draft, Published, "badges.not_draft", NotDraft, cancellationToken);
+
+    /// <summary>Stops awarding one of the county's badges, draft or published. Those who hold it keep it.</summary>
+    public Task<Result<BadgeClassView>> RetireCountyAsync(Guid id, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(async ct =>
+        {
+            if (await OwnAsync(null, id, ct).ConfigureAwait(false) is not { } badge)
+            {
+                return Result<BadgeClassView>.Failure(NotFound());
+            }
+
+            if (badge.Status != Retired)
+            {
+                badge.Status = Retired;
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                await AuditAsync(Defined, null, [badge.Id], ct, Retired).ConfigureAwait(false);
+            }
+
+            return Result<BadgeClassView>.Success(View(badge, 0));
+        }, cancellationToken);
+
+    /// <summary>
+    /// The county's badge for a training completion (D135), signed by the county's issuer and
+    /// expiring after the last day the completion counts. Nothing when the badge isn't being
+    /// awarded, when the completion has run out already, or when they hold the badge unexpired.
+    /// </summary>
+    public Task<Guid?> AwardForCourseAsync(CourseBadgeDue due, Uri site, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<Guid?>(async ct =>
+        {
+            ArgumentNullException.ThrowIfNull(due);
+            ArgumentNullException.ThrowIfNull(site);
+            if (await OwnAsync(null, due.BadgeClassId, ct).ConfigureAwait(false) is not { Status: Published } badge)
+            {
+                return null;
+            }
+
+            DateTimeOffset now = clock.StoredNow();
+            DateTimeOffset? expires = due.ExpiresOn is { } last ? EndOfDay(last) : null;
+            if (expires <= now)
+            {
+                return null;
+            }
+
+            if (await db.BadgeAssertions.AnyAsync(a => a.BadgeClassId == badge.Id && a.RecipientUserId == due.UserId && a.RevokedAt == null
+                    && (a.ExpiresOn == null || a.ExpiresOn > now), ct).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            BadgeAssertionRecord award = await SignAsync(null, site, badge, due.UserId, $"Completed the county's training course “{due.CourseTitle}”.",
+                null, null, null, ct, due.CourseEnrollmentId, expires, "/training").ConfigureAwait(false);
+            return award.Id;
+        }, cancellationToken);
+
+    /// <summary>
+    /// The county training badges these adults hold (D135), newest first: all of them, or only
+    /// those valid now. Not audited: they're adults' own credentials, which anyone can check.
+    /// </summary>
+    public Task<IReadOnlyList<TrainingBadge>> TrainingBadgesAsync(IReadOnlyCollection<Guid> users, Uri site, bool validOnly, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<TrainingBadge>>(async ct =>
+        {
+            ArgumentNullException.ThrowIfNull(users);
+            ArgumentNullException.ThrowIfNull(site);
+            if (users.Count == 0)
+            {
+                return [];
+            }
+
+            List<Guid> ids = [.. users];
+            var held = await (from a in db.BadgeAssertions.AsNoTracking()
+                              join c in db.BadgeClasses on a.BadgeClassId equals c.Id
+                              where ids.Contains(a.RecipientUserId) && a.SourceCourseEnrollmentId != null
+                              orderby a.IssuedOn descending
+                              select new { a, c.Name }).ToListAsync(ct).ConfigureAwait(false);
+            DateTimeOffset now = clock.UtcNow;
+            return [.. held
+                .Select(h => new TrainingBadge(h.a.Id, h.a.RecipientUserId, h.a.SourceCourseEnrollmentId, h.Name, h.a.IssuedOn, h.a.ExpiresOn,
+                    h.a.RevokedAt is not null ? "revoked" : h.a.ExpiresOn is { } until && until <= now ? "expired" : "valid",
+                    BadgeDocuments.Page(site, h.a.VerifySlug), BadgeDocuments.Credential(site, h.a.VerifySlug), h.a.CredentialJwt ?? string.Empty))
+                .Where(b => !validOnly || b.Status == "valid")];
+        }, cancellationToken);
+
+    /// <summary>The first moment after <paramref name="day"/> in the county's time: a completion counts through its last day.</summary>
+    private DateTimeOffset EndOfDay(DateOnly day)
+    {
+        DateTime midnight = day.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        return new DateTimeOffset(midnight, tenant.TimeZone.GetUtcOffset(midnight)).ToUniversalTime();
+    }
 
     // ---- awarding --------------------------------------------------------------------------------
 
@@ -381,7 +558,7 @@ public sealed partial class Badges(
                 return (BadgeDocuments.Revoked2(site, slug, found.a.RevocationReason ?? string.Empty), true);
             }
 
-            BadgeFacts facts = new(site, found.i.OrgId ?? Guid.Empty, found.i.Did, found.i.Name, found.c.Id, found.c.Name, found.c.Description, found.c.CriteriaMd,
+            BadgeFacts facts = new(site, found.i.OrgId ?? tenant.TenantId.Value, found.i.Did, found.i.Name, found.c.Id, found.c.Name, found.c.Description, found.c.CriteriaMd,
                 slug, found.a.IssuedOn, found.a.ExpiresOn, BadgeDocuments.RecipientIdentity(found.a.RecipientUserId), Encoding.UTF8.GetString(found.a.RecipientSalt), found.a.Narrative);
             return (BadgeDocuments.Assertion2(facts), false);
         }, cancellationToken);
@@ -399,7 +576,7 @@ public sealed partial class Badges(
                 return null;
             }
 
-            Guid org = found.i.OrgId ?? Guid.Empty;
+            Guid org = found.i.OrgId ?? tenant.TenantId.Value;
             if (openBadges2)
             {
                 return BadgeDocuments.BadgeClass2(site, org, found.c.Id, found.c.Name, found.c.Description, found.c.CriteriaMd);
@@ -449,7 +626,10 @@ public sealed partial class Badges(
     /// Gives a draft its own picture (D87), a public media object with its smaller copies (D112). A
     /// published badge never changes, its picture included. The picture it replaces is removed.
     /// </summary>
-    public async Task<Result<BadgeClassView>> SetImageAsync(OrganisationId org, UserId staff, Guid id, ReadOnlyMemory<byte> file, CancellationToken cancellationToken = default)
+    public Task<Result<BadgeClassView>> SetImageAsync(OrganisationId org, UserId staff, Guid id, ReadOnlyMemory<byte> file, CancellationToken cancellationToken = default) =>
+        SetImageCoreAsync(org, staff, id, file, cancellationToken);
+
+    private async Task<Result<BadgeClassView>> SetImageCoreAsync(OrganisationId? org, UserId staff, Guid id, ReadOnlyMemory<byte> file, CancellationToken cancellationToken)
     {
         // Checked before the bytes are kept, so a refused upload stores nothing.
         if (await DraftAsync(org, id, cancellationToken).ConfigureAwait(false) is { IsSuccess: false } refused)
@@ -483,7 +663,7 @@ public sealed partial class Badges(
     public async Task<Result<BadgeClassView>> RemoveImageAsync(OrganisationId org, UserId staff, Guid id, CancellationToken cancellationToken = default) =>
         await LetGoAsync(await PointAsync(org, id, null, "image_removed", cancellationToken).ConfigureAwait(false), staff, null, cancellationToken).ConfigureAwait(false);
 
-    private Task<Result<BadgeClassView>> DraftAsync(OrganisationId org, Guid id, CancellationToken cancellationToken) =>
+    private Task<Result<BadgeClassView>> DraftAsync(OrganisationId? org, Guid id, CancellationToken cancellationToken) =>
         db.InTransactionAsync(async ct =>
             await OwnAsync(org, id, ct).ConfigureAwait(false) is not { } badge ? Result<BadgeClassView>.Failure(NotFound())
             : badge.Status != Draft ? Result<BadgeClassView>.Failure(Error.Conflict("badges.not_draft", NotDraft))
@@ -494,7 +674,7 @@ public sealed partial class Badges(
     /// update names the picture it replaces, so two changes at once can't both let go of the same
     /// one and leave the other's bytes with nothing pointing at them: the later one looks again.
     /// </summary>
-    private Task<Result<(BadgeClassView View, Guid? Previous)>> PointAsync(OrganisationId org, Guid id, Guid? image, string detail, CancellationToken cancellationToken) =>
+    private Task<Result<(BadgeClassView View, Guid? Previous)>> PointAsync(OrganisationId? org, Guid id, Guid? image, string detail, CancellationToken cancellationToken) =>
         db.InTransactionAsync(async ct =>
         {
             for (int attempt = 0; attempt < 5; attempt++)
@@ -563,10 +743,7 @@ public sealed partial class Badges(
     public Task<JsonObject?> DidDocumentAsync(Guid orgId, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<JsonObject?>(async ct =>
         {
-            // The county's own issuer (D68) sits under the tenant's id, where an organisation's sits under its own.
-            IssuerProfileRecord? issuer = orgId == tenant.TenantId.Value
-                ? await db.Issuers.AsNoTracking().FirstOrDefaultAsync(i => i.OrgId == null, ct).ConfigureAwait(false)
-                : await db.Issuers.AsNoTracking().FirstOrDefaultAsync(i => i.OrgId == orgId, ct).ConfigureAwait(false);
+            IssuerProfileRecord? issuer = await IssuerByRouteAsync(orgId, ct).ConfigureAwait(false);
             if (issuer is null)
             {
                 return null;
@@ -579,7 +756,7 @@ public sealed partial class Badges(
 
     public Task<JsonObject?> Issuer2Async(Guid orgId, Uri site, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<JsonObject?>(async ct =>
-            await db.Issuers.AsNoTracking().FirstOrDefaultAsync(i => i.OrgId == orgId, ct).ConfigureAwait(false) is { } issuer
+            await IssuerByRouteAsync(orgId, ct).ConfigureAwait(false) is { } issuer
                 ? BadgeDocuments.Issuer2Document(site, orgId, issuer.Name, await LogoOfIssuerAsync(orgId, ct).ConfigureAwait(false) is not null)
                 : null, cancellationToken);
 
@@ -599,7 +776,7 @@ public sealed partial class Badges(
     public Task<JsonObject?> RevocationsAsync(Guid orgId, Uri site, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<JsonObject?>(async ct =>
         {
-            if (await db.Issuers.AsNoTracking().FirstOrDefaultAsync(i => i.OrgId == orgId, ct).ConfigureAwait(false) is not { } issuer)
+            if (await IssuerByRouteAsync(orgId, ct).ConfigureAwait(false) is not { } issuer)
             {
                 return null;
             }
@@ -620,18 +797,22 @@ public sealed partial class Badges(
 
     // ---- helpers ---------------------------------------------------------------------------------
 
-    /// <summary>Signs a badge for a recipient as the organisation, and stores the credential.</summary>
+    /// <summary>
+    /// Signs a badge for a recipient as the organisation, or with null as the county (D135), and
+    /// stores the credential. A training badge gives its own expiry, its completion's.
+    /// </summary>
     private async Task<BadgeAssertionRecord> SignAsync(
-        OrganisationId org, Uri site, BadgeClassRecord badge, Guid recipient, string? story, Guid? awardedBy, Guid? enrollmentId, Guid? playlistEnrollmentId, CancellationToken ct)
+        OrganisationId? org, Uri site, BadgeClassRecord badge, Guid recipient, string? story, Guid? awardedBy, Guid? enrollmentId, Guid? playlistEnrollmentId, CancellationToken ct,
+        Guid? courseEnrollmentId = null, DateTimeOffset? expiresOn = null, string link = "/portfolio")
     {
         IssuerProfileRecord issuer = await db.Issuers.FirstAsync(i => i.Id == badge.IssuerId, ct).ConfigureAwait(false);
         IssuerKeyRecord key = await ActiveKeyAsync(issuer, ct).ConfigureAwait(false);
         DateTimeOffset now = clock.StoredNow();
         string salt = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         string identity = BadgeDocuments.RecipientIdentity(recipient);
-        bool logo = await directory.GetOrganisationLogoAsync(org, ct).ConfigureAwait(false) is not null;
-        BadgeFacts facts = new(site, org.Value, issuer.Did, issuer.Name, badge.Id, badge.Name, badge.Description, badge.CriteriaMd,
-            VerifySlug(), now, badge.ExpiresAfterMonths is { } months ? now.AddMonths(months) : null, identity, salt, story, logo);
+        bool logo = org is { } owner && await directory.GetOrganisationLogoAsync(owner, ct).ConfigureAwait(false) is not null;
+        BadgeFacts facts = new(site, org?.Value ?? tenant.TenantId.Value, issuer.Did, issuer.Name, badge.Id, badge.Name, badge.Description, badge.CriteriaMd,
+            VerifySlug(), now, expiresOn ?? (badge.ExpiresAfterMonths is { } months ? now.AddMonths(months) : null), identity, salt, story, logo);
         JsonObject credential = BadgeDocuments.Credential(facts);
         string signingInput = BadgeDocuments.SigningInput(credential, $"{issuer.Did}#{key.KeyId}", key.PublicJwk, facts.IssuedOn, facts.ExpiresOn);
         byte[] signature = await vault.SignAsync(key.PrivateKeyRef, Encoding.UTF8.GetBytes(signingInput), ct).ConfigureAwait(false);
@@ -654,12 +835,13 @@ public sealed partial class Badges(
             AwardedBy = awardedBy,
             EnrollmentId = enrollmentId,
             SourcePlaylistEnrollmentId = playlistEnrollmentId,
+            SourceCourseEnrollmentId = courseEnrollmentId,
         };
         db.BadgeAssertions.Add(award);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        await AuditAsync(Issued, org, [award.Id], ct, playlistEnrollmentId is null ? null : "playlist", recipient).ConfigureAwait(false);
+        await AuditAsync(Issued, org, [award.Id], ct, playlistEnrollmentId is not null ? "playlist" : courseEnrollmentId is not null ? "training" : null, recipient).ConfigureAwait(false);
         await WorkNotices.TellAsync(db, tenant, recipient, WorkNotices.BadgeAwardedKind, WorkNotices.BadgeAwarded,
-            WorkNotices.Args(("org", issuer.Name), ("badge", badge.Name)), "/portfolio", "badge-awarded:" + award.Id.ToString("N"), ct).ConfigureAwait(false);
+            WorkNotices.Args(("org", issuer.Name), ("badge", badge.Name)), link, "badge-awarded:" + award.Id.ToString("N"), ct).ConfigureAwait(false);
         return award;
     }
 
@@ -696,28 +878,42 @@ public sealed partial class Badges(
     {
         ArgumentNullException.ThrowIfNull(site);
         ArgumentNullException.ThrowIfNull(credentialFor);
-        if (await db.Issuers.FirstOrDefaultAsync(i => i.OrgId == null, ct).ConfigureAwait(false) is not { } issuer)
-        {
-            issuer = new IssuerProfileRecord
-            {
-                Id = UuidV7.NewId(),
-                TenantId = tenant.TenantId.Value,
-                Did = BadgeDocuments.Did(site, tenant.TenantId.Value),
-                Name = siteName,
-                Url = site.ToString(),
-                Status = "active",
-                CreatedAt = clock.StoredNow(),
-            };
-            db.Issuers.Add(issuer);
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
-
+        IssuerProfileRecord issuer = await CountyIssuerAsync(site, siteName, ct).ConfigureAwait(false);
         IssuerKeyRecord key = await ActiveKeyAsync(issuer, ct).ConfigureAwait(false);
         JsonObject credential = credentialFor(issuer.Did);
         string signingInput = BadgeDocuments.SigningInput(credential, $"{issuer.Did}#{key.KeyId}", key.PublicJwk, issuedOn, null);
         byte[] signature = await vault.SignAsync(key.PrivateKeyRef, Encoding.UTF8.GetBytes(signingInput), ct).ConfigureAwait(false);
         return BadgeDocuments.Jwt(signingInput, signature);
     }
+
+    /// <summary>The county's own issuer (D68): no organisation, under the tenant's id, made the first time it's needed.</summary>
+    private async Task<IssuerProfileRecord> CountyIssuerAsync(Uri site, string siteName, CancellationToken ct)
+    {
+        if (await db.Issuers.FirstOrDefaultAsync(i => i.OrgId == null, ct).ConfigureAwait(false) is { } existing)
+        {
+            return existing;
+        }
+
+        IssuerProfileRecord issuer = new()
+        {
+            Id = UuidV7.NewId(),
+            TenantId = tenant.TenantId.Value,
+            Did = BadgeDocuments.Did(site, tenant.TenantId.Value),
+            Name = siteName,
+            Url = site.ToString(),
+            Status = "active",
+            CreatedAt = clock.StoredNow(),
+        };
+        db.Issuers.Add(issuer);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return issuer;
+    }
+
+    /// <summary>The issuer a public route names: an organisation's by its id, the county's (D68) by the tenant's.</summary>
+    private Task<IssuerProfileRecord?> IssuerByRouteAsync(Guid orgId, CancellationToken ct) =>
+        orgId == tenant.TenantId.Value
+            ? db.Issuers.AsNoTracking().FirstOrDefaultAsync(i => i.OrgId == null, ct)
+            : db.Issuers.AsNoTracking().FirstOrDefaultAsync(i => i.OrgId == orgId, ct);
 
     /// <summary>
     /// The issuer's signing key as the vault holds it now. A key the vault has replaced is retired,
@@ -766,7 +962,7 @@ public sealed partial class Badges(
         return key;
     }
 
-    private Task<Result<BadgeClassView>> MoveAsync(OrganisationId org, Guid id, string from, string to, string code, string message, CancellationToken cancellationToken) =>
+    private Task<Result<BadgeClassView>> MoveAsync(OrganisationId? org, Guid id, string from, string to, string code, string message, CancellationToken cancellationToken) =>
         db.InTransactionAsync(async ct =>
         {
             if (await OwnAsync(org, id, ct).ConfigureAwait(false) is not { } badge)
@@ -786,11 +982,15 @@ public sealed partial class Badges(
             return Result<BadgeClassView>.Success(View(badge, awarded));
         }, cancellationToken);
 
-    private Task<BadgeClassRecord?> OwnAsync(OrganisationId org, Guid id, CancellationToken ct) =>
-        (from c in db.BadgeClasses
-         join i in db.Issuers on c.IssuerId equals i.Id
-         where c.Id == id && i.OrgId == org.Value
-         select c).FirstOrDefaultAsync(ct);
+    /// <summary>One of the organisation's badges, or with null the county's own (D135).</summary>
+    private Task<BadgeClassRecord?> OwnAsync(OrganisationId? org, Guid id, CancellationToken ct)
+    {
+        Guid? owner = org?.Value;
+        return (from c in db.BadgeClasses
+                join i in db.Issuers on c.IssuerId equals i.Id
+                where c.Id == id && i.OrgId == owner
+                select c).FirstOrDefaultAsync(ct);
+    }
 
     /// <summary>Each enrolment's young person as the family's share with the organisation names them; absent where it doesn't.</summary>
     private async Task<Dictionary<Guid, string?>> NamesAsync(IReadOnlyCollection<Guid> enrollmentIds, CancellationToken ct)
@@ -874,7 +1074,7 @@ public sealed partial class Badges(
     private static BadgeClassView View(BadgeClassRecord c, int awarded) =>
         new(c.Id, c.Slug, c.Name, c.Description, c.CriteriaMd, c.ExpiresAfterMonths, c.Status, awarded, c.ImageMediaId is not null, c.ImageMediaId);
 
-    private Task AuditAsync(string action, OrganisationId org, IReadOnlyCollection<Guid> subjects, CancellationToken ct, string? detail = null, Guid? recipient = null) =>
+    private Task AuditAsync(string action, OrganisationId? org, IReadOnlyCollection<Guid> subjects, CancellationToken ct, string? detail = null, Guid? recipient = null) =>
         audit.RecordInTransactionAsync(db, new AuditAccess
         {
             Action = action,

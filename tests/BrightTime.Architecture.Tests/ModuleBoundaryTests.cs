@@ -27,7 +27,8 @@ public sealed class ModuleBoundaryTests
         ["Attendance"] = ["Platform", "Identity", "Directory", "Opportunities", "Enrollment"],
         // The showcase (D124) holds learning's approved projects: community's keys already point there (D70).
         ["Community"] = ["Platform", "Identity", "Directory", "Opportunities", "Enrollment", "Learning"],
-        ["Learning"] = ["Platform", "Identity", "Directory", "Opportunities", "Enrollment", "Attendance"],
+        // County training badges (D135): Learning awards them when Workforce says a course is done.
+        ["Learning"] = ["Platform", "Identity", "Directory", "Opportunities", "Enrollment", "Attendance", "Workforce"],
         // M6 (D129): mentors are adults an organisation makes; their clearances are Directory's.
         // A curriculum is adopted for one of the organisation's listings (D134), as forms are.
         ["Workforce"] = ["Platform", "Identity", "Directory", "Opportunities"],

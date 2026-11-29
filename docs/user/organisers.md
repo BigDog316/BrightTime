@@ -293,8 +293,13 @@ has current ones. The vetting checklist says how many owners aren't cleared yet.
   admins. **They must hold it** or it's only advised. **Days of grace** is how long someone has
   after taking the role, or after their completion runs out. Mentor search shows whether a mentor
   holds every course they must.
+- **The county's badge**: once a course is published, **Make a badge for this course** writes a
+  draft badge from it, with the course's units as its criteria. Change its name, description and
+  criteria, and give it a picture, then **Start awarding it**. Everyone whose completion still
+  counts gets it, and so does everyone who completes the course from then on. It expires when their
+  completion does. **Stop awarding it** retires it; those who hold it keep it.
 - **Retire the course** takes it out of the catalogue and keeps everyone's completions. Stop
-  requiring it first.
+  requiring it first. Its badge stops being awarded.
 
 ## Curriculum vetting
 

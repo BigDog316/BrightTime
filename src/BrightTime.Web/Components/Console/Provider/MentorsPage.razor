@@ -114,6 +114,16 @@ else if (_found is { } found)
                             }
                             <dt>@T["provider.mentors.training"]</dt>
                             <dd>@T[m.TrainingCurrent ? "provider.mentors.training_current" : "provider.mentors.training_missing"]</dd>
+                            @if (m.Badges is { Count: > 0 } badges)
+                            {
+                                <dt>@T["provider.mentors.badges"]</dt>
+                                <dd>
+                                    @for (int i = 0; i < badges.Count; i++)
+                                    {
+                                        @(i > 0 ? ", " : "")<a href="@badges[i].Page" dir="auto">@badges[i].Name</a>
+                                    }
+                                </dd>
+                            }
                             @if (m.Email is { Length: > 0 } email)
                             {
                                 <dt>@T["provider.mentors.contact"]</dt>
@@ -162,6 +172,12 @@ else if (_found is { } found)
         _name = await Get<IDirectoryQueries>().GetOrganisationNameAsync(Org) ?? "";
         _skills = await Get<ITaxonomyQueries>().GetVocabularyAsync(MentorVocabularies.Skill, T.Locale.Code);
         _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
-        _found = await Get<Mentors>().SearchAsync(Org, new MentorQuery(Skill, Day is >= 0 and <= 6 ? Day : null, Neighbourhood, Virtual == true));
+        IReadOnlyList<MentorCard> found = await Get<Mentors>().SearchAsync(Org, new MentorQuery(Skill, Day is >= 0 and <= 6 ? Day : null, Neighbourhood, Virtual == true));
+
+        // The county's training badges each holds, valid now (D135).
+        IReadOnlyList<BrightTime.Modules.Learning.Badges.TrainingBadge> held = Get<BrightTime.Hosting.Tenancy.SiteContext>().BaseUrl is { } site
+            ? await Get<BrightTime.Modules.Learning.Badges.Badges>().TrainingBadgesAsync([.. found.Select(m => m.UserId)], site, validOnly: true)
+            : [];
+        _found = [.. found.Select(m => m with { Badges = [.. held.Where(b => b.UserId == m.UserId).Select(b => new MentorBadge(b.Name, b.Page))] })];
     }
 }

@@ -391,7 +391,8 @@ To find a mentor, programme staff and admins open **Mentors**. Search by a skill
 free, and where they live, or for mentors who'll meet online. Each shows what they wrote, when
 they're free, who they mentor with, and their email address to get in touch. A mentor whose
 clearance lapses drops out of the search by itself. Each also says whether their training is up to
-date with what the county requires of mentors.
+date with what the county requires of mentors, and lists the county's training badges they hold,
+each linked to where you can check it.
 
 ## Gigs
 
@@ -437,6 +438,10 @@ each counts and until when, or by when it's due; then every course, with how far
 Open a course and read each unit, following its link if it has one, then **Mark done**. The last
 unit completes the course. A completion counts for the months the course says, or for good; when it
 runs out, mark a unit done to take the course again.
+
+Some courses award the county's badge, a moment after you complete them. **Your badges** lists
+them, with a link anyone can use to check one and the credential to add to a digital wallet. A
+badge expires when the completion does; take the course again for a new one.
 
 ## Curriculum
 

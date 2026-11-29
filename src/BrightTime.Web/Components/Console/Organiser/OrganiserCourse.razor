@@ -1,5 +1,7 @@
 @page "/organiser/training/{CourseId:guid}"
 @using System.Globalization
+@using BrightTime.Hosting.Tenancy
+@using BrightTime.Modules.Learning.Badges
 @using BrightTime.Modules.Workforce.Contracts
 @using BrightTime.Modules.Workforce.Training
 @using BrightTime.SharedKernel.Primitives
@@ -13,6 +15,11 @@
     text to read (plain Markdown), a link to follow, or both; publishing puts it in the catalogue and
     fixes its address and units, since people's progress is kept against them. A published course's
     details can still change, and it can be retired once nothing requires it.
+
+    A published course can award the county's badge (D135): made here as a draft from the course,
+    its words and picture changed, then started, which awards it to everyone whose completion still
+    counts and to everyone who completes it from then on. Stopping it, or retiring the course,
+    retires the badge; those who hold it keep it.
 *@
 <PageTitle>@(_course?.Title ?? T["courses.title"]) · BrightTime</PageTitle>
 
@@ -144,6 +151,82 @@ else
         </section>
     }
 
+    @if (c.Status == CourseStatuses.Published)
+    {
+        <section aria-labelledby="badge-heading">
+            <h2 id="badge-heading">@T["courses.badge.heading"]</h2>
+            @if (_badge is not { } b)
+            {
+                <p class="hint">@T["courses.badge.none_hint"]</p>
+                <form method="post" @formname="badge-make" @onsubmit="MakeBadgeAsync" class="editor">
+                    <AntiforgeryToken />
+                    <button type="submit">@T["courses.badge.make"]</button>
+                </form>
+            }
+            else if (b.Status == Badges.Draft)
+            {
+                <p class="hint">@T["courses.badge.draft_hint"]</p>
+                <form method="post" @formname="badge-save" @onsubmit="SaveBadgeAsync" class="editor">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="badge-name">@T["courses.badge.name"]</label>
+                        <input id="badge-name" name="badge-name" type="text" maxlength="@Badges.MaxName" required value="@(_posted?.Name ?? b.Name)" dir="auto" />
+                    </div>
+                    <div class="field">
+                        <label for="badge-description">@T["courses.badge.description"]</label>
+                        <textarea id="badge-description" name="badge-description" rows="3" maxlength="@Badges.MaxDescription" required dir="auto">@(_posted?.Description ?? b.Description)</textarea>
+                    </div>
+                    <div class="field">
+                        <label for="badge-criteria">@T["courses.badge.criteria"]</label>
+                        <p class="hint" id="badge-criteria-hint">@T["courses.badge.criteria_hint"]</p>
+                        <textarea id="badge-criteria" name="badge-criteria" rows="8" maxlength="@Badges.MaxCriteria" required dir="auto" aria-describedby="badge-criteria-hint">@(_posted?.Criteria ?? b.Criteria)</textarea>
+                    </div>
+                    <div class="actions">
+                        <button type="submit">@T["courses.badge.save"]</button>
+                    </div>
+                </form>
+
+                <p class="hint" id="badge-image-hint">@T[b.HasImage ? "provider.badges.image_own" : "provider.badges.image_generated"] @T["provider.badges.image_hint"]</p>
+                <form method="post" enctype="multipart/form-data" @formname="badge-image" @onsubmit="SetImageAsync" class="editor">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="badge-image">@T["provider.badges.image_file"]</label>
+                        <input id="badge-image" name="image" type="file" accept="image/png,image/jpeg" required aria-describedby="badge-image-hint" />
+                    </div>
+                    <div class="actions">
+                        <button type="submit">@T["provider.badges.image_upload"]</button>
+                    </div>
+                </form>
+                @if (b.HasImage)
+                {
+                    <form method="post" @formname="badge-image-remove" @onsubmit="RemoveImageAsync" class="inline-form">
+                        <AntiforgeryToken />
+                        <button type="submit" class="secondary-button">@T["provider.badges.image_remove"]</button>
+                    </form>
+                }
+
+                <form method="post" @formname="badge-start" @onsubmit="StartBadgeAsync" class="editor">
+                    <AntiforgeryToken />
+                    <p class="hint">@T["courses.badge.start_hint"]</p>
+                    <button type="submit">@T["courses.badge.start"]</button>
+                </form>
+                <form method="post" @formname="badge-stop" @onsubmit="StopBadgeAsync" class="editor">
+                    <AntiforgeryToken />
+                    <button type="submit" class="secondary-button">@T["courses.badge.discard"]</button>
+                </form>
+            }
+            else
+            {
+                <p>@T.Format("courses.badge.awarding", ("badge", b.Name), ("count", T.Number(b.Awarded)))</p>
+                <form method="post" @formname="badge-stop" @onsubmit="StopBadgeAsync" class="editor">
+                    <AntiforgeryToken />
+                    <p class="hint">@T["courses.badge.stop_hint"]</p>
+                    <button type="submit" class="secondary-button">@T["courses.badge.stop"]</button>
+                </form>
+            }
+        </section>
+    }
+
     @if (draft)
     {
         <form method="post" @formname="publish" @onsubmit="PublishAsync" class="editor">
@@ -168,6 +251,8 @@ else
     [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
 
     private CourseView? _course;
+    private BadgeClassView? _badge;
+    private BadgeClassInput? _posted;
     private string? _problem;
 
     protected override async Task OnInitializedAsync()
@@ -182,6 +267,12 @@ else
         if (_course is null)
         {
             Navigation.NotFound();
+            return;
+        }
+
+        if (_course.BadgeClassId is { } badge)
+        {
+            _badge = await Get<Badges>().CountyBadgeAsync(badge);
         }
     }
 
@@ -220,7 +311,119 @@ else
 
     private async Task PublishAsync() => Finish(await Get<Training>().PublishAsync(CourseId), "published");
 
-    private async Task RetireAsync() => Finish(await Get<Training>().RetireAsync(CourseId), "retired");
+    private async Task RetireAsync()
+    {
+        Result retired = await Get<Training>().RetireAsync(CourseId);
+        if (retired.IsSuccess && _course?.BadgeClassId is { } badge)
+        {
+            // A retired course awards nothing: its badge retires with it, and those who hold it keep it.
+            await Get<Training>().SetBadgeAsync(CourseId, null);
+            await Get<Badges>().RetireCountyAsync(badge);
+        }
+
+        Finish(retired, "retired");
+    }
+
+    private async Task MakeBadgeAsync()
+    {
+        if (_course is not { } c)
+        {
+            return;
+        }
+
+        SiteContext site = Get<SiteContext>();
+        Uri address = site.BaseUrl ?? throw new InvalidOperationException("A resolved tenant has an address.");
+        Result<BadgeClassView> made = await Get<Badges>().CreateForCourseAsync(address, site.Site?.DisplayName ?? address.Host, c.Title, c.Summary,
+            [.. c.Units.Select(u => u.Title)]);
+        if (!made.IsSuccess)
+        {
+            Finish(Result.Failure(made.Error!), "badge_made");
+            return;
+        }
+
+        Result<Guid?> set = await Get<Training>().SetBadgeAsync(CourseId, made.Value.Id);
+        if (!set.IsSuccess)
+        {
+            await Get<Badges>().RetireCountyAsync(made.Value.Id);
+        }
+
+        Finish(set.IsSuccess ? Result.Success() : Result.Failure(set.Error!), "badge_made");
+    }
+
+    private async Task SaveBadgeAsync()
+    {
+        if (_badge is not { } b)
+        {
+            return;
+        }
+
+        _posted = new BadgeClassInput(FormValue("badge-name"), FormValue("badge-description"), FormValue("badge-criteria"), null);
+        Result<BadgeClassView> saved = await Get<Badges>().UpdateCountyAsync(b.Id, _posted);
+        Finish(saved.IsSuccess ? Result.Success() : Result.Failure(saved.Error!), "badge_saved");
+    }
+
+    private async Task SetImageAsync()
+    {
+        if (_badge is not { } b)
+        {
+            return;
+        }
+
+        IFormFile? file = HttpContext.Request.Form.Files["image"];
+        if (file is null || file.Length is 0 or > BadgeImageRules.MaxBytes)
+        {
+            _problem = T.Error(BadgeImageRules.NotAnImage);
+            return;
+        }
+
+        using MemoryStream bytes = new();
+        await file.CopyToAsync(bytes);
+        Result<BadgeClassView> set = await Get<Badges>().SetCountyImageAsync(Actor, b.Id, bytes.ToArray());
+        Finish(set.IsSuccess ? Result.Success() : Result.Failure(set.Error!), "badge_image");
+    }
+
+    private async Task RemoveImageAsync()
+    {
+        if (_badge is { } b)
+        {
+            Result<BadgeClassView> removed = await Get<Badges>().RemoveCountyImageAsync(Actor, b.Id);
+            Finish(removed.IsSuccess ? Result.Success() : Result.Failure(removed.Error!), "badge_image_removed");
+        }
+    }
+
+    private async Task StartBadgeAsync()
+    {
+        if (_badge is not { } b)
+        {
+            return;
+        }
+
+        Result<BadgeClassView> started = await Get<Badges>().PublishCountyAsync(b.Id);
+        if (!started.IsSuccess)
+        {
+            Finish(Result.Failure(started.Error!), "badge_started");
+            return;
+        }
+
+        Result<int> due = await Get<Training>().AwardBadgeToHoldersAsync(CourseId);
+        Finish(due.IsSuccess ? Result.Success() : Result.Failure(due.Error!), "badge_started");
+    }
+
+    private async Task StopBadgeAsync()
+    {
+        if (_badge is not { } b)
+        {
+            return;
+        }
+
+        Result<Guid?> cleared = await Get<Training>().SetBadgeAsync(CourseId, null);
+        if (cleared.IsSuccess)
+        {
+            await Get<Badges>().RetireCountyAsync(b.Id);
+        }
+
+        Finish(cleared.IsSuccess ? Result.Success() : Result.Failure(cleared.Error!), "badge_stopped");
+    }
 
     private int? Whole(string name) => int.TryParse(FormValue(name), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : null;
 

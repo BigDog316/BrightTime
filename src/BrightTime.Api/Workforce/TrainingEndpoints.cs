@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using BrightTime.Hosting.Tenancy;
 using BrightTime.Modules.Identity.Authorization;
+using BrightTime.Modules.Learning.Badges;
 using BrightTime.Modules.Workforce.Training;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
@@ -23,6 +25,7 @@ public static class TrainingEndpoints
         courses.MapPut("/{courseId:guid}/units/{unitId:guid}/complete", CompleteAsync).Produces<TrainingCourseView>();
 
         api.MapGet("/me/training", StatusAsync).RequireAuthorization().Produces<TrainingStatus>();
+        api.MapGet("/me/training/badges", BadgesAsync).RequireAuthorization().Produces<IReadOnlyList<TrainingBadge>>();
         return api;
     }
 
@@ -37,6 +40,10 @@ public static class TrainingEndpoints
 
     private static async Task<IResult> StatusAsync(ClaimsPrincipal user, Training training, CancellationToken ct) =>
         Results.Ok(await training.StatusAsync(Actor(user), ct));
+
+    /// <summary>The county's badges for courses this person completed (D135), expired and revoked ones too.</summary>
+    private static async Task<IResult> BadgesAsync(ClaimsPrincipal user, Badges badges, SiteContext site, CancellationToken ct) =>
+        Results.Ok(site.BaseUrl is { } address ? await badges.TrainingBadgesAsync([Actor(user).Value], address, validOnly: false, ct) : []);
 
     private static IResult Answer<T>(Result<T> result) => result.IsSuccess ? Results.Ok(result.Value) : ApiProblems.From(result.Error);
 

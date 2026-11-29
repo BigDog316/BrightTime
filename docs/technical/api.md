@@ -99,9 +99,9 @@ All anonymous and rate-limited.
 | `GET /public/organisations/{slug}` | An organisation's public page |
 | `GET /public/taxonomy/{vocabulary}` | `category`, `interest`, `accommodation` or `skill`, named in the request's language |
 | `GET /public/portfolios/{slug}` | A portfolio its owner chose to show (D65). `noindex` when link-only. The website shows it to people at `/portfolios/{slug}` (D77) |
-| `GET /public/issuers/{orgId}/did.json` | An organisation's DID document (`application/did+json`), every non-compromised key (D66). With the tenant's own id, the site's, which signs CLRs (D68) |
-| `GET /public/issuers/{orgId}/ob2` | The OB 2.0 Issuer |
-| `GET /public/issuers/{orgId}/revocations` | The `1EdTechRevocationList` of its revoked credentials (`no-store`) |
+| `GET /public/issuers/{orgId}/did.json` | An organisation's DID document (`application/did+json`), every non-compromised key (D66). With the tenant's own id, the county's, which signs CLRs (D68) and training badges (D135) |
+| `GET /public/issuers/{orgId}/ob2` | The OB 2.0 Issuer; the county's at the tenant's id (D135) |
+| `GET /public/issuers/{orgId}/revocations` | The `1EdTechRevocationList` of its revoked credentials (`no-store`); the county's at the tenant's id (D135) |
 | `GET /public/issuers/{orgId}/image` | The organisation's logo as it is now (PNG or JPEG, kept an hour), which its credentials name as the issuer's image; 404 without one (D110) |
 | `GET /public/badges/classes/{id}` | A published badge as an OB 3.0 Achievement |
 | `GET /public/badges/classes/{id}/ob2` | As an OB 2.0 BadgeClass |
@@ -187,7 +187,7 @@ The owner alone reads or changes a family profile.
 |---|---|
 | `GET`, `PUT /me/mentor-profile` | A mentor's own profile (D129): `displayName`, `headline`, `bio`, `languages` (codes of the county's `language` terms), `skills` (term ids), `homeNeighbourhoodId`, `willingVirtual`, `weeklyHoursSought`, `maxTravelM`, `listed`. The answer adds `availability`, `status`, `isMentor`, `findable` and `organisations`. Only someone with a mentor's role (`mentors.not_mentor`) |
 | `PUT /me/mentor-profile/availability` | `{ slots: [{ dayOfWeek, from, to }] }`, 0 for Sunday, in the county's time, up to 14; replaces what was there |
-| `GET /org/{orgId}/mentors/search` | `?skill=&dayOfWeek=&neighbourhood=&virtual=`, for the organisation's staff with `mentors.search`: listed mentors with a mentor's role and every required clearance current; each says `trainingCurrent` (D130) |
+| `GET /org/{orgId}/mentors/search` | `?skill=&dayOfWeek=&neighbourhood=&virtual=`, for the organisation's staff with `mentors.search`: listed mentors with a mentor's role and every required clearance current; each says `trainingCurrent` (D130), and lists the county's training `badges` they hold, valid now, each a `name` and its check `page` (D135) |
 | `GET /courses` | The county's published courses (D130), for adults with a role at an organisation: each with `units`, `done`, `state` (`not_started`, `in_progress`, `completed`, `expired`), `expiresOn` and `required`. A young person is refused (`training.adults_only`), as is someone with no role (`training.no_role`) |
 | `GET /courses/{slug}` | A published course with its units (`title`, `body` in plain Markdown, `link`, `minutes`), the units the caller has `done`, `state`, `completedAt` and `expiresOn` |
 | `PUT /courses/{courseId}/units/{unitId}/complete` | Marks a unit done, starting the course if need be; the last one completes it until today plus its validity. A unit of a run-out completion starts it again. Answers as `GET /courses/{slug}` |
@@ -232,6 +232,7 @@ The owner alone reads or changes a family profile.
 | `GET /me/gig-applications` | The mentor's applications, newest first, with their gigs |
 | `POST /me/gig-applications/{id}/accept`, `/decline`, `/withdraw` | Accepting or declining an offer (accepting takes an opening; `gigs.full` when none is left), or withdrawing an application still open |
 | `GET /me/training` | `{ required: [...], current }`: each course the caller's roles require, with `appliesTo`, `isBlocking`, `state`, `expiresOn`, `dueBy` and `current`; `current` when every blocking course counts |
+| `GET /me/training/badges` | The county's badges for courses the caller completed (D135), newest first: `name`, `issuedOn`, `expiresOn`, `status` (`valid`, `expired`, `revoked`), the check `page`, the OB 3.0 `credential` and its `jwt`, and the `courseEnrollmentId` |
 
 ## Messages and devices
 

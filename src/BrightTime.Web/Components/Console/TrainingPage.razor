@@ -1,4 +1,6 @@
 @page "/training"
+@using BrightTime.Hosting.Tenancy
+@using BrightTime.Modules.Learning.Badges
 @using BrightTime.Modules.Workforce.Contracts
 @using BrightTime.Modules.Workforce.Training
 @using BrightTime.SharedKernel.Primitives
@@ -8,8 +10,9 @@
 
 @*
     The county's training as one adult sees it (D130): what the county requires of the roles they
-    hold now, whether each counts, and by when, then every published course with where they stand.
-    For anyone who holds a role at an organisation; a young person is refused.
+    hold now, whether each counts, and by when; the county's badges they hold for courses they
+    completed (D135); then every published course with where they stand. For anyone who holds a
+    role at an organisation; a young person is refused.
 *@
 <PageTitle>@T["training.title"] · BrightTime</PageTitle>
 
@@ -57,6 +60,34 @@ else
         }
     </section>
 
+    <section aria-labelledby="badges-heading">
+        <h2 id="badges-heading">@T["training.badges"]</h2>
+        <p class="hint">@T["training.badges_hint"]</p>
+        @if (_badges.Count == 0)
+        {
+            <p>@T["training.badges_none"]</p>
+        }
+        else
+        {
+            <ul class="plain-list">
+                @foreach (TrainingBadge b in _badges)
+                {
+                    <li>
+                        <strong dir="auto">@b.Name</strong>
+                        · @T["training.badge.status." + b.Status]
+                        · @T.Format("training.badge.awarded", ("date", T.DateShort(b.IssuedOn)))
+                        @if (b.ExpiresOn is { } until && b.Status == "valid")
+                        {
+                            @(" · ")@T.Format("training.badge.through", ("date", T.DateShort(until.AddTicks(-1))))
+                        }
+                        · <a href="@b.Page">@T["training.badge.check"]</a>
+                        · <a href="@b.Credential" type="application/ld+json">@T["training.badge.credential"]</a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
     <section aria-labelledby="catalogue-heading">
         <h2 id="catalogue-heading">@T["training.catalogue"]</h2>
         @if (_courses.Count == 0)
@@ -97,6 +128,7 @@ else
 @code {
     private IReadOnlyList<CatalogueEntry> _courses = [];
     private TrainingStatus? _status;
+    private IReadOnlyList<TrainingBadge> _badges = [];
     private string? _refused;
 
     protected override async Task OnInitializedAsync()
@@ -118,5 +150,9 @@ else
 
         _courses = catalogue.Value;
         _status = await training.StatusAsync(Actor);
+        if (Get<SiteContext>().BaseUrl is { } site)
+        {
+            _badges = await Get<Badges>().TrainingBadgesAsync([Actor.Value], site, validOnly: false);
+        }
     }
 }

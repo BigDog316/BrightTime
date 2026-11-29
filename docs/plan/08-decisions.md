@@ -5155,7 +5155,7 @@ Rebuild the compose volume. No new permission. Tests:
   - tomorrow's sweep booked once.
 - `CurriculumTests`: the county's organiser told of a submission.
 
-### D137 — The asset inventory: entered and imported by the county, verified, merged and shown (**proposed**)
+### D137 — The asset inventory: entered and imported by the county, verified, merged and shown (**accepted 2026-11-29**)
 
 M7's first slice, and the Landscape module's start. The schema had `asset`, its features, photos
 and merges, and plan/04 had `assets.view_verified` for everyone. Sam chose on 2026-11-29:

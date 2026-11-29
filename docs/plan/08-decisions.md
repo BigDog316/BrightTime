@@ -4696,7 +4696,7 @@ Tests:
 - `GigApiTests`: the API's side, through to a declined offer;
 - `RolePermissionTests`; `ConsoleRouteMatrixTests` fills a gig's page with an unseeded id.
 
-### D132 — Assignments: behind both gates, suspended overnight (**proposed**)
+### D132 — Assignments: behind both gates, suspended overnight (**accepted 2026-11-28**)
 
 M6's fourth slice. The schema had `gig_assignment`, with `ck_gig_assignment_gates` refusing an active
 one without both verification times, and M6's acceptance test: *an assignment cannot go active

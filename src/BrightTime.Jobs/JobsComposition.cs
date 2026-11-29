@@ -164,6 +164,11 @@ public static class JobsComposition
         BrightTime.Modules.Workforce.Mentors.WorkforceServices.AddWorkforce(services);
         BrightTime.Modules.Workforce.Gigs.AssignmentJobs.AddAssignmentJobs(services);
 
+        // Workforce's morning notices (D136): training about to run out, or just run out, told to the
+        // adult in the inbox and by email; and on Mondays, hours waiting told to those who approve them.
+        BrightTime.Modules.Workforce.Training.WorkforceNoticeJobs.AddWorkforceNoticeJobs(services);
+        services.AddJobHandler<TrainingMailHandler>();
+
         return services;
     }
 }

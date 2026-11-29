@@ -144,6 +144,12 @@ public sealed partial class CurriculumLibrary(
     /// <summary>Notification kind for an organiser's decision (<c>ck_notification_kind</c>).</summary>
     public const string NoticeKind = "curriculum_decision";
 
+    /// <summary>Notification kind for a curriculum waiting for the county (D136).</summary>
+    public const string SubmittedKind = "curriculum_submitted";
+
+    /// <summary>Who vets curricula (plan/04): Identity holds the permission's name.</summary>
+    public const string VetPermission = "curriculum.vet";
+
     public const int MaxTitle = 120;
     public const int MaxSummary = 2000;
     public const int MaxObjectives = 4000;
@@ -351,6 +357,28 @@ public sealed partial class CurriculumLibrary(
             c.UpdatedAt = now;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             await AuditAsync(Submitted, c.Id, ct).ConfigureAwait(false);
+
+            // The county's organisers hear at once (D136), but not one who sent it or belongs to the organisation that wrote it.
+            IReadOnlyList<OrganisationMembership> members = c.AuthorOrgId is { } org
+                ? await directory.GetOrganisationMembersAsync(new OrganisationId(org), ct).ConfigureAwait(false)
+                : [];
+            Dictionary<string, string> words = new(StringComparer.Ordinal)
+            {
+                ["title"] = c.Title,
+                ["author"] = c.AuthorOrgId is { } by ? await directory.GetOrganisationNameAsync(new OrganisationId(by), ct).ConfigureAwait(false) ?? "" : "",
+            };
+            string key = c.AuthorOrgId is null ? "notify.curriculum.submitted_county" : "notify.curriculum.submitted";
+            foreach (Guid organiser in await identity.GetUsersWithPermissionAsync(VetPermission, ct).ConfigureAwait(false))
+            {
+                if (organiser == actor.Value || members.Any(m => m.UserId.Value == organiser))
+                {
+                    continue;
+                }
+
+                await db.PublishAsync(tenant.TenantId, new NotificationRequested(organiser, SubmittedKind, key, words, $"/organiser/curriculum/{c.Id:D}",
+                    $"curriculum.submitted:{c.Id:N}:{organiser:N}:{now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)}"), ct).ConfigureAwait(false);
+            }
+
             return Result.Success();
         }, cancellationToken);
 

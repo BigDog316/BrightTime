@@ -89,9 +89,13 @@ public sealed class CurriculumTests(ConsoleFixture db)
                 """, ("id", id)))
             .ShouldBe("Measuring");
 
-        // Submitted, it's fixed while it waits.
+        // Submitted, it's fixed while it waits, and the county's organiser is told (D136).
         await admin.GetAsync(page);
         (await admin.PostAsync(page, "curriculum-submit")).Headers.Location!.PathAndQuery.ShouldBe($"{page}?done=submitted");
+        (await db.ScalarAsync<long>(
+                "select count(*) from platform.outbox_message where message_type = 'platform.notification.requested' and payload::text like '%' || @key || '%'",
+                ("key", $"curriculum.submitted:{id:N}:{SeedIds.For("user/" + Organiser):N}")))
+            .ShouldBe(1);
         await admin.GetAsync(page);
         Shown(admin.Html).ShouldContain("Waiting for the county");
         Shown(admin.Html).ShouldNotContain("Submit to the county");

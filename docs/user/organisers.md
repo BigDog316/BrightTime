@@ -304,7 +304,8 @@ has current ones. The vetting checklist says how many owners aren't cleared yet.
 ## Curriculum vetting
 
 **Curriculum vetting** lists the curricula organisations have submitted, the longest waiting
-first, then every other one (organisations' drafts stay theirs).
+first, then every other one (organisations' drafts stay theirs). You get a notice each time one is
+submitted, unless it's from an organisation you belong to.
 
 - Open one to read its sessions and resources, then decide: **Vet it** puts it in the library,
   where it's fixed; **Ask for changes** or **Reject it** need a note, which its authors read. The

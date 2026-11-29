@@ -419,7 +419,8 @@ the mentor are told. **Resume** it once that's put right. When it's over, **Mark
 Mentors log the hours they work on the gig. **Hours** lists those waiting for you, the longest
 waiting first: approve each, or all of a mentor's at once, or reject one with a reason, which the
 mentor is told. They can change it and send it again. Approved hours are fixed, and each assignment
-shows its total. You can't approve your own hours: someone else in the organisation does.
+shows its total. You can't approve your own hours: someone else in the organisation does. On
+Monday mornings, if hours have waited three days or more, you get a notice saying how many.
 
 As a mentor, **Gigs** (at the top of the console) shows open gigs, the best match for you first.
 Open one to see why it matches, and apply with a note; the organisation reads it with your mentor
@@ -442,6 +443,9 @@ runs out, mark a unit done to take the course again.
 Some courses award the county's badge, a moment after you complete them. **Your badges** lists
 them, with a link anyone can use to check one and the credential to add to a digital wallet. A
 badge expires when the completion does; take the course again for a new one.
+
+BrightTime tells you, in your notices and by email, 30 days before a completion runs out and again
+on the day it does, so you can take the course again in time.
 
 ## Curriculum
 

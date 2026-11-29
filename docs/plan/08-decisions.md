@@ -5095,6 +5095,66 @@ Rebuild the compose volume. No new permission. Tests:
   profile, revocation list, DID document and credential answering at the tenant's id.
 - `ModuleBoundaryTests` and `SchemaDriftTests`.
 
+### D136 — Workforce notices: training running out, hours waiting, curricula to vet (**proposed**)
+
+M6's last slice: the notices D130, D133 and D134 left out. Sam chose on 2026-11-29:
+- the adult told, 30 days before a completion runs out and on the day, in the inbox and by email;
+- a weekly digest of hours waiting;
+- a notice to the county's organisers on each curriculum submitted.
+
+- **The morning sweep** (`workforce.notice_sweep`, on the worker, at 06:30 in the county's time,
+  booked when the worker starts and then each morning; a restart doesn't run it twice).
+- **Training running out**, every day:
+  - **When:** a completion of a published course that runs out within 30 days is warned of once
+    (`notify.training.expiring`). One that ran out (its last day was yesterday or lately) is told
+    of once (`notify.training.lapsed`).
+  - **How:** the new kind `training_expiring`, linking to the course to take it again, and an email
+    (`email.training.*`, the job `workforce.training_email`).
+  - **Once:** each completion keeps the last notice sent and for which expiry
+    (`course_enrollment.expiry_notice` and `expiry_notice_for`). A retried sweep says nothing again,
+    and taking the course again brings new notices for the new expiry.
+  - **Left out:**
+    - a completion of a retired course, which can't be taken again;
+    - a completion made within the last 30 days, whose whole validity is short; it's still told
+      when it runs out;
+    - one that ran out more than 7 days before a sweep first saw it, so the county's older
+      completions don't arrive as a flood the first morning.
+  - **Who:** only the adult. Their organisations hear when the assignment sweep suspends a mentor
+    (D132).
+- **Hours waiting**, on Mondays:
+  - **What:** for each organisation with hours undecided for 3 days or more, one inbox notice
+    (`notify.hours.waiting`, the new kind `hours_waiting`) with how many entries are waiting and
+    since when, linking to the Hours tab.
+  - **Who:** each of its owners, admins and staff who may approve hours (`hours.approve`). It's once
+    a day at most, whenever the sweep runs.
+- **Curricula submitted:** submitting one (D134) tells every network organiser at once
+  (`notify.curriculum.submitted`, or `.submitted_county` for the county's own, the new kind
+  `curriculum_submitted`), linking to it. The one who sent it, and members of the organisation that
+  wrote it, aren't told: they can't decide on it.
+- **Email:**
+  - It's worded in the county's language, as clearance emails are (D98): an adult's own language
+    isn't kept.
+  - The job carries the course's title and address (the county's, not a person's record) and the
+    person's id; the address is read when it's sent.
+  - A person with no adult address gets the inbox notice only.
+- **Not in this:**
+  - a digest of curricula waiting;
+  - telling organisations about their staff's training;
+  - choosing these kinds in notification settings: they arrive with the features that send them.
+
+Schema:
+- `course_enrollment.expiry_notice_for` and `expiry_notice`, with `ck_course_expiry_notice`;
+- `ck_notification_kind` gains `curriculum_submitted`, `training_expiring` and `hours_waiting`.
+
+Rebuild the compose volume. No new permission. Tests:
+- `WorkforceNoticeSweepTests` (integration):
+  - one completion warned of and one lapsed, each once;
+  - a retired course's, a recent short one and one long run out left alone;
+  - the emails to the adult, linking to the course;
+  - the owner who may approve hours told of two waiting;
+  - tomorrow's sweep booked once.
+- `CurriculumTests`: the county's organiser told of a submission.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

@@ -50,7 +50,8 @@ create table notification (
      'waitlist_offer','new_message','space_activity','badge_awarded','playlist_progress',
      'gig_match','gig_decision','moderation_outcome','consent_request','report_ready',
      'listing_approved','listing_changes_requested','clearance_expiring','work_reviewed',
-     'showcase_request','curriculum_decision','system')),
+     'showcase_request','curriculum_decision','curriculum_submitted',
+     'training_expiring','hours_waiting','system')),
   constraint ck_notification_priority check (priority in ('low','normal','high','urgent'))
 );
 create index ix_notification_inbox on notification (user_id, created_at desc)

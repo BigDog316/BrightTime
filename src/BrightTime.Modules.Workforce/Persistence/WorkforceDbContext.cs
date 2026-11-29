@@ -148,6 +148,12 @@ public sealed class CourseEnrollmentRecord
     public Guid? CertificateMediaId { get; init; }
 
     public DateOnly? ExpiresOn { get; set; }
+
+    /// <summary>The expiry the last notice was for (D136).</summary>
+    public DateOnly? ExpiryNoticeFor { get; set; }
+
+    /// <summary><c>expiring</c> or <c>lapsed</c>: the last notice sent.</summary>
+    public string? ExpiryNotice { get; set; }
 }
 
 /// <summary>A unit someone has done (<c>workforce.course_unit_progress</c>).</summary>

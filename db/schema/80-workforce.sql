@@ -105,7 +105,12 @@ create table course_enrollment (
   score       numeric(5,2),
   certificate_media_id uuid references platform.media_object(id),
   expires_on  date,
+  -- The last expiry notice sent (D136): for which expiry, and which, so each goes once.
+  expiry_notice_for date,
+  expiry_notice text,
   constraint ux_course_enrollment unique (course_id, user_id),
+  constraint ck_course_expiry_notice check ((expiry_notice is null) = (expiry_notice_for is null)
+    and (expiry_notice is null or expiry_notice in ('expiring','lapsed'))),
   constraint ck_course_score check (score is null or score between 0 and 100),
   constraint ck_course_expiry check (expires_on is null or completed_at is not null)
 );

@@ -23,6 +23,7 @@
     <ProjectReference Include="../BrightTime.Modules.Enrollment/BrightTime.Modules.Enrollment.csproj" />
     <ProjectReference Include="../BrightTime.Modules.Attendance/BrightTime.Modules.Attendance.csproj" />
     <ProjectReference Include="../BrightTime.Modules.Learning/BrightTime.Modules.Learning.csproj" />
+    <ProjectReference Include="../BrightTime.Modules.Workforce/BrightTime.Modules.Workforce.csproj" />
   </ItemGroup>
 
 </Project>

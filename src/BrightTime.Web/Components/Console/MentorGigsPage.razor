@@ -12,7 +12,7 @@
 @*
     The gig board as a mentor sees it (D131): open gigs at the county's organisations, best match
     first, each with its score and what's flagged, and the mentor's own applications with where they
-    stand. An offer is answered here or on the gig's page.
+    stand. An offer is answered here or on the gig's page. Their assignments (D132) are listed first.
 *@
 <PageTitle>@T["gigs.title"] · BrightTime</PageTitle>
 
@@ -29,6 +29,22 @@ else
     @if (Done is { Length: > 0 } && T.Has("gigs.done." + Done))
     {
         <p class="notice success" role="status">@T["gigs.done." + Done]</p>
+    }
+    @if (_assignments.Count > 0)
+    {
+        <section aria-labelledby="assignments-heading">
+            <h2 id="assignments-heading">@T["gigs.assignments.mine"]</h2>
+            <ul class="cards">
+                @foreach (AssignmentView a in _assignments)
+                {
+                    <li class="card">
+                        <h3><a href="/gigs/@a.GigId" dir="auto">@a.GigTitle</a></h3>
+                        <p class="note" dir="auto">@a.Organisation</p>
+                        <AssignmentSummary Assignment="@a" ForMentor="true" />
+                    </li>
+                }
+            </ul>
+        </section>
     }
     @if (_mine.Count > 0)
     {
@@ -106,6 +122,7 @@ else
 
     private IReadOnlyList<MentorGig> _board = [];
     private IReadOnlyList<MyGigApplication> _mine = [];
+    private IReadOnlyList<AssignmentView> _assignments = [];
     private IReadOnlyList<VocabularyTerm> _skills = [];
     private string? _refused;
 
@@ -135,6 +152,7 @@ else
 
         _board = board.Value;
         _mine = await gigs.MineAsync(Actor);
+        _assignments = await Get<Assignments>().MineAsync(Actor);
         _skills = await Get<ITaxonomyQueries>().GetVocabularyAsync(MentorVocabularies.Skill, T.Locale.Code);
     }
 }

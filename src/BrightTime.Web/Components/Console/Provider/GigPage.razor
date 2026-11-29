@@ -18,6 +18,10 @@
     and close it. Programme staff and admins see who has applied, best match first, each with the
     match as it stands now: its four factors and what's flagged (a clearance or course the mentor
     doesn't hold yet). They shortlist, offer or reject, with a note the mentor sees.
+
+    Assignments (D132): an accepted offer starts as an assignment once the mentor is cleared for this
+    organisation and holds the training required; the nightly sweep suspends one whose gates stop
+    holding, and staff resume it, or end it (completed, or early, which gives the opening back).
 *@
 @if (Forbidden)
 {
@@ -230,6 +234,83 @@ else if (_gig is { } g)
             }
         </section>
     }
+
+    @if (_assignments is { } assigned)
+    {
+        <section aria-labelledby="assignments-heading">
+            <h2 id="assignments-heading">@T["provider.gigs.assignments"]</h2>
+            <p class="hint">@T["provider.gigs.assignments_hint"]</p>
+            @if (assigned.Waiting.Count == 0 && assigned.Assignments.Count == 0)
+            {
+                <p>@T["provider.gigs.assignments_none"]</p>
+            }
+            <ul class="cards">
+                @foreach (AwaitingStart w in assigned.Waiting)
+                {
+                    AwaitingStart waiting = w;
+                    <li class="card">
+                        <h3 dir="auto">@w.MentorName</h3>
+                        <p class="note">@T["provider.gigs.waiting"]</p>
+                        @if (w.Gate.Holds)
+                        {
+                            <p class="notice success">@T["provider.gigs.gates_hold"]</p>
+                        }
+                        @if (!w.Gate.Cleared)
+                        {
+                            <p class="notice warning">@T["gigs.match.not_cleared"]</p>
+                        }
+                        @if (w.Gate.CoursesMissing.Count > 0)
+                        {
+                            <p class="notice warning">@T.Format("gigs.match.courses_missing", ("courses", string.Join(", ", w.Gate.CoursesMissing)))</p>
+                        }
+                        <form method="post" @formname="@("start-" + w.ApplicationId)" @onsubmit="() => StartAsync(waiting)" class="reason-form">
+                            <AntiforgeryToken />
+                            <div class="field">
+                                <label for="starts-@w.ApplicationId">@T["provider.gigs.start_on"]</label>
+                                <input id="starts-@w.ApplicationId" name="starts" type="date" required value="@StartDefault(g).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                            </div>
+                            <button type="submit">@T["provider.gigs.start"]</button>
+                        </form>
+                    </li>
+                }
+                @foreach (AssignmentView a in assigned.Assignments)
+                {
+                    AssignmentView assignment = a;
+                    <li class="card">
+                        <h3 dir="auto">@a.MentorName</h3>
+                        <AssignmentSummary Assignment="@a" />
+                        @if (a.Status == GigAssignmentStatuses.Suspended)
+                        {
+                            <form method="post" @formname="@("resume-" + a.Id)" @onsubmit="() => ResumeAsync(assignment)" class="inline-form">
+                                <AntiforgeryToken />
+                                <button type="submit">@T["provider.gigs.resume"]</button>
+                            </form>
+                            <p class="hint">@T["provider.gigs.resume_hint"]</p>
+                        }
+                        @if (GigAssignmentStatuses.Running.Contains(a.Status))
+                        {
+                            <form method="post" @formname="@("end-" + a.Id)" @onsubmit="() => EndAsync(assignment)" class="reason-form">
+                                <AntiforgeryToken />
+                                <div class="field">
+                                    <label for="ended-@a.Id">@T["provider.gigs.end_on"]</label>
+                                    <input id="ended-@a.Id" name="ended" type="date" required value="@Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                                </div>
+                                <div class="field">
+                                    <label for="end-note-@a.Id">@T["provider.gigs.end_note"]</label>
+                                    <textarea id="end-note-@a.Id" name="note" rows="2" maxlength="@Assignments.MaxEndNote" dir="auto"></textarea>
+                                </div>
+                                <div class="actions">
+                                    <button type="submit" name="outcome" value="@GigAssignmentStatuses.Completed" class="secondary-button">@T["provider.gigs.complete"]</button>
+                                    <button type="submit" name="outcome" value="@GigAssignmentStatuses.EndedEarly" class="secondary-button">@T["provider.gigs.end_early"]</button>
+                                </div>
+                                <p class="hint">@T["provider.gigs.end_early_hint"]</p>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
 }
 
 @code {
@@ -241,6 +322,7 @@ else if (_gig is { } g)
 
     private GigView? _gig;
     private IReadOnlyList<GigApplicationView>? _applications;
+    private GigAssignments? _assignments;
     private IReadOnlyList<VocabularyTerm> _skills = [];
     private IReadOnlyList<CourseRef> _courses = [];
     private IReadOnlyList<NeighbourhoodShape> _hoods = [];
@@ -286,7 +368,61 @@ else if (_gig is { } g)
         {
             Result<IReadOnlyList<GigApplicationView>> applications = await gigs.ApplicationsAsync(Org, GigId);
             _applications = applications.IsSuccess ? applications.Value : [];
+            Result<GigAssignments> assignments = await Get<Assignments>().ForGigAsync(Org, GigId);
+            _assignments = assignments.IsSuccess ? assignments.Value : null;
         }
+    }
+
+    private DateOnly Today => Get<BrightTime.SharedKernel.Time.IClock>().TodayIn(Get<BrightTime.Infrastructure.Tenancy.ITenantContext>().TimeZone);
+
+    /// <summary>The gig's first day, or today once that's past.</summary>
+    private DateOnly StartDefault(GigView gig) => gig.StartsOn is { } s && s > Today ? s : Today;
+
+    private async Task StartAsync(AwaitingStart waiting)
+    {
+        if (!_canDecide)
+        {
+            Forbid();
+            return;
+        }
+
+        if (Day("starts") is not { } starts)
+        {
+            _problem = T["error.gigs.start_date"];
+            return;
+        }
+
+        Result<Guid> started = await Get<Assignments>().StartAsync(Org, waiting.ApplicationId, starts, Actor);
+        Finish(started.IsSuccess ? Result.Success() : Result.Failure(started.Error!), "started");
+    }
+
+    private async Task ResumeAsync(AssignmentView assignment)
+    {
+        if (!_canDecide)
+        {
+            Forbid();
+            return;
+        }
+
+        Finish(await Get<Assignments>().ResumeAsync(Org, assignment.Id), "resumed");
+    }
+
+    private async Task EndAsync(AssignmentView assignment)
+    {
+        if (!_canDecide)
+        {
+            Forbid();
+            return;
+        }
+
+        if (Day("ended") is not { } ended)
+        {
+            _problem = T["error.gigs.end_date"];
+            return;
+        }
+
+        string outcome = FormValue("outcome");
+        Finish(await Get<Assignments>().EndAsync(Org, assignment.Id, outcome, ended, FormValue("note"), Actor), outcome);
     }
 
     private async Task SaveAsync()

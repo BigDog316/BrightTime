@@ -407,9 +407,18 @@ done the training required. They can still apply, but they can't start until it'
 **Offer the gig** or **Don't take forward**, with a note the mentor sees. When a mentor accepts, they
 take one of the openings; the last one fills the gig.
 
+An accepted offer waits under **Assignments** on the gig's page until you start it. You can start it
+once the mentor is cleared for your organisation and has done the training required. Cleared means
+a current clearance of each kind the county requires, recorded by you or for the whole county; a
+record from the mentor's own organisation isn't enough. The card says what's missing. Each night
+just after midnight, an assignment whose clearance or training has run out is suspended, and you and
+the mentor are told. **Resume** it once that's put right. When it's over, **Mark completed**, or
+**End early** to free the opening for someone else.
+
 As a mentor, **Gigs** (at the top of the console) shows open gigs, the best match for you first.
 Open one to see why it matches, and apply with a note; the organisation reads it with your mentor
-profile. Answer an offer there, or withdraw your application while it's still open.
+profile. Answer an offer there, or withdraw your application while it's still open. Once you've
+accepted, your assignment shows there too: on the gig, or suspended and why.
 
 ## Training
 

@@ -264,7 +264,51 @@ public sealed class GigApplicationRecord
     public string? DecisionNote { get; set; }
 }
 
-/// <summary>The Workforce module's context (M6): mentors (D129), training (D130) and the gig board (D131).</summary>
+/// <summary>
+/// A mentor on a gig (<c>workforce.gig_assignment</c>, D132): started from an accepted offer once
+/// both gates hold, and suspended when one stops holding. <see cref="SuspendedFor"/> names the
+/// gates that failed (<c>clearance</c>, <c>training</c>).
+/// </summary>
+public sealed class GigAssignmentRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid GigId { get; init; }
+
+    public Guid MentorUserId { get; init; }
+
+    public Guid OrgId { get; init; }
+
+    public Guid? ApplicationId { get; init; }
+
+    public DateOnly StartedOn { get; set; }
+
+    public DateOnly? EndedOn { get; set; }
+
+    public required string Status { get; set; }
+
+    public DateTimeOffset? ClearanceVerifiedAt { get; set; }
+
+    public DateTimeOffset? TrainingVerifiedAt { get; set; }
+
+    public Guid? StartedBy { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public DateTimeOffset? SuspendedAt { get; set; }
+
+    public string[] SuspendedFor { get; set; } = [];
+
+    public Guid? EndedBy { get; set; }
+
+    public string? EndNote { get; set; }
+}
+
+/// <summary>The Workforce module's context (M6): mentors (D129), training (D130), the gig board (D131) and assignments (D132).</summary>
 public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> options, ITenantContext tenantContext)
     : BrightTimeDbContext(options, tenantContext)
 {
@@ -290,6 +334,8 @@ public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> opti
     public DbSet<GigRecord> Gigs => Set<GigRecord>();
 
     public DbSet<GigApplicationRecord> GigApplications => Set<GigApplicationRecord>();
+
+    public DbSet<GigAssignmentRecord> GigAssignments => Set<GigAssignmentRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -368,6 +414,16 @@ public sealed class WorkforceDbContext(DbContextOptions<WorkforceDbContext> opti
             b.Property(x => x.MatchScore).HasPrecision(5, 2);
             b.Property(x => x.MatchExplanation).HasColumnType("jsonb");
             b.HasIndex(x => new { x.GigId, x.MentorUserId }).IsUnique();
+        });
+
+        modelBuilder.Entity<GigAssignmentRecord>(b =>
+        {
+            b.ToTable("gig_assignment");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => x.ApplicationId).IsUnique();
+            b.HasIndex(x => x.GigId);
+            b.HasIndex(x => x.MentorUserId);
         });
 
         modelBuilder.ApplySnakeCaseNames();

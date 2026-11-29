@@ -122,15 +122,16 @@ public sealed class TrainingTests(ConsoleFixture db)
         await trainee.GetAsync(page);
         (await trainee.PostAsync(page, "unit-" + units[1])).Headers.Location!.PathAndQuery.ShouldBe($"{page}?done=completed");
         (await db.ScalarAsync<bool>(
-                "select completed_at is not null and expires_on = (current_date + interval '12 months')::date from workforce.course_enrollment where course_id = @c and user_id = @u",
-                ("c", course), ("u", mentor)))
+                "select completed_at is not null and expires_on = @d from workforce.course_enrollment where course_id = @c and user_id = @u",
+                ("c", course), ("u", mentor),
+                ("d", BrightTime.SharedKernel.Time.SystemClock.Instance.TodayIn(TimeZoneInfo.FindSystemTimeZoneById("America/New_York")).AddMonths(12))))
             .ShouldBeTrue();
         await trainee.GetAsync("/training");
         Shown(trainee.Html).ShouldContain("Your training is up to date.");
         Assert.True(await TrainedAsync(membership));
 
         // Run out: not trained, and marking a unit starts the course again.
-        await db.ScalarAsync<int>("update workforce.course_enrollment set expires_on = current_date - 1 where course_id = @c and user_id = @u; select 1;", ("c", course), ("u", mentor));
+        await db.ScalarAsync<int>("update workforce.course_enrollment set expires_on = current_date - 2 where course_id = @c and user_id = @u; select 1;", ("c", course), ("u", mentor));
         Assert.False(await TrainedAsync(membership));
         await trainee.GetAsync(page);
         Shown(trainee.Html).ShouldContain("Mark a unit done to take the course again.");

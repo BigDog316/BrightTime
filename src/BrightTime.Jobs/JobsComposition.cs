@@ -152,6 +152,18 @@ public static class JobsComposition
         services.AddJobHandler<CriticalReportMailHandler>();
         services.AddJobHandler<CriticalPublicReportHandler>();
 
+        // Gig assignments (D132): just after midnight in the county's time, every active one whose
+        // clearance or training no longer holds is suspended, and the mentor and the organisation's
+        // admins told. The gates are judged as the web judges them: the county's clearance rules,
+        // and the training it requires.
+        services.AddBrightTimeDbContext<BrightTime.Modules.Workforce.Persistence.WorkforceDbContext>(connection,
+            BrightTime.Modules.Workforce.Persistence.WorkforceDbContext.SchemaName, BrightTime.Modules.Workforce.Persistence.WorkforceDbContext.MigrationsHistoryTable);
+        services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<PlatformQueries>());
+        services.AddScoped<ClearanceRules>();
+        services.AddScoped<IClearanceGate>(sp => sp.GetRequiredService<ClearanceRules>());
+        BrightTime.Modules.Workforce.Mentors.WorkforceServices.AddWorkforce(services);
+        BrightTime.Modules.Workforce.Gigs.AssignmentJobs.AddAssignmentJobs(services);
+
         return services;
     }
 }

@@ -4696,6 +4696,113 @@ Tests:
 - `GigApiTests`: the API's side, through to a declined offer;
 - `RolePermissionTests`; `ConsoleRouteMatrixTests` fills a gig's page with an unseeded id.
 
+### D132 — Assignments: behind both gates, suspended overnight (**proposed**)
+
+M6's fourth slice. The schema had `gig_assignment`, with `ck_gig_assignment_gates` refusing an active
+one without both verification times, and M6's acceptance test: *an assignment cannot go active
+without both verification timestamps; a mentor whose clearance expires overnight loses youth-facing
+access by morning without manual intervention.* Sam chose on 2026-11-28 three things:
+- assignments and the overnight lapse now, with hours next;
+- staff start an assignment, and only a clearance from the gig's own organisation or the county
+  counts;
+- a nightly sweep in Workforce.
+
+- **Starting** (`/provider/orgs/{org}/gigs/{id}`, `gigs.decide`, the organisation's programme staff
+  and admins):
+  - An accepted offer waits under **Assignments**, with whether its gates hold now.
+  - Staff start it on a day from 30 days ago to a year ahead (`gigs.start_date`).
+  - It's refused unless both gates hold:
+    - **Clearance:** the mentor holds a current clearance of each kind the county requires, recorded
+      by the gig's organisation or for the whole county (`gigs.not_cleared`). This is how the
+      clearance gate judges staff (D99). A record made by the mentor's own organisation doesn't
+      count.
+    - **Training:** the gig's courses held, and the county's blocking mentor courses (which count
+      during their grace) (`gigs.not_trained`).
+  - Both verification times are stamped when it starts.
+  - One assignment per accepted offer (`gigs.already_started`, `ux_gig_assignment_application`).
+  - A closed gig doesn't start one.
+- **The match now judges clearance the same way.** D131 counted a clearance at any of the mentor's
+  organisations, so a mentor could be shown cleared and still be refused at the start. Now *cleared*
+  on the board, the gig's page and the applications means cleared for that gig's organisation, and
+  the words say so.
+- **The nightly sweep** (`AssignmentSweepHandler`, `workforce.assignment_sweep`, on the worker):
+  - **When:** each tenant's sweep runs at 00:15 in the county's zone. The worker books it at start
+    (one waiting absorbs the booking), and each run books the next.
+  - **What:** it checks every active assignment's gates again, as starting does. Clearances and
+    courses are judged by their dates, so it doesn't wait for the 06:00 clearance sweep to mark
+    them expired.
+  - **A failing gate:**
+    - the assignment is `suspended`, with `suspended_at` and `suspended_for` (`clearance`,
+      `training`), audited `workforce.gig_assignment.suspended`;
+    - the mentor gets an inbox notice, and so does each of the organisation's owners and admins
+      (kind `gig_decision`). The admins' notice names the gig, not the person, since a phone may
+      show it locked.
+  - **The acceptance test, met:** a clearance that runs out tonight takes the mentor off the gig by
+    morning, with no one acting.
+  - **One boundary:** a clearance changed during the day (recorded as not cleared, say) is caught
+    by the next night's sweep, not at once. Starting and resuming always check afresh.
+- **Both sides see why:**
+  - The organisation's gig page and the mentor's `/gigs` and gig page show the status (on the gig,
+    suspended, completed, ended early), the days, and for a suspension, the date and each gate that
+    failed.
+  - The mentor is told they're off the gig until it's put right.
+- **Resuming:** staff resume a suspended assignment only once both gates hold again, and the times
+  are stamped afresh (`gigs.not_suspended` otherwise).
+- **Ending:** staff end a running assignment on a day from its start to today, with a note:
+  - **Completed:** it keeps its opening.
+  - **Ended early:** it gives the opening back, and a filled gig goes to paused for the organisation
+    to open again.
+- **Mentors' youth-facing access, so far:** an active assignment is all a mentor has. No permission
+  of theirs reaches a young person's record yet, so suspension is the whole of losing access today.
+  - Hours logging (next) will need an active assignment.
+  - `identity.youth_access_grant`'s `gig_assignment` basis is still unused: a mentor seeing named
+    young people waits for gigs tied to a listing.
+- **API:**
+  - The organisation's:
+    - `GET /org/{org}/gigs/{id}/assignments` (`assignments` and `waiting`, each waiting offer with
+      its `gate`);
+    - `POST /org/{org}/gig-applications/{id}/start` (`{ startsOn }`, `201`);
+    - `POST /org/{org}/gig-assignments/{id}/resume`;
+    - `POST /org/{org}/gig-assignments/{id}/end` (`{ outcome, endedOn, note }`).
+  - The mentor's: `GET /me/assignments` (plan/05).
+- **Audited:** `workforce.gig_assignment.started`, `.resumed`, `.suspended` and `.ended`, each
+  naming the assignment and the mentor.
+- **Not in this:**
+  - hours logging and approval (`hours.log`, `hours.approve`);
+  - the mentor stepping down themselves (they tell the organisation);
+  - assignments ending on the gig's end date by themselves;
+  - Directory's `ClearanceLapsed` message, still unpublished: the sweep judges dates itself.
+
+Schema: on `gig_assignment`:
+- the new columns `started_by`, `created_at`, `updated_at`, `suspended_at`, `suspended_for`,
+  `ended_by` and `end_note`;
+- the checks `ck_gig_assignment_suspended`, `ck_gig_assignment_ended` and `ck_gig_assignment_note`;
+- `ux_gig_assignment_application`;
+- `ux_gig_assignment_active`, which now covers suspended ones too;
+- indexes on the gig and on active ones.
+
+Rebuild the compose volume. No new permission (starting, resuming and ending are `gigs.decide`). The
+worker now has the Workforce context, the county's clearance rules and `AddWorkforce`.
+
+Tests:
+- `GigAssignmentsTests`:
+  - the schema refusing an active assignment without both times;
+  - starting refused when the mentor isn't cleared for the organisation (their own organisation's
+    record doesn't count) or isn't trained;
+  - starting once both hold, stamped;
+  - the mentor seeing it;
+  - a clearance lapsing overnight, then the sweep suspending the assignment for it, audited and
+    noticed to both sides, with both seeing why;
+  - resuming refused until it's renewed, then allowed;
+  - ending early, which gives the opening back;
+  - an outsider refused;
+  - the sweep's time in winter and summer.
+- `GigAssignmentApiTests`: the API's side, through to ending once.
+- `GigsTests` now shows a clearance recorded by the mentor's own organisation not counting, and a
+  county-wide one counting.
+- `TrainingTests` and `MentorsTests` now compare against the county's date. Before, they failed
+  between about 7 p.m. and midnight in New York, when the database's UTC date is already tomorrow.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

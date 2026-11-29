@@ -57,3 +57,25 @@ public static class GigDecisions
 
     public static readonly string[] All = [Shortlist, Offer, Reject];
 }
+
+/// <summary>An assignment's statuses (<c>ck_gig_assignment_status</c>, D132).</summary>
+public static class GigAssignmentStatuses
+{
+    public const string Active = "active";
+    public const string Suspended = "suspended";
+    public const string Completed = "completed";
+    public const string EndedEarly = "ended_early";
+
+    /// <summary>Running: the mentor is on the gig, or would be but for a gate that stopped holding.</summary>
+    public static readonly string[] Running = [Active, Suspended];
+
+    /// <summary>How an organisation ends an assignment.</summary>
+    public static readonly string[] Endings = [Completed, EndedEarly];
+}
+
+/// <summary>The two gates an assignment passes to go active (<c>ck_gig_assignment_gates</c>, D132), and what a suspension names.</summary>
+public static class AssignmentGates
+{
+    public const string Clearance = "clearance";
+    public const string Training = "training";
+}

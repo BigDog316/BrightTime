@@ -16,13 +16,19 @@ public sealed record GigDecisionRequest(string? Decision, string? Note);
 /// <summary>A mentor's application (D131): a note the organisation reads with their profile.</summary>
 public sealed record GigApplyRequest(string? CoverNote);
 
+/// <summary>Starting an accepted offer as an assignment (D132), on a day from 30 days ago to a year ahead.</summary>
+public sealed record AssignmentStartRequest(DateOnly? StartsOn);
+
+/// <summary>Ending an assignment (D132): <c>completed</c> or <c>ended_early</c>, on a day from its start to today, with a note.</summary>
+public sealed record AssignmentEndRequest(string? Outcome, DateOnly? EndedOn, string? Note);
+
 /// <summary>A gig, once made.</summary>
 public sealed record GigCreated(Guid Id);
 
 /// <summary>
 /// The gig board (M6, D131). An organisation's admins post gigs and its staff decide on the
 /// applications, each with an explainable match; mentors see open gigs with how they match, apply,
-/// and answer offers. Assignments and hours come next.
+/// and answer offers. An accepted offer becomes an assignment when its gates hold (D132). Hours come next.
 /// </summary>
 public static class GigEndpoints
 {
@@ -38,6 +44,10 @@ public static class GigEndpoints
         org.MapPost("/gigs/{gigId:guid}/status", StatusAsync).Produces(StatusCodes.Status204NoContent);
         org.MapGet("/gigs/{gigId:guid}/applications", ApplicationsAsync).Produces<IReadOnlyList<GigApplicationView>>();
         org.MapPost("/gig-applications/{applicationId:guid}/decide", DecideAsync).Produces(StatusCodes.Status204NoContent);
+        org.MapGet("/gigs/{gigId:guid}/assignments", AssignmentsAsync).Produces<GigAssignments>();
+        org.MapPost("/gig-applications/{applicationId:guid}/start", StartAsync).Produces<GigCreated>(StatusCodes.Status201Created);
+        org.MapPost("/gig-assignments/{assignmentId:guid}/resume", ResumeAsync).Produces(StatusCodes.Status204NoContent);
+        org.MapPost("/gig-assignments/{assignmentId:guid}/end", EndAsync).Produces(StatusCodes.Status204NoContent);
 
         RouteGroupBuilder board = api.MapGroup("/gigs").RequireAuthorization();
         board.MapGet("/", BoardAsync).Produces<IReadOnlyList<MentorGig>>();
@@ -49,6 +59,8 @@ public static class GigEndpoints
         mine.MapPost("/{applicationId:guid}/accept", AcceptAsync).Produces(StatusCodes.Status204NoContent);
         mine.MapPost("/{applicationId:guid}/decline", DeclineAsync).Produces(StatusCodes.Status204NoContent);
         mine.MapPost("/{applicationId:guid}/withdraw", WithdrawAsync).Produces(StatusCodes.Status204NoContent);
+
+        api.MapGet("/me/assignments", MyAssignmentsAsync).RequireAuthorization().Produces<IReadOnlyList<AssignmentView>>();
         return api;
     }
 
@@ -116,6 +128,55 @@ public static class GigEndpoints
             ?? Done(await gigs.DecideAsync(new OrganisationId(orgId), applicationId, body.Decision ?? "", body.Note, Actor(user), ct));
     }
 
+    private static async Task<IResult> AssignmentsAsync(Guid orgId, Guid gigId, ClaimsPrincipal user, IAuthorizationService authorization, Assignments assignments, CancellationToken ct)
+    {
+        if (await CanDecideAsync(user, authorization, orgId) is { } refused)
+        {
+            return refused;
+        }
+
+        Result<GigAssignments> found = await assignments.ForGigAsync(new OrganisationId(orgId), gigId, ct);
+        return found.IsSuccess ? Results.Ok(found.Value) : ApiProblems.From(found.Error);
+    }
+
+    private static async Task<IResult> StartAsync(Guid orgId, Guid applicationId, AssignmentStartRequest body, ClaimsPrincipal user, IAuthorizationService authorization,
+        Assignments assignments, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (await CanDecideAsync(user, authorization, orgId) is { } refused)
+        {
+            return refused;
+        }
+
+        if (body.StartsOn is not { } starts)
+        {
+            return ApiProblems.From(Error.Validation("gigs.start_date", "Say the day the assignment starts."));
+        }
+
+        Result<Guid> started = await assignments.StartAsync(new OrganisationId(orgId), applicationId, starts, Actor(user), ct);
+        return started.IsSuccess ? Results.Created($"/api/v1/org/{orgId}/gig-assignments/{started.Value}", new GigCreated(started.Value)) : ApiProblems.From(started.Error);
+    }
+
+    private static async Task<IResult> ResumeAsync(Guid orgId, Guid assignmentId, ClaimsPrincipal user, IAuthorizationService authorization, Assignments assignments, CancellationToken ct) =>
+        await CanDecideAsync(user, authorization, orgId) ?? Done(await assignments.ResumeAsync(new OrganisationId(orgId), assignmentId, ct));
+
+    private static async Task<IResult> EndAsync(Guid orgId, Guid assignmentId, AssignmentEndRequest body, ClaimsPrincipal user, IAuthorizationService authorization,
+        Assignments assignments, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (await CanDecideAsync(user, authorization, orgId) is { } refused)
+        {
+            return refused;
+        }
+
+        if (body.EndedOn is not { } ended)
+        {
+            return ApiProblems.From(Error.Validation("gigs.end_date", "Say the assignment's last day."));
+        }
+
+        return Done(await assignments.EndAsync(new OrganisationId(orgId), assignmentId, body.Outcome ?? "", ended, body.Note, Actor(user), ct));
+    }
+
     // ---- the mentor's ------------------------------------------------------------------------
 
     private static async Task<IResult> BoardAsync(Guid? skill, bool? @virtual, ClaimsPrincipal user, Gigs gigs, CancellationToken ct)
@@ -151,6 +212,9 @@ public static class GigEndpoints
         Result<Guid> applied = await gigs.ApplyAsync(Actor(user), gigId, body.CoverNote, ct);
         return applied.IsSuccess ? Results.Created($"/api/v1/me/gig-applications/{applied.Value}", new GigCreated(applied.Value)) : ApiProblems.From(applied.Error);
     }
+
+    private static async Task<IResult> MyAssignmentsAsync(ClaimsPrincipal user, Assignments assignments, CancellationToken ct) =>
+        Mentor(user) ?? Results.Ok(await assignments.MineAsync(Actor(user), ct));
 
     private static async Task<IResult> MineAsync(ClaimsPrincipal user, Gigs gigs, CancellationToken ct) =>
         Mentor(user) ?? Results.Ok(await gigs.MineAsync(Actor(user), ct));

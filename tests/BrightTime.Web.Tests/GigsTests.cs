@@ -105,7 +105,7 @@ public sealed class GigsTests(ConsoleFixture db)
         string shown = Shown(trainee.Html);
         shown.ShouldContain("Match: 80 of 100");
         shown.ShouldContain("has Woodwork");
-        shown.ShouldContain("You're not cleared yet");
+        shown.ShouldContain("You're not cleared for this organisation yet");
         shown.ShouldContain("Training still to do: Workshop safety " + suffix);
         (await trainee.PostAsync(mine, "apply", ("note", "I teach woodwork on weekends."))).Headers.Location!.PathAndQuery.ShouldBe($"{mine}?done=applied");
         (await db.ScalarAsync<decimal>("select match_score from workforce.gig_application where gig_id = @g and mentor_user_id = @u", ("g", gig), ("u", mentor))).ShouldBe(80m);
@@ -121,7 +121,7 @@ public sealed class GigsTests(ConsoleFixture db)
         string applications = Shown(staff.Html);
         applications.ShouldContain($"Dana ({suffix})");
         applications.ShouldContain("I teach woodwork on weekends.");
-        applications.ShouldContain("Not cleared yet");
+        applications.ShouldContain("Not cleared for this organisation yet");
         applications.ShouldNotContain("gig-title", Case.Sensitive, "staff don't edit the gig");
         Guid application = await db.ScalarAsync<Guid>("select id from workforce.gig_application where gig_id = @g", ("g", gig));
         (await staff.PostAsync(page, "decide-" + application, ("decision", "offer"), ("note", "We'd love to have you.")))
@@ -135,7 +135,8 @@ public sealed class GigsTests(ConsoleFixture db)
         await trainee.GetAsync("/gigs");
         Shown(trainee.Html).ShouldContain("Accepted");
 
-        // Cleared and trained: the match is whole.
+        // Trained, and cleared by their own organisation: that isn't the posting organisation's
+        // record, so the gig still flags it (D132).
         await db.ScalarAsync<int>(
             """
             insert into directory.staff_clearance (id, tenant_id, user_id, org_id, clearance_kind, status, completed_on, expires_on)
@@ -144,6 +145,18 @@ public sealed class GigsTests(ConsoleFixture db)
             insert into workforce.course_enrollment (id, tenant_id, course_id, user_id, started_at, completed_at) values (gen_random_uuid(), @t, @c, @u, now(), now());
             select 1;
             """, ("t", db.Data.TenantId), ("u", mentor), ("o", home.Id), ("c", course));
+        await using (AsyncServiceScope scope = YouthEnrolment.As(db, mentor))
+        {
+            MentorGig elsewhere = (await scope.ServiceProvider.GetRequiredService<Gigs>().GigForMentorAsync(new UserId(mentor), gig, Ct)).Value;
+            (elsewhere.Match.Score, elsewhere.Match.Explanation.Cleared).ShouldBe((100, false));
+        }
+
+        // Cleared for the whole county: the match is whole.
+        await db.ScalarAsync<int>(
+            """
+            update directory.staff_clearance set org_id = null where user_id = @u;
+            select 1;
+            """, ("u", mentor));
         await using (AsyncServiceScope scope = YouthEnrolment.As(db, mentor))
         {
             MentorGig whole = (await scope.ServiceProvider.GetRequiredService<Gigs>().GigForMentorAsync(new UserId(mentor), gig, Ct)).Value;

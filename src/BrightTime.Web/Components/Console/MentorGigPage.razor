@@ -12,7 +12,9 @@
     A gig as a mentor sees it (D131): what it asks and offers, how they match and why, and applying
     with a note the organisation reads with their profile. Something flagged (a clearance or course
     they don't hold yet) doesn't stop them applying; it has to be held before they start. An offer
-    is accepted or declined here, and an application can be withdrawn while it's still open.
+    is accepted or declined here, and an application can be withdrawn while it's still open. Once
+    accepted, the organisation starts the assignment when the gates hold (D132); it shows here, and
+    says why if it's suspended.
 *@
 <PageTitle>@(_view?.Gig.Title ?? T["gigs.title"]) · BrightTime</PageTitle>
 
@@ -51,6 +53,10 @@ else if (_view is { } v)
         <section aria-labelledby="application-heading">
             <h2 id="application-heading">@T["gigs.your_application"]</h2>
             <p>@T["gigs.application." + state]</p>
+            @if (state == GigApplicationStates.Accepted && _assignment is null)
+            {
+                <p class="hint">@T["gigs.assignment.waiting"]</p>
+            }
             @if (state == GigApplicationStates.Offered)
             {
                 <p class="hint">@T["gigs.offer_hint"]</p>
@@ -74,7 +80,14 @@ else if (_view is { } v)
             }
         </section>
     }
-    else if (g.Open)
+    @if (_assignment is { } assignment)
+    {
+        <section aria-labelledby="assignment-heading">
+            <h2 id="assignment-heading">@T["gigs.assignment.heading"]</h2>
+            <AssignmentSummary Assignment="@assignment" ForMentor="true" />
+        </section>
+    }
+    @if ((v.ApplicationState is null || v.ApplicationState == GigApplicationStates.Withdrawn) && g.Open)
     {
         <section aria-labelledby="apply-heading">
             <h2 id="apply-heading">@T["gigs.apply"]</h2>
@@ -101,6 +114,7 @@ else if (_view is { } v)
     [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
 
     private MentorGig? _view;
+    private AssignmentView? _assignment;
     private string? _refused;
     private string? _problem;
 
@@ -123,6 +137,7 @@ else if (_view is { } v)
         if (view.IsSuccess)
         {
             _view = view.Value;
+            _assignment = (await Get<Assignments>().MineAsync(Actor)).FirstOrDefault(a => a.GigId == GigId);
         }
         else if (view.Error.Kind == ErrorKind.NotFound)
         {

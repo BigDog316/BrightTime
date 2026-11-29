@@ -287,15 +287,34 @@ create table gig_assignment (
   status        text not null default 'active',
   clearance_verified_at timestamptz,
   training_verified_at  timestamptz,
+  -- Who started and ended it, and why it was suspended (D132).
+  started_by    uuid references identity.app_user(id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  suspended_at  timestamptz,
+  suspended_for text[] not null default '{}',
+  ended_by      uuid references identity.app_user(id) on delete set null,
+  end_note      text,
   constraint ck_gig_assignment_status check (status in ('active','completed','ended_early','suspended')),
   constraint ck_gig_assignment_dates check (ended_on is null or ended_on >= started_on),
   -- No assignment goes active without both gates recorded.
   constraint ck_gig_assignment_gates
-    check (status <> 'active' or (clearance_verified_at is not null and training_verified_at is not null))
+    check (status <> 'active' or (clearance_verified_at is not null and training_verified_at is not null)),
+  -- A suspended assignment says which gate failed; an ended one has its day (D132).
+  constraint ck_gig_assignment_suspended
+    check ((status = 'suspended') = (suspended_at is not null)
+           and (status <> 'suspended' or cardinality(suspended_for) > 0)
+           and suspended_for <@ array['clearance','training']),
+  constraint ck_gig_assignment_ended check ((status in ('completed','ended_early')) = (ended_on is not null)),
+  constraint ck_gig_assignment_note check (end_note is null or length(end_note) <= 1000)
 );
+-- One assignment per accepted application, and one running (active or suspended) per mentor and gig.
+create unique index ux_gig_assignment_application on gig_assignment (application_id);
 create unique index ux_gig_assignment_active on gig_assignment (gig_id, mentor_user_id)
-  where status = 'active';
+  where status in ('active','suspended');
 create index ix_gig_assignment_mentor on gig_assignment (mentor_user_id);
+create index ix_gig_assignment_gig on gig_assignment (gig_id);
+create index ix_gig_assignment_running on gig_assignment (tenant_id) where status = 'active';
 
 create table hours_log (
   id            uuid primary key,

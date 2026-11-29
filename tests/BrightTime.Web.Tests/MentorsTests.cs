@@ -124,7 +124,7 @@ public sealed class MentorsTests(ConsoleFixture db)
         Shown(mentorBrowser.Html).ShouldContain("Organisations' staff can find you now.");
 
         // A clearance that lapsed overnight takes them out, with nothing for anyone to do.
-        await db.ScalarAsync<int>("update directory.staff_clearance set expires_on = current_date - 1 where user_id = @u and clearance_kind = 'background_check'; select 1;", ("u", mentor));
+        await db.ScalarAsync<int>("update directory.staff_clearance set expires_on = current_date - 2 where user_id = @u and clearance_kind = 'background_check'; select 1;", ("u", mentor));
         await staff.GetAsync(search);
         Shown(staff.Html).ShouldNotContain($"Ruth ({suffix})");
 

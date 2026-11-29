@@ -71,7 +71,8 @@ public sealed record MatchFactor(string Key, int Points, int Max);
 /// <summary>
 /// Why a mentor and a gig match as they do (D131), shown to both sides. Four factors make the
 /// score: skills (40), schedule (20), place (20) and training (20). Clearances aren't scored: they
-/// are flagged, as are the gig's and the county's courses the mentor doesn't hold. No sensitive
+/// are flagged, as are the gig's and the county's courses the mentor doesn't hold. <c>Cleared</c> is
+/// as the gig's own organisation judges it: its record of the mentor, or a county-wide one (D132). No sensitive
 /// attribute (age, gender, ethnicity, disability, where exactly they live) is an input.
 /// <c>Place</c> is <c>online</c> (an online gig, and they'll meet online), <c>not_online</c> (an
 /// online gig, and they won't), <c>same_neighbourhood</c>, <c>elsewhere</c>, or <c>unknown</c> (no
@@ -127,8 +128,9 @@ public sealed record MyGigApplication(Guid Id, GigView Gig, string State, DateTi
 /// <remarks>
 /// <para>
 /// A mentor missing a clearance or a course can still apply (Sam, 2026-11-28): the match says what
-/// they're missing, to both sides, and the assignment that follows an accepted offer (the next
-/// slice) is refused until it's held. An accepted offer takes an opening; the last fills the gig.
+/// they're missing, to both sides, and the assignment that follows an accepted offer
+/// (<see cref="Assignments"/>, D132) is refused until it's held. An accepted offer takes an opening;
+/// the last fills the gig.
 /// </para>
 /// <para>
 /// Posting needs <c>gigs.post</c> for the organisation as an admin, deciding needs
@@ -551,6 +553,13 @@ public sealed class Gigs(
     public Task<Result> AcceptAsync(UserId mentor, Guid applicationId, CancellationToken cancellationToken = default) =>
         AnswerAsync(mentor, applicationId, [GigApplicationStates.Offered], GigApplicationStates.Accepted, OfferAccepted, cancellationToken);
 
+    /// <summary>
+    /// How a mentor matches a gig now, whatever its state: what an assignment's gates are judged by
+    /// (D132). <see cref="GigMatch.Ready"/> when they hold.
+    /// </summary>
+    internal async Task<GigMatch> MatchNowAsync(UserId mentor, GigRecord gig, CancellationToken ct) =>
+        Score(gig, await FactsAsync(mentor, [gig], ct).ConfigureAwait(false), await NamesAsync([gig], ct).ConfigureAwait(false));
+
     // ---- helpers -----------------------------------------------------------------------------
 
     private Task<Result> AnswerAsync(UserId mentor, Guid applicationId, string[] from, string to, string action, CancellationToken cancellationToken) =>
@@ -710,7 +719,7 @@ public sealed class Gigs(
         IReadOnlySet<Guid> HeldCourses,
         IReadOnlyList<CourseRef> CountyCourses,
         IReadOnlySet<Guid> CountyCurrent,
-        bool Cleared);
+        IReadOnlySet<Guid> ClearedAt);
 
     private async Task<MentorFacts> FactsAsync(UserId mentor, IReadOnlyList<GigRecord> gigs, CancellationToken ct)
     {
@@ -719,13 +728,21 @@ public sealed class Gigs(
         IReadOnlySet<Guid> held = await training.HeldAsync(mentor, [.. gigs.SelectMany(g => g.RequiredCourseIds).Distinct()], ct).ConfigureAwait(false);
         TrainingStatus status = await training.StatusAsync(mentor, ct).ConfigureAwait(false);
         List<RequiredCourse> county = [.. status.Required.Where(r => r.IsBlocking && r.AppliesTo.Contains(TrainingRoles.Mentor, StringComparer.Ordinal))];
-        IReadOnlyList<OrganisationMembership> memberships = await directory.GetMembershipsAsync(mentor, ct).ConfigureAwait(false);
-        List<(Guid, Guid)> pairs = [.. memberships.Where(m => m.OrgRole == Mentors.Mentors.MentorRole).Select(m => m.OrganisationId.Value)
-            .Concat(gigs.Select(g => g.OrgId)).Distinct().Select(o => (mentor.Value, o))];
-        bool cleared = (await clearances.ClearedAsync(pairs, ct).ConfigureAwait(false)).Contains(mentor.Value);
+        // Cleared for a gig means as its own organisation would judge it: its own record of them, or
+        // a county-wide one (D132, as the clearance gate judges staff). Another organisation's
+        // record of them doesn't count.
+        HashSet<Guid> clearedAt = [];
+        foreach (Guid org in gigs.Select(g => g.OrgId).Distinct())
+        {
+            if ((await clearances.ClearedAsync([(mentor.Value, org)], ct).ConfigureAwait(false)).Contains(mentor.Value))
+            {
+                clearedAt.Add(org);
+            }
+        }
+
         return new MentorFacts(
             new HashSet<Guid>(p?.SkillTermIds ?? []), free, p?.WeeklyHoursSought, p?.HomeNeighbourhoodId, p?.WillingVirtual ?? false, held,
-            [.. county.Select(r => new CourseRef(r.CourseId, r.Slug, r.Title))], new HashSet<Guid>(county.Where(r => r.Current).Select(r => r.CourseId)), cleared);
+            [.. county.Select(r => new CourseRef(r.CourseId, r.Slug, r.Title))], new HashSet<Guid>(county.Where(r => r.Current).Select(r => r.CourseId)), clearedAt);
     }
 
     /// <summary>The names a match explains itself with: skills and courses, in the reader's language.</summary>
@@ -768,7 +785,7 @@ public sealed class Gigs(
             [.. matched.Select(s => names.Skills[s])],
             [.. wanted.Where(s => !m.Skills.Contains(s)).Select(s => names.Skills[s])],
             [.. missing.Select(c => c.Title)],
-            m.Cleared,
+            m.ClearedAt.Contains(gig.OrgId),
             m.HasFreeTimes,
             hoursFit,
             place);

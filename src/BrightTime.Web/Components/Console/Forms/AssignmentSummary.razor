@@ -1,0 +1,42 @@
+@* Where an assignment stands (D132): its status and days, when its gates were last checked, and why it's suspended. Shown to both sides. *@
+@using BrightTime.Modules.Workforce.Contracts
+@using BrightTime.Modules.Workforce.Gigs
+<p>
+    <strong>@T["gigs.assignment.status." + Assignment.Status]</strong>
+    @(" · ")@T.Format("gigs.assignment.started", ("date", T.DateShort(Assignment.StartedOn)))
+    @if (Assignment.EndedOn is { } ended)
+    {
+        @(" · ")@T.Format("gigs.assignment.ended", ("date", T.DateShort(ended)))
+    }
+</p>
+@if (Assignment.Status == GigAssignmentStatuses.Suspended)
+{
+    <div class="notice warning" role="status">
+        <p>@T.Format("gigs.assignment.suspended_on", ("date", T.DateShort(Assignment.SuspendedAt!.Value)))</p>
+        <ul class="plain-list">
+            @foreach (string gate in Assignment.SuspendedFor)
+            {
+                <li>@T["gigs.assignment.suspended_for." + gate]</li>
+            }
+        </ul>
+        @if (ForMentor)
+        {
+            <p>@T["gigs.assignment.suspended_you"]</p>
+        }
+    </div>
+}
+else if (Assignment.Status == GigAssignmentStatuses.Active && !ForMentor && Assignment.ClearanceVerifiedAt is { } checkedAt)
+{
+    <p class="note">@T.Format("gigs.assignment.verified", ("date", T.DateShort(checkedAt)))</p>
+}
+@if (Assignment.EndNote is { Length: > 0 } note)
+{
+    <p class="note">@T["gigs.assignment.end_note"] <span dir="auto">@note</span></p>
+}
+
+@code {
+    [Parameter, EditorRequired] public AssignmentView Assignment { get; set; } = default!;
+
+    /// <summary>Worded to the mentor ("you").</summary>
+    [Parameter] public bool ForMentor { get; set; }
+}

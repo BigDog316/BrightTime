@@ -4886,7 +4886,7 @@ Tests:
 - `GigHoursApiTests`: the API's side, from logging to an approved entry that can't change.
 - `RolePermissionTests`.
 
-### D134 — The curriculum library: written by organisations, vetted by the county, adopted for listings (**proposed**)
+### D134 — The curriculum library: written by organisations, vetted by the county, adopted for listings (**accepted 2026-11-29**)
 
 M6's sixth slice. The schema had `curriculum`, its sessions, resources and adoptions, and plan/04
 had `curriculum.vet` (network organisers) but nothing for writing or adopting. Sam chose on

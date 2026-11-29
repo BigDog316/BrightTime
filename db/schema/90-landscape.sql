@@ -28,6 +28,9 @@ create table asset (
   verified_by   uuid references identity.app_user(id),
   verified_at   timestamptz,
   closed_at     timestamptz,
+  -- Who entered or imported it, and an organiser's note on rejecting it (D137).
+  created_by    uuid references identity.app_user(id),
+  review_note   text,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   constraint ck_asset_kind check (asset_kind in
@@ -38,8 +41,19 @@ create table asset (
   constraint ck_asset_confidence check (confidence in ('unverified','single_observation','corroborated','authoritative')),
   constraint ck_asset_source check (source in
     ('field_collection','open_data','partner_import','organiser_entry','osm','resident_report')),
-  constraint ck_asset_verified check ((status = 'verified') = (verified_at is not null))
+  constraint ck_asset_verified check ((status = 'verified') = (verified_at is not null)),
+  constraint ck_asset_closed check ((status = 'closed') = (closed_at is not null)),
+  constraint ck_asset_text check (length(btrim(name)) between 1 and 200
+    and (address_line1 is null or length(address_line1) <= 200)
+    and (locality is null or length(locality) <= 100)
+    and (postal_code is null or length(postal_code) <= 20)
+    and (phone is null or length(phone) <= 40)
+    and (website_url is null or (website_url ~ '^https?://' and length(website_url) <= 500))
+    and (source_ref is null or length(source_ref) <= 200)
+    and (review_note is null or length(btrim(review_note)) between 1 and 1000))
 );
+-- An import names each row by its source's reference, so importing again adds only the new (D137).
+create unique index ux_asset_source_ref on asset (tenant_id, source, source_ref) where source_ref is not null;
 create index ix_asset_location on asset using gist (location) where status = 'verified';
 create index ix_asset_tenant_kind on asset (tenant_id, asset_kind) where status = 'verified';
 create index ix_asset_review on asset (tenant_id, created_at) where status = 'proposed';
@@ -67,7 +81,12 @@ create table asset_photo (
   reviewed_by uuid references identity.app_user(id),
   reviewed_at timestamptz,
   reject_reason text,
+  -- Who added it, and when (D137). A rejected photo is removed with its bytes, so rows are pending or approved.
+  uploaded_by uuid references identity.app_user(id),
+  created_at  timestamptz not null default now(),
   constraint ck_asset_photo_review check (review_state in ('pending','approved','rejected','redacted')),
+  constraint ck_asset_photo_caption check (caption is null or length(btrim(caption)) between 1 and 300),
+  constraint ck_asset_photo_reviewed check ((review_state = 'pending') = (reviewed_at is null)),
   constraint ux_asset_photo unique (asset_id, media_id)
 );
 create index ix_asset_photo_review on asset_photo (review_state) where review_state = 'pending';
@@ -82,7 +101,9 @@ create table asset_merge (
   merged_asset_id uuid not null references asset(id) on delete cascade,
   merged_by  uuid references identity.app_user(id),
   merged_at  timestamptz not null default now(),
-  constraint ck_asset_merge_distinct check (kept_asset_id <> merged_asset_id)
+  constraint ck_asset_merge_distinct check (kept_asset_id <> merged_asset_id),
+  -- An asset is merged into another once (D137).
+  constraint ux_asset_merge_merged unique (merged_asset_id)
 );
 
 -- ---------------------------------------------------------------------

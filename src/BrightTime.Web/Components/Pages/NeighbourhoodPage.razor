@@ -11,6 +11,7 @@
 @inject ICurationQueries Curation
 @inject ITenantContext Tenant
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
 
 @if (_hood is { } hood)
 {
@@ -65,6 +66,46 @@
             <p><a href="@SearchHref(null)">@T.Format("hoods.all_here", ("name", hood.Name))</a></p>
         }
     </section>
+
+    @if (_places.Count > 0)
+    {
+        @* The county's verified assets here (D137): places young people can use, by kind. *@
+        <section aria-labelledby="places-heading">
+            <h2 id="places-heading">@T.Format("hoods.places", ("name", hood.Name))</h2>
+            @foreach (IGrouping<string, BrightTime.Modules.Landscape.Assets.PublicAsset> kind in _places.GroupBy(p => p.Kind).OrderBy(g => T["assets.kind." + g.Key], StringComparer.CurrentCulture))
+            {
+                <h3>@T["assets.kind." + kind.Key]</h3>
+                <ul class="plain-list places">
+                    @foreach (BrightTime.Modules.Landscape.Assets.PublicAsset place in kind)
+                    {
+                        <li>
+                            @if (place.Photos.Count > 0)
+                            {
+                                <img src="@MediaEndpoints.Card(place.Photos[0])" alt="" loading="lazy" width="160" />
+                            }
+                            <strong dir="auto">@place.Name</strong>
+                            @if (place.Address is { } address)
+                            {
+                                <br /><span dir="auto">@address@(place.Locality is { } town ? ", " + town : "")</span>
+                            }
+                            @if (place.Features.Count > 0)
+                            {
+                                <br /><span class="note">@string.Join(", ", place.Features.Where(_features.ContainsKey).Select(f => _features[f]))</span>
+                            }
+                            @if (place.Website is { } site && Uri.TryCreate(site, UriKind.Absolute, out Uri? url))
+                            {
+                                <br /><a href="@site" rel="external noopener" dir="ltr">@url.Host</a>
+                            }
+                            @if (place.Phone is { } phone)
+                            {
+                                <br /><a href="tel:@(new string(phone.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray()))" dir="ltr">@phone</a>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
 }
 
 @code {
@@ -80,6 +121,8 @@
     private FinderPage _upcoming = FinderPage.Empty;
     private readonly Dictionary<string, FinderPage> _lists = [];
     private readonly Dictionary<string, CollectionView?> _collections = [];
+    private IReadOnlyList<BrightTime.Modules.Landscape.Assets.PublicAsset> _places = [];
+    private Dictionary<Guid, string> _features = [];
 
     private string? BlockLang => _page is { } p && p.ContentLanguage != T.Locale.Code ? p.ContentLanguage : null;
 
@@ -102,6 +145,17 @@
         }
 
         _upcoming = await Finder.SearchAsync(here with { Sort = SearchSort.Soonest, PageSize = new PageSize(6) });
+
+        // The county's verified assets here (D137), with their features named.
+        if (Services.GetService<BrightTime.Modules.Landscape.Assets.AssetInventory>() is { } assets)
+        {
+            _places = await assets.PublicAsync(null, _hood.Id);
+            if (_places.Count > 0 && Services.GetService<ITaxonomyQueries>() is { } taxonomy)
+            {
+                _features = (await taxonomy.GetTermsAsync([.. _places.SelectMany(p => p.Features).Distinct()], Tenant.Locale.Code))
+                    .ToDictionary(t => t.Id, t => t.Name ?? t.Code);
+            }
+        }
 
         _page = await Curation.GetNeighbourhoodPageAsync(_hood.Id, Tenant.Locale.Code);
         foreach (PageBlock block in _page?.Blocks ?? [])

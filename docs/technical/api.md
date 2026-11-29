@@ -98,6 +98,7 @@ All anonymous and rate-limited.
 | `GET /public/neighbourhoods`, `GET /public/neighbourhoods/{code}` | Neighbourhoods, and one with its boundary and what's on |
 | `GET /public/organisations/{slug}` | An organisation's public page |
 | `GET /public/taxonomy/{vocabulary}` | `category`, `interest`, `accommodation` or `skill`, named in the request's language |
+| `GET /public/assets` | `?kind=&neighbourhood={code}`: the county's verified assets (D137), by name, each with its kind, address, `latitude` and `longitude`, its `neighbourhood` code, phone, website, `features` (`code` and `name` in the request's language) and approved `photos` (media ids, at the website's `/media/{id}`). An unknown kind is `assets.kind`, an unknown neighbourhood `assets.neighbourhood` |
 | `GET /public/portfolios/{slug}` | A portfolio its owner chose to show (D65). `noindex` when link-only. The website shows it to people at `/portfolios/{slug}` (D77) |
 | `GET /public/issuers/{orgId}/did.json` | An organisation's DID document (`application/did+json`), every non-compromised key (D66). With the tenant's own id, the county's, which signs CLRs (D68) and training badges (D135) |
 | `GET /public/issuers/{orgId}/ob2` | The OB 2.0 Issuer; the county's at the tenant's id (D135) |
@@ -226,6 +227,16 @@ The owner alone reads or changes a family profile.
 | `GET /organiser/curriculum/{id}` | One of them |
 | `POST /organiser/curriculum/{id}/vet` | `{ decision, note }`: `vet` publishes it, `changes` and `reject` need a `note`. Never one from an organisation the organiser belongs to (`curriculum.own`); the submitter is told |
 | `POST /organiser/curriculum/{id}/archive` | Takes any vetted curriculum out of the library |
+| `GET /organiser/assets` | For organisers with `assets.manage` (D137): `?kind=&status=&neighbourhood={id}&q=`, proposed first, at most 500 |
+| `POST /organiser/assets` | `{ kind, name, address, locality, postalCode, latitude, longitude, phone, website }`: enters one, proposed, in the neighbourhood its point falls in. Answers `201` with `id` |
+| `POST /organiser/assets/import` | A `text/csv` body (header `kind,name,latitude,longitude` and optionally `address,locality,postal_code,phone,website,source_ref`), up to 2,000 rows: answers `{ added, skipped, problems: [{ line, code }] }`. A `source_ref` imported before is skipped |
+| `GET /organiser/assets/{id}` | One asset with its `features` (term ids), `photos` (with `reviewState`), `mergedInto` and `mergedFrom` |
+| `PUT /organiser/assets/{id}` | The same body as `POST`: changes it. A duplicate can't change (`assets.duplicate`) |
+| `GET /organiser/assets/{id}/duplicates` | Proposed and verified assets that may be the same place: a similar name within 150 m or the same kind within 30 m, with `distanceMetres` |
+| `POST /organiser/assets/{id}/verify` | A proposed or rejected asset, verified |
+| `POST /organiser/assets/{id}/reject` | `{ note }`, required: a proposed asset rejected |
+| `POST /organiser/assets/{id}/close` | A verified asset marked closed |
+| `POST /organiser/assets/{id}/merge` | `{ into }`: this asset merged into that one, its features and photos moved, marked a duplicate |
 | `GET /gigs` | For mentors with `gigs.apply`: open gigs, best match first, `?skill=&virtual=`; each with `gig`, `match`, and the caller's `applicationId` and `applicationState` |
 | `GET /gigs/{id}` | An open gig, or one the mentor applied for, with their match |
 | `POST /gigs/{id}/apply` | `{ coverNote }`; needs a mentor profile (`gigs.no_profile`); once per gig (`gigs.already_applied`); answers `201` with `id`. A missing clearance or course doesn't stop it |

@@ -1,0 +1,287 @@
+@page "/organiser/assets/{AssetId:guid}"
+@using BrightTime.Modules.Landscape.Assets
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using BrightTime.Web.Composition
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.AssetsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    One asset (D137): its details, changed here; its features, from the county's asset_feature list;
+    verifying, rejecting with a note, or closing it; its photos, private until reviewed and rejected
+    if they show identifiable people; and the assets near it that may be the same place, to merge.
+*@
+<PageTitle>@(_asset?.Name ?? T["assets.title"]) · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/assets">@T["assets.title"]</a></p>
+
+@if (_asset is { } a)
+{
+    <h1 dir="auto">@a.Name</h1>
+    <p>
+        @T["assets.kind." + a.Kind] · @T["assets.status." + a.Status] · @T["assets.source." + a.Source]@(a.SourceRef is { } r ? " (" + r + ")" : "")
+        · @(HoodName(a.NeighbourhoodId))
+    </p>
+
+    @if (Done is { Length: > 0 } && T.Has("assets.done." + Done))
+    {
+        <p class="notice success" role="status">@T["assets.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+    @if (a.Status == AssetStatuses.Rejected && a.ReviewNote is { } note)
+    {
+        <p class="notice warning" dir="auto">@T["assets.rejected_because"] @note</p>
+    }
+    @if (a.MergedInto is { } into)
+    {
+        <p class="notice">@T["assets.merged_into"] <a href="/organiser/assets/@into">@T["assets.open_kept"]</a></p>
+    }
+
+    @if (a.Status is AssetStatuses.Proposed or AssetStatuses.Rejected or AssetStatuses.Verified)
+    {
+        <section aria-labelledby="review-heading">
+            <h2 id="review-heading">@T["assets.review"]</h2>
+            @if (a.Status is AssetStatuses.Proposed or AssetStatuses.Rejected)
+            {
+                <form method="post" @formname="verify" @onsubmit="VerifyAsync" class="inline-form">
+                    <AntiforgeryToken />
+                    <p class="hint">@T["assets.verify_hint"]</p>
+                    <button type="submit">@T["assets.verify"]</button>
+                </form>
+            }
+            @if (a.Status == AssetStatuses.Proposed)
+            {
+                <details>
+                    <summary>@T["assets.reject"]</summary>
+                    <form method="post" @formname="reject" @onsubmit="RejectAsync" class="reason-form">
+                        <AntiforgeryToken />
+                        <div class="field">
+                            <label for="reject-note">@T["assets.reject_note"]</label>
+                            <textarea id="reject-note" name="note" rows="2" required maxlength="@AssetInventory.MaxNote" dir="auto"></textarea>
+                        </div>
+                        <button type="submit" class="secondary-button">@T["assets.reject_send"]</button>
+                    </form>
+                </details>
+            }
+            @if (a.Status == AssetStatuses.Verified)
+            {
+                <form method="post" @formname="close" @onsubmit="CloseAsync" class="inline-form">
+                    <AntiforgeryToken />
+                    <p class="hint">@T["assets.close_hint"]</p>
+                    <button type="submit" class="secondary-button">@T["assets.close"]</button>
+                </form>
+            }
+        </section>
+    }
+
+    @if (a.Status != AssetStatuses.Duplicate)
+    {
+        <section aria-labelledby="details-heading">
+            <h2 id="details-heading">@T["assets.details"]</h2>
+            <form method="post" @formname="save" @onsubmit="SaveAsync" class="editor">
+                <AntiforgeryToken />
+                <AssetFields Kind="@(_posted?.Kind ?? a.Kind)" Name="@(_posted?.Name ?? a.Name)" Address="@(_posted?.Address ?? a.Address)"
+                             Locality="@(_posted?.Locality ?? a.Locality)" PostalCode="@(_posted?.PostalCode ?? a.PostalCode)"
+                             Latitude="@AssetFields.Show(_posted?.Latitude ?? a.Latitude)" Longitude="@AssetFields.Show(_posted?.Longitude ?? a.Longitude)"
+                             Phone="@(_posted?.Phone ?? a.Phone)" Website="@(_posted?.Website ?? a.Website)" />
+                <div class="actions">
+                    <button type="submit">@T["assets.save"]</button>
+                </div>
+            </form>
+        </section>
+
+        <section aria-labelledby="features-heading">
+            <h2 id="features-heading">@T["assets.features"]</h2>
+            @if (_vocabulary.Count == 0)
+            {
+                <p class="hint">@T["assets.features_none"] <a href="/organiser/taxonomy/asset_feature">@T["assets.features_add"]</a></p>
+            }
+            else
+            {
+                <form method="post" @formname="features" @onsubmit="FeaturesAsync" class="editor">
+                    <AntiforgeryToken />
+                    <fieldset>
+                        <legend>@T["assets.features_legend"]</legend>
+                        @foreach (VocabularyTerm t in _vocabulary)
+                        {
+                            <label class="check"><input type="checkbox" name="feature" value="@t.Id" checked="@a.Features.Contains(t.Id)" /> @t.Name</label>
+                        }
+                    </fieldset>
+                    <div class="actions">
+                        <button type="submit">@T["assets.features_save"]</button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section aria-labelledby="photos-heading">
+            <h2 id="photos-heading">@T["assets.photos"]</h2>
+            <p class="hint">@T["assets.photos_hint"]</p>
+            @if (a.Photos.Count == 0)
+            {
+                <p>@T["assets.photos_none"]</p>
+            }
+            <ul class="plain-list photos">
+                @foreach (AssetPhotoView p in a.Photos)
+                {
+                    AssetPhotoView photo = p;
+                    <li>
+                        <img src="@AssetPhotoEndpoints.ForReview(p.Id)" alt="@(p.Caption ?? T["assets.photo_alt"])" loading="lazy" width="320" />
+                        <p>@T["assets.photo_state." + p.ReviewState]@(p.Caption is { } c ? " · " + c : "")</p>
+                        @if (p.ReviewState == AssetPhotoStates.Pending)
+                        {
+                            <PhotoReview Photo="@photo.Id" Back="@($"/organiser/assets/{AssetId}")" />
+                        }
+                    </li>
+                }
+            </ul>
+            <form method="post" enctype="multipart/form-data" @formname="photo" @onsubmit="AddPhotoAsync" class="editor">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label for="photo-file">@T["assets.photo_file"]</label>
+                    <input id="photo-file" name="photo" type="file" accept="image/png,image/jpeg" required />
+                </div>
+                <div class="field">
+                    <label for="photo-caption">@T["assets.photo_caption"]</label>
+                    <input id="photo-caption" name="caption" type="text" maxlength="@AssetPhotoRules.MaxCaption" dir="auto" />
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["assets.photo_add"]</button>
+                </div>
+            </form>
+        </section>
+
+        <section aria-labelledby="duplicates-heading">
+            <h2 id="duplicates-heading">@T["assets.duplicates"]</h2>
+            @if (_duplicates.Count == 0)
+            {
+                <p>@T["assets.duplicates_none"]</p>
+            }
+            else
+            {
+                <p class="hint">@T["assets.duplicates_hint"]</p>
+                <ul class="plain-list">
+                    @foreach (DuplicateCandidate d in _duplicates)
+                    {
+                        DuplicateCandidate other = d;
+                        <li>
+                            <a href="/organiser/assets/@d.Id" dir="auto">@d.Name</a>
+                            · @T["assets.kind." + d.Kind] · @T["assets.status." + d.Status] · @T.Format("assets.metres", ("metres", T.Number(d.DistanceMetres)))
+                            <form method="post" @formname="@("keep-this-" + d.Id)" @onsubmit="() => MergeAsync(other.Id, AssetId)" class="inline-form">
+                                <AntiforgeryToken />
+                                <button type="submit" class="secondary-button" aria-label="@T.Format("assets.keep_this_for", ("other", d.Name))">@T["assets.keep_this"]</button>
+                            </form>
+                            <form method="post" @formname="@("keep-that-" + d.Id)" @onsubmit="() => MergeAsync(AssetId, other.Id)" class="inline-form">
+                                <AntiforgeryToken />
+                                <button type="submit" class="secondary-button" aria-label="@T.Format("assets.keep_that_for", ("other", d.Name))">@T["assets.keep_that"]</button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid AssetId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private AssetView? _asset;
+    private IReadOnlyList<NeighbourhoodShape> _hoods = [];
+    private IReadOnlyList<VocabularyTerm> _vocabulary = [];
+    private IReadOnlyList<DuplicateCandidate> _duplicates = [];
+    private AssetInput? _posted;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        AssetInventory assets = Get<AssetInventory>();
+        _asset = await assets.GetAsync(AssetId);
+        if (_asset is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
+        _vocabulary = await Get<ITaxonomyQueries>().GetVocabularyAsync(AssetInventory.FeatureVocabulary, T.Locale.Code);
+        if (_asset.Status != AssetStatuses.Duplicate)
+        {
+            _duplicates = await assets.DuplicatesAsync(AssetId);
+        }
+    }
+
+    private string HoodName(Guid? id) => id is { } h ? _hoods.FirstOrDefault(x => x.Id == h)?.Name ?? "" : T["assets.no_neighbourhood"];
+
+    private async Task SaveAsync()
+    {
+        _posted = AssetFields.Read(HttpContext.Request.Form);
+        Result<Guid> saved = await Get<AssetInventory>().SaveAsync(AssetId, _posted, Actor);
+        Finish(saved.IsSuccess ? Result.Success() : Result.Failure(saved.Error!), "saved");
+    }
+
+    private async Task FeaturesAsync()
+    {
+        List<Guid> chosen = [.. HttpContext.Request.Form["feature"].Select(v => Guid.TryParse(v, out Guid g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
+        Finish(await Get<AssetInventory>().SetFeaturesAsync(AssetId, chosen), "features");
+    }
+
+    private async Task VerifyAsync() => Finish(await Get<AssetInventory>().VerifyAsync(AssetId, Actor), "verified");
+
+    private async Task RejectAsync() => Finish(await Get<AssetInventory>().RejectAsync(AssetId, FormValue("note")), "rejected");
+
+    private async Task CloseAsync() => Finish(await Get<AssetInventory>().CloseAsync(AssetId), "closed");
+
+    private async Task MergeAsync(Guid merged, Guid kept)
+    {
+        Result result = await Get<AssetInventory>().MergeAsync(merged, kept, Actor);
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/assets/{kept}?done=merged");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+
+    private async Task AddPhotoAsync()
+    {
+        IFormFile? file = HttpContext.Request.Form.Files["photo"];
+        if (file is null || file.Length is 0 or > AssetPhotoRules.MaxBytes)
+        {
+            _problem = T.Error(AssetPhotoRules.NotAnImage);
+            return;
+        }
+
+        using MemoryStream bytes = new();
+        await file.CopyToAsync(bytes);
+        Result<Guid> added = await Get<AssetInventory>().AddPhotoAsync(AssetId, bytes.ToArray(), FormValue("caption"), Actor);
+        Finish(added.IsSuccess ? Result.Success() : Result.Failure(added.Error!), "photo_added");
+    }
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/assets/{AssetId}?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

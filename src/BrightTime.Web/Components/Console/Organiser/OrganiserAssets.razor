@@ -1,0 +1,238 @@
+@page "/organiser/assets"
+@using BrightTime.Modules.Landscape.Assets
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.AssetsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    The county's asset inventory (D137): the parks, libraries, rec centres and other places young
+    people can use. Proposed ones (entered, or imported from open data) wait at the top for an
+    organiser to verify; only verified ones are shown to anyone else. Filtered by kind, state,
+    neighbourhood and name; a new one entered by hand, or many imported from a CSV.
+*@
+<PageTitle>@T["assets.title"] · BrightTime</PageTitle>
+
+<h1>@T["assets.title"]</h1>
+<p class="hint">@T["assets.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is { Length: > 0 } && T.Has("assets.done." + Done))
+    {
+        <p class="notice success" role="status">@T["assets.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+    @if (_imported is { } r)
+    {
+        <div class="notice @(r.Problems.Count == 0 ? "success" : "warning")" role="status">
+            <p>@T.Format("assets.import.result", ("added", T.Number(r.Added)), ("skipped", T.Number(r.Skipped)), ("refused", T.Number(r.Problems.Count)))</p>
+            @if (r.Problems.Count > 0)
+            {
+                <ul>
+                    @foreach (ImportProblem p in r.Problems.Take(50))
+                    {
+                        <li>@T.Format("assets.import.line", ("line", T.Number(p.Line))): @(T.Has("error." + p.Code) ? T["error." + p.Code] : p.Code)</li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+
+    <p><a href="/organiser/assets/photos">@T.Format("assets.photos_waiting", ("count", T.Number(_photos)))</a></p>
+
+    <form method="get" class="filters" aria-label="@T["assets.filter"]">
+        <div class="field">
+            <label for="filter-kind">@T["assets.field.kind"]</label>
+            <select id="filter-kind" name="kind">
+                <option value="">@T["assets.any"]</option>
+                @foreach (string k in AssetKinds.All)
+                {
+                    <option value="@k" selected="@(Kind == k)">@T["assets.kind." + k]</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="filter-status">@T["assets.field.status"]</label>
+            <select id="filter-status" name="status">
+                <option value="">@T["assets.any"]</option>
+                @foreach (string s in Statuses)
+                {
+                    <option value="@s" selected="@(Status == s)">@T["assets.status." + s]</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="filter-hood">@T["assets.field.neighbourhood"]</label>
+            <select id="filter-hood" name="hood">
+                <option value="">@T["assets.any"]</option>
+                @foreach (NeighbourhoodShape h in _hoods)
+                {
+                    <option value="@h.Id" selected="@(Hood == h.Id)">@h.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="filter-q">@T["assets.field.search"]</label>
+            <input id="filter-q" name="q" type="search" value="@Q" dir="auto" />
+        </div>
+        <button type="submit">@T["assets.filter_apply"]</button>
+    </form>
+
+    @if (_rows.Count == 0)
+    {
+        <p>@T["assets.none"]</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="queue">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["assets.col.name"]</th>
+                        <th scope="col">@T["assets.field.kind"]</th>
+                        <th scope="col">@T["assets.field.neighbourhood"]</th>
+                        <th scope="col">@T["assets.field.status"]</th>
+                        <th scope="col">@T["assets.col.source"]</th>
+                        <th scope="col">@T["assets.col.photos"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (AssetRow a in _rows)
+                    {
+                        <tr>
+                            <td><a href="/organiser/assets/@a.Id" dir="auto">@a.Name</a></td>
+                            <td>@T["assets.kind." + a.Kind]</td>
+                            <td dir="auto">@HoodName(a.NeighbourhoodId)@(a.Locality is { } l ? " · " + l : "")</td>
+                            <td>@T["assets.status." + a.Status]</td>
+                            <td>@T["assets.source." + a.Source]</td>
+                            <td>@(a.PendingPhotos > 0 ? T.Format("assets.photos_pending", ("count", T.Number(a.PendingPhotos))) : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (_rows.Count >= AssetInventory.MaxListed)
+        {
+            <p class="hint">@T.Format("assets.more", ("count", T.Number(AssetInventory.MaxListed)))</p>
+        }
+    }
+
+    <section aria-labelledby="new-heading">
+        <h2 id="new-heading">@T["assets.new"]</h2>
+        <form method="post" @formname="create" @onsubmit="CreateAsync" class="editor">
+            <AntiforgeryToken />
+            <AssetFields Kind="@_posted?.Kind" Name="@_posted?.Name" Address="@_posted?.Address" Locality="@_posted?.Locality" PostalCode="@_posted?.PostalCode"
+                         Latitude="@(_posted?.Latitude is { } la ? AssetFields.Show(la) : null)" Longitude="@(_posted?.Longitude is { } lo ? AssetFields.Show(lo) : null)"
+                         Phone="@_posted?.Phone" Website="@_posted?.Website" />
+            <div class="actions">
+                <button type="submit">@T["assets.create"]</button>
+            </div>
+        </form>
+    </section>
+
+    <section aria-labelledby="import-heading">
+        <h2 id="import-heading">@T["assets.import.heading"]</h2>
+        <p class="hint" id="import-hint">@T["assets.import.hint"]</p>
+        <pre class="example" dir="ltr">kind,name,address,locality,postal_code,latitude,longitude,phone,website,source_ref</pre>
+        <form method="post" enctype="multipart/form-data" @formname="import" @onsubmit="ImportAsync" class="editor">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="import-file">@T["assets.import.file"]</label>
+                <input id="import-file" name="file" type="file" accept=".csv,text/csv" required aria-describedby="import-hint" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["assets.import.send"]</button>
+            </div>
+        </form>
+    </section>
+}
+
+@code {
+    private static readonly string[] Statuses =
+        [AssetStatuses.Proposed, AssetStatuses.Verified, AssetStatuses.Rejected, AssetStatuses.Duplicate, AssetStatuses.Closed];
+
+    /// <summary>A CSV of open data is small: 2 MB holds thousands of rows, more than an import takes.</summary>
+    private const long MaxImportBytes = 2 * 1024 * 1024;
+
+    [SupplyParameterFromQuery(Name = "kind")] public string? Kind { get; set; }
+
+    [SupplyParameterFromQuery(Name = "status")] public string? Status { get; set; }
+
+    [SupplyParameterFromQuery(Name = "hood")] public Guid? Hood { get; set; }
+
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<AssetRow> _rows = [];
+    private IReadOnlyList<NeighbourhoodShape> _hoods = [];
+    private int _photos;
+    private AssetInput? _posted;
+    private ImportResult? _imported;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            return;
+        }
+
+        AssetInventory assets = Get<AssetInventory>();
+        _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
+        _photos = (await assets.PhotosToReviewAsync()).Count;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() =>
+        _rows = await Get<AssetInventory>().ListAsync(new AssetFilter(Kind, Status, Hood, Q));
+
+    private string HoodName(Guid? id) => id is { } h ? _hoods.FirstOrDefault(x => x.Id == h)?.Name ?? "" : T["assets.no_neighbourhood"];
+
+    private async Task CreateAsync()
+    {
+        _posted = AssetFields.Read(HttpContext.Request.Form);
+        Result<Guid> made = await Get<AssetInventory>().SaveAsync(null, _posted, Actor);
+        if (!made.IsSuccess)
+        {
+            _problem = T.Error(made.Error);
+            return;
+        }
+
+        Navigation.NavigateTo($"/organiser/assets/{made.Value}?done=created");
+    }
+
+    private async Task ImportAsync()
+    {
+        IFormFile? file = HttpContext.Request.Form.Files["file"];
+        if (file is null || file.Length is 0 or > MaxImportBytes)
+        {
+            _problem = T["assets.import.too_big"];
+            return;
+        }
+
+        using StreamReader reader = new(file.OpenReadStream(), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        Result<ImportResult> imported = await Get<AssetInventory>().ImportAsync(await reader.ReadToEndAsync(), Actor);
+        if (!imported.IsSuccess)
+        {
+            _problem = T.Error(imported.Error);
+            return;
+        }
+
+        _imported = imported.Value;
+        await LoadAsync();
+        _photos = (await Get<AssetInventory>().PhotosToReviewAsync()).Count;
+    }
+}

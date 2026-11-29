@@ -58,6 +58,7 @@ public static class PublicEndpoints
         pub.MapGet("/neighbourhoods/{code}", NeighbourhoodAsync);
         pub.MapGet("/organisations/{slug}", OrganisationAsync);
         pub.MapGet("/taxonomy/{vocabulary}", TaxonomyAsync);
+        pub.MapGet("/assets", BrightTime.Api.Landscape.AssetEndpoints.PublicAsync);
         pub.MapGet("/tenant", Tenant);
         return api;
     }

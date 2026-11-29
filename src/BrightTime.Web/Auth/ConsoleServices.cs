@@ -50,6 +50,9 @@ public static class ConsoleServices
     /// <summary>The county's curriculum vetting and its own curricula (D134), for network organisers.</summary>
     public const string CurriculumPolicy = "console.curriculum";
 
+    /// <summary>The county's asset inventory and its photo review (D137), for network organisers.</summary>
+    public const string AssetsPolicy = "console.assets";
+
     private const string AuthDataSourceKey = "auth";
 
     /// <summary>How long a cookie's claims are trusted before they are rebuilt from the database.</summary>
@@ -102,6 +105,7 @@ public static class ConsoleServices
             .AddPolicy(ModerationPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Moderation.Triage)))
             .AddPolicy(TrainingPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Courses.Author)))
             .AddPolicy(CurriculumPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Curriculum.Vet)))
+            .AddPolicy(AssetsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Assets.Manage)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))

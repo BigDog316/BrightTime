@@ -51,6 +51,7 @@ public sealed class SchemaDriftTests(DatabaseFixture database)
         nameof(CommunityDbContext),
         nameof(LearningDbContext),
         nameof(WorkforceDbContext),
+        nameof(BrightTime.Modules.Landscape.Persistence.LandscapeDbContext),
     ];
 
     [Theory]
@@ -142,6 +143,7 @@ public sealed class SchemaDriftTests(DatabaseFixture database)
             nameof(CommunityDbContext) => new CommunityDbContext(Options<CommunityDbContext>(connectionString), tenant),
             nameof(LearningDbContext) => new LearningDbContext(Options<LearningDbContext>(connectionString), tenant),
             nameof(WorkforceDbContext) => new WorkforceDbContext(Options<WorkforceDbContext>(connectionString), tenant),
+            nameof(BrightTime.Modules.Landscape.Persistence.LandscapeDbContext) => new BrightTime.Modules.Landscape.Persistence.LandscapeDbContext(Options<BrightTime.Modules.Landscape.Persistence.LandscapeDbContext>(connectionString), tenant),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown context."),
         };
     }

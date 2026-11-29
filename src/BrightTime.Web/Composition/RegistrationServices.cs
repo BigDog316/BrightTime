@@ -66,6 +66,11 @@ public static class RegistrationServices
         services.AddBrightTimeDbContext<BrightTime.Modules.Workforce.Persistence.WorkforceDbContext>(connection,
             BrightTime.Modules.Workforce.Persistence.WorkforceDbContext.SchemaName, BrightTime.Modules.Workforce.Persistence.WorkforceDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Workforce.Mentors.WorkforceServices.AddWorkforce(services);
+
+        // Landscape (M7): the county's asset inventory (D137).
+        services.AddBrightTimeDbContext<BrightTime.Modules.Landscape.Persistence.LandscapeDbContext>(connection,
+            BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.SchemaName, BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.MigrationsHistoryTable);
+        BrightTime.Modules.Landscape.Assets.LandscapeServices.AddLandscape(services);
         return services;
     }
 }

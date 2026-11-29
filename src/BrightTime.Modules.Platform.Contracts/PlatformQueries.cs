@@ -54,6 +54,9 @@ public interface IGeographyQueries
         IReadOnlyCollection<Guid> neighbourhoodIds,
         string locale,
         CancellationToken cancellationToken = default);
+
+    /// <summary>The current neighbourhood (the smallest kind of area) whose boundary covers a point, or null outside them all (D137).</summary>
+    Task<Guid?> GetNeighbourhoodAtAsync(double longitude, double latitude, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Sample data has no map: no neighbourhood shapes, no names beyond the listings' own.</summary>
@@ -67,6 +70,9 @@ public sealed class NoGeography : IGeographyQueries
         string locale,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+
+    public Task<Guid?> GetNeighbourhoodAtAsync(double longitude, double latitude, CancellationToken cancellationToken = default) =>
+        Task.FromResult<Guid?>(null);
 }
 
 /// <summary>Per-tenant switches (<c>platform.feature_flag</c>). An absent flag is off.</summary>

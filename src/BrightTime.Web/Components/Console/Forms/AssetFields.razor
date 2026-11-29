@@ -1,0 +1,81 @@
+@* An asset's fields (D137): what kind of place, its name and address, its coordinates in decimal degrees, and how to reach it. *@
+@using BrightTime.Modules.Landscape.Assets
+@using BrightTime.Modules.Landscape.Contracts
+<div class="field">
+    <label for="asset-kind">@T["assets.field.kind"]</label>
+    <select id="asset-kind" name="kind" required>
+        @foreach (string k in AssetKinds.All)
+        {
+            <option value="@k" selected="@(Kind == k)">@T["assets.kind." + k]</option>
+        }
+    </select>
+</div>
+<div class="field">
+    <label for="asset-name">@T["assets.field.name"]</label>
+    <input id="asset-name" name="name" type="text" required maxlength="@AssetInventory.MaxName" value="@Name" dir="auto" />
+</div>
+<div class="field">
+    <label for="asset-address">@T["assets.field.address"]</label>
+    <input id="asset-address" name="address" type="text" maxlength="@AssetInventory.MaxAddress" value="@Address" dir="auto" autocomplete="off" />
+</div>
+<div class="field">
+    <label for="asset-locality">@T["assets.field.locality"]</label>
+    <input id="asset-locality" name="locality" type="text" maxlength="@AssetInventory.MaxLocality" value="@Locality" dir="auto" />
+</div>
+<div class="field">
+    <label for="asset-postal">@T["assets.field.postal_code"]</label>
+    <input id="asset-postal" name="postal_code" type="text" maxlength="@AssetInventory.MaxPostalCode" value="@PostalCode" dir="ltr" />
+</div>
+<p class="hint" id="asset-location-hint">@T["assets.field.location_hint"]</p>
+<div class="field">
+    <label for="asset-latitude">@T["assets.field.latitude"]</label>
+    <input id="asset-latitude" name="latitude" type="text" inputmode="decimal" required value="@Latitude" dir="ltr" aria-describedby="asset-location-hint" />
+</div>
+<div class="field">
+    <label for="asset-longitude">@T["assets.field.longitude"]</label>
+    <input id="asset-longitude" name="longitude" type="text" inputmode="decimal" required value="@Longitude" dir="ltr" aria-describedby="asset-location-hint" />
+</div>
+<div class="field">
+    <label for="asset-phone">@T["assets.field.phone"]</label>
+    <input id="asset-phone" name="phone" type="tel" maxlength="@AssetInventory.MaxPhone" value="@Phone" dir="ltr" />
+</div>
+<div class="field">
+    <label for="asset-website">@T["assets.field.website"]</label>
+    <input id="asset-website" name="website" type="url" maxlength="@AssetInventory.MaxWebsite" value="@Website" dir="ltr" />
+</div>
+
+@code {
+    [Parameter] public string? Kind { get; set; }
+
+    [Parameter] public string? Name { get; set; }
+
+    [Parameter] public string? Address { get; set; }
+
+    [Parameter] public string? Locality { get; set; }
+
+    [Parameter] public string? PostalCode { get; set; }
+
+    [Parameter] public string? Latitude { get; set; }
+
+    [Parameter] public string? Longitude { get; set; }
+
+    [Parameter] public string? Phone { get; set; }
+
+    [Parameter] public string? Website { get; set; }
+
+    /// <summary>The fields as posted, for the asset library.</summary>
+    public static AssetInput Read(IFormCollection form)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        return new AssetInput(form["kind"].ToString(), form["name"].ToString(), form["address"].ToString(), form["locality"].ToString(),
+            form["postal_code"].ToString(), Degrees(form["latitude"].ToString()), Degrees(form["longitude"].ToString()),
+            form["phone"].ToString(), form["website"].ToString());
+    }
+
+    /// <summary>Decimal degrees, as typed: a comma for the decimal point is taken too.</summary>
+    public static double? Degrees(string? text) =>
+        double.TryParse(text?.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? d : null;
+
+    /// <summary>Degrees as the field shows them: six places, about 10 cm.</summary>
+    public static string Show(double degrees) => degrees.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+}

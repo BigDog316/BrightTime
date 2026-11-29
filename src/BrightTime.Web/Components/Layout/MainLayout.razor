@@ -61,6 +61,10 @@
             {
                 <a href="/organiser/curriculum">@T["site.nav.curriculum_vetting"]</a>
             }
+            @if (user.HasPermission(Permissions.Assets.Manage))
+            {
+                <a href="/organiser/assets">@T["site.nav.assets"]</a>
+            }
             @if (user.HasPermission(Permissions.Tenant.Settings))
             {
                 <a href="/organiser/wording">@T["site.nav.wording"]</a>

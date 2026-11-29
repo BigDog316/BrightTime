@@ -301,6 +301,27 @@ has current ones. The vetting checklist says how many owners aren't cleared yet.
 - **Retire the course** takes it out of the catalogue and keeps everyone's completions. Stop
   requiring it first. Its badge stops being awarded.
 
+## Assets
+
+**Assets** is the county's inventory of places young people can use: parks, libraries, rec
+centres, pools and more. Families see the verified ones on each neighbourhood's page, under
+**Places in** the neighbourhood.
+
+- **Enter an asset** with its kind, name, address and its latitude and longitude in decimal degrees
+  (copy them from a map app). Its neighbourhood is worked out from them. It starts **proposed**.
+- **Import open data** from a CSV: a header row naming `kind`, `name`, `latitude` and `longitude`,
+  and `address`, `locality`, `postal_code`, `phone`, `website` and `source_ref` if you have them.
+  Rows with a `source_ref` imported before are skipped, so you can import an updated file again.
+  The page lists any line it refused, and why.
+- **On an asset's page**: change its details; tick its **features** (the list is the
+  `asset_feature` vocabulary on the taxonomy page); **Verify** it, which shows it to everyone;
+  **Reject** a proposed one with a note; or **Mark it closed**.
+- **Possible duplicates** lists nearby assets that may be the same place. **Keep this one** or
+  **Keep that one** merges the other in, with its features and photos.
+- **Photos** stay private until approved. **Asset photos to review** lists those waiting. Reject
+  any that shows identifiable people: the photo is removed, and your reason is kept in the audit
+  log.
+
 ## Curriculum vetting
 
 **Curriculum vetting** lists the curricula organisations have submitted, the longest waiting

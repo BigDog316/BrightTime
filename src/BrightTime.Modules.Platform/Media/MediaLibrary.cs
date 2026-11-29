@@ -137,6 +137,37 @@ public sealed partial class MediaLibrary(
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<bool> MakePublicAsync(Guid mediaId, UserId actor, CancellationToken cancellationToken = default)
+    {
+        bool changed = await db.InTransactionAsync(async ct =>
+        {
+            int updated = await db.MediaObjects
+                .Where(m => m.Id == mediaId && m.ScanState == "clean" && m.Visibility != MediaVisibility.Public)
+                .ExecuteUpdateAsync(u => u.SetProperty(m => m.Visibility, MediaVisibility.Public).SetProperty(m => m.SizedAt, (DateTimeOffset?)null), ct)
+                .ConfigureAwait(false);
+            if (updated == 1)
+            {
+                await audit.RecordInTransactionAsync(db, new AuditAccess
+                {
+                    Action = "media.published",
+                    ActorId = actor,
+                    SubjectKind = "media",
+                    SubjectIds = [mediaId],
+                }, ct).ConfigureAwait(false);
+            }
+
+            return updated == 1;
+        }, cancellationToken).ConfigureAwait(false);
+
+        // Its smaller copies, now that it's public (D106); the original stands in until they're made.
+        if (changed)
+        {
+            await MakeSizesAsync(mediaId, cancellationToken).ConfigureAwait(false);
+        }
+
+        return changed;
+    }
+
     /// <summary>
     /// Virus-scans an image kept before D123, once, for the jobs worker. One the scan finds
     /// something in is <c>infected</c> from then on, so it's served nowhere, and audited; one the

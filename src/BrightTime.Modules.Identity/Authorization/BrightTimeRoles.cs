@@ -170,6 +170,7 @@ public static class BrightTimeRoles
                 Permissions.Mentors.Search,
                 Permissions.Courses.Author,
                 Permissions.Curriculum.Vet,
+                Permissions.Assets.Manage,
                 Permissions.Gigs.Post,
                 Permissions.Gigs.Decide,
             ],

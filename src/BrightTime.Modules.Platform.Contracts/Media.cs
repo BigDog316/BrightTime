@@ -107,6 +107,13 @@ public interface IMediaLibrary
     /// </summary>
     Task<MediaFile?> GetPrintCopyAsync(Guid mediaId, int longest, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Makes a clean, private image public, with its smaller copies, once whoever kept it private
+    /// has decided it may be seen (D137: an asset's photo, once reviewed). False when it isn't one,
+    /// or is public already.
+    /// </summary>
+    Task<bool> MakePublicAsync(Guid mediaId, UserId actor, CancellationToken cancellationToken = default);
+
     /// <summary>Removes a media object and its bytes. Whatever pointed to it must have let go first.</summary>
     Task<bool> RemoveAsync(Guid mediaId, UserId actor, CancellationToken cancellationToken = default);
 }

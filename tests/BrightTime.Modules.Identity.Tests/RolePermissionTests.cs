@@ -132,6 +132,8 @@ public sealed class RolePermissionTests
             (Permissions.Curriculum.Submit, [BrightTimeRoles.ProviderAdmin]),
             (Permissions.Curriculum.Adopt, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin]),
             (Permissions.Curriculum.Vet, [BrightTimeRoles.NetworkOrganiser]),
+            // The asset inventory (D137): the county keeps it.
+            (Permissions.Assets.Manage, [BrightTimeRoles.NetworkOrganiser]),
         ];
         foreach ((string permission, string[] roles) in expected)
         {

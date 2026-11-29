@@ -167,6 +167,7 @@ rather than merely unassigned — and the data model cannot express it
 | Permission | AN | Y13 | C12 | GU | PS | PA | ME | NO | MO | CV | RE | FC | PX |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `assets.view_verified` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| `assets.manage` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
 | `field.collect` | — | — | — | — | — | — | — | — | — | — | — | ● | — |
 | `field.review` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
 | `surveys.author` | — | — | — | — | ◐ org | ◐ org | — | ● | — | — | — | — | — |

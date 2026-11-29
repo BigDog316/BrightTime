@@ -1,0 +1,53 @@
+@*
+    An asset photo's review (D137): approve it, which makes it public, or reject it with a reason,
+    which removes it with its bytes. Shown on the asset's page and in the queue; Back is where to
+    return to.
+*@
+@using BrightTime.Modules.Landscape.Assets
+@using BrightTime.SharedKernel.Primitives
+@inherits ConsoleComponent
+
+@if (_problem is not null)
+{
+    <p class="notice error" role="alert">@_problem</p>
+}
+<form method="post" @formname="@("approve-" + Photo)" @onsubmit="ApproveAsync" class="inline-form">
+    <AntiforgeryToken />
+    <button type="submit">@T["assets.photo_approve"]</button>
+</form>
+<details>
+    <summary>@T["assets.photo_reject"]</summary>
+    <form method="post" @formname="@("reject-" + Photo)" @onsubmit="RejectAsync" class="reason-form">
+        <AntiforgeryToken />
+        <p class="hint">@T["assets.photo_reject_hint"]</p>
+        <div class="field">
+            <label for="reason-@Photo">@T["assets.photo_reason"]</label>
+            <textarea id="reason-@Photo" name="reason" rows="2" required maxlength="@AssetInventory.MaxNote" dir="auto"></textarea>
+        </div>
+        <button type="submit" class="secondary-button">@T["assets.photo_reject_send"]</button>
+    </form>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public Guid Photo { get; set; }
+
+    /// <summary>The page to return to, without a query: <c>?done=</c> is added.</summary>
+    [Parameter, EditorRequired] public string Back { get; set; } = "";
+
+    private string? _problem;
+
+    private async Task ApproveAsync() => Finish(await Get<AssetInventory>().ApprovePhotoAsync(Photo, Actor), "photo_approved");
+
+    private async Task RejectAsync() => Finish(await Get<AssetInventory>().RejectPhotoAsync(Photo, FormValue("reason"), Actor), "photo_rejected");
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"{Back}?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

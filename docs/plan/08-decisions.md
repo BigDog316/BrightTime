@@ -5155,6 +5155,111 @@ Rebuild the compose volume. No new permission. Tests:
   - tomorrow's sweep booked once.
 - `CurriculumTests`: the county's organiser told of a submission.
 
+### D137 — The asset inventory: entered and imported by the county, verified, merged and shown (**proposed**)
+
+M7's first slice, and the Landscape module's start. The schema had `asset`, its features, photos
+and merges, and plan/04 had `assets.view_verified` for everyone. Sam chose on 2026-11-29:
+- organisers entering assets by hand and importing a CSV of open data;
+- coordinates without a map, with Q7 still open;
+- verified assets in the public API and on neighbourhood pages;
+- photos reviewed in a queue by any organiser, their own uploads too.
+
+Field collection is the next slice.
+
+- **The module:** `BrightTime.Modules.Landscape` and its contracts, reading Platform, Identity and
+  Directory's contracts, with `LandscapeDbContext` mapping the four asset tables. The web and the API
+  register it.
+- **Entering** (`/organiser/assets`, the new **Assets** link; `assets.manage`, network organisers):
+  - **What:** an asset has a kind (plan/02's 17, from school to food site), a name, an address and
+    town, a postal code, a phone, a website, and a latitude and longitude in decimal degrees.
+  - **Its neighbourhood** is the smallest current one whose boundary covers the point
+    (`IGeographyQueries.GetNeighbourhoodAtAsync`, new), or none outside them.
+  - **Its state:** an organiser's entry is **proposed** (`source` `organiser_entry`). Proposed ones
+    head the list, the longest waiting first. The list filters by kind, state, neighbourhood and name.
+- **Importing** a CSV of open data:
+  - **The file:** a header naming `kind`, `name`, `latitude` and `longitude` (needed), and
+    `address`, `locality`, `postal_code`, `phone`, `website` and `source_ref` if there are; up to 2,000
+    rows and 2 MB.
+  - **Each row:** a good one is added proposed (`source` `open_data`). One whose `source_ref` was
+    imported before is skipped (`ux_asset_source_ref`), so importing again adds only the new. A bad
+    one is refused with its line and reason, shown on the page.
+- **Reviewing:**
+  - **Verify:** a proposed or rejected asset is verified, and its confidence becomes
+    `authoritative`.
+  - **Reject:** a proposed one is rejected with a note (`assets.note`); it's kept.
+  - **Close:** a verified one is marked closed.
+  - **Features** are ticked from the county's `asset_feature` taxonomy, which organisers keep on the
+    taxonomy page.
+- **Duplicates:**
+  - **Candidates:** an asset's page lists the proposed and verified ones with a similar name
+    (`similarity` of 0.3 or more) within 150 metres, or the same kind within 30, nearest first.
+  - **Merging:** **keep this one** or **keep that one** merges the other in. Its features and photos
+    move to the one kept, it's marked a **duplicate**, and `asset_merge` records it (once per asset,
+    `ux_asset_merge_merged`).
+  - A duplicate can't be changed (`assets.duplicate`); its page links to the one kept.
+- **Photos:**
+  - **Adding:** an organiser adds one to an asset (PNG or JPEG, up to 5 MB, at least 480 pixels a
+    side), scanned and made again from its pixels (D123), and **private**.
+  - **Reviewing:** it waits on the asset's page and in **Asset photos to review**
+    (`/organiser/assets/photos`), shown to organisers from `/organiser/asset-photos/{id}`, never
+    cached.
+  - **Approving** makes it public, with its smaller copies (`IMediaLibrary.MakePublicAsync`, new).
+  - **Rejecting**, for one that shows identifiable people (plan/07), needs a reason, and removes the
+    photo and its file; the reason is in the audit log.
+- **Shown to anyone:**
+  - **On the page:** a neighbourhood's public page (`/neighbourhoods/{code}`) gains **Places in
+    {neighbourhood}**: its verified assets by kind, with the first approved photo, the address,
+    features, website and phone.
+  - **In the API:** `GET /public/assets` (`?kind=&neighbourhood={code}`) lists verified assets, with
+    features named in the request's language and approved photos' media ids. Proposed, rejected,
+    duplicate and closed ones are never shown.
+- **API:**
+  - The organisers': `GET` and `POST /organiser/assets`, `POST /organiser/assets/import` (`text/csv`),
+    and `GET` and `PUT /organiser/assets/{id}`.
+  - Also `GET .../{id}/duplicates`, and `POST .../{id}/verify`, `/reject` (`{ note }`), `/close` and
+    `/merge` (`{ into }`).
+  - Photos are added and reviewed in the console.
+- **Audited:**
+  - `landscape.asset.saved`, `.features_set`, `.verified`, `.rejected`, `.closed`, `.merged` and
+    `.imported`;
+  - `landscape.asset_photo.added`, `.approved` and `.rejected` (with the reason);
+  - Platform's new `media.published`.
+- **Not in this:**
+  - a map (Q7), and geocoding an address;
+  - the asset's operator (`operator_org_id` is kept);
+  - residents reporting a missing asset;
+  - reopening a closed asset;
+  - feature values beyond yes (`value_text`, `value_number`);
+  - photos in the API, and a photo's caption shown publicly;
+  - field collection, which comes next and raises confidence from observations.
+
+Schema:
+- `asset`: the new columns `created_by` and `review_note`; the checks `ck_asset_closed` and
+  `ck_asset_text`; and `ux_asset_source_ref`.
+- `asset_photo`: the new columns `uploaded_by` and `created_at`; the checks `ck_asset_photo_caption`
+  and `ck_asset_photo_reviewed`.
+- `asset_merge`: `ux_asset_merge_merged`.
+
+Rebuild the compose volume. New permission `assets.manage` (network organisers); plan/04 gains its
+row. Tests:
+- `AssetsTests`:
+  - entering one (a latitude out of range refused), in the neighbourhood its point falls in;
+  - importing, with a bad row refused by line, and again adding nothing;
+  - a feature and verifying;
+  - a near twin offered and merged;
+  - a photo private while waiting, public once approved, and a rejected one removed with its file
+    (audited);
+  - the neighbourhood page showing the verified asset and its feature and not a proposed one, then
+    not once it's closed;
+  - a provider's admin refused.
+- `AssetApiTests`:
+  - staff refused, then entering and importing;
+  - the twin found and merged;
+  - the public list by neighbourhood code, verified only;
+  - an unknown kind or neighbourhood refused.
+- `RolePermissionTests`, `ModuleBoundaryTests`, `SchemaDriftTests` and `ConsoleRouteMatrixTests`
+  (`AssetId`, `PhotoId`).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

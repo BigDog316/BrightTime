@@ -152,6 +152,11 @@ public static class ApiComposition
         services.AddBrightTimeDbContext<BrightTime.Modules.Workforce.Persistence.WorkforceDbContext>(app,
             BrightTime.Modules.Workforce.Persistence.WorkforceDbContext.SchemaName, BrightTime.Modules.Workforce.Persistence.WorkforceDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Workforce.Mentors.WorkforceServices.AddWorkforce(services);
+
+        // Landscape (M7): the county's asset inventory (D137).
+        services.AddBrightTimeDbContext<BrightTime.Modules.Landscape.Persistence.LandscapeDbContext>(app,
+            BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.SchemaName, BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.MigrationsHistoryTable);
+        BrightTime.Modules.Landscape.Assets.LandscapeServices.AddLandscape(services);
         services.AddScoped<Me.RecordLog>();
         services.AddScoped<Me.Schedule>();
 

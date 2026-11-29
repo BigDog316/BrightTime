@@ -125,6 +125,24 @@ public sealed class PlatformQueries(PlatformDbContext db) : ITaxonomyQueries, IG
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Security", "CA2100:Review SQL queries for security vulnerabilities",
         Justification = "A constant statement; the locale is a bound parameter.")]
+    public Task<Guid?> GetNeighbourhoodAtAsync(double longitude, double latitude, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<Guid?>(async ct =>
+        {
+            // Under the tenant policy, as every read here. The smallest that covers it, should two overlap.
+            List<Guid> found = await db.Database.SqlQuery<Guid>(
+                    $"""
+                     select n.id as "Value"
+                       from platform.neighbourhood n
+                      where n.kind = 'neighbourhood' and n.boundary is not null
+                        and (n.effective_to is null or n.effective_to >= current_date)
+                        and st_covers(n.boundary, st_setsrid(st_makepoint({longitude}, {latitude}), 4326)::geography)
+                      order by st_area(n.boundary), n.id
+                      limit 1
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false);
+            return found.Count == 0 ? null : found[0];
+        }, cancellationToken);
+
     public Task<IReadOnlyList<NeighbourhoodShape>> GetNeighbourhoodsAsync(string locale, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<IReadOnlyList<NeighbourhoodShape>>(async ct =>
         {

@@ -167,6 +167,12 @@ public static class Permissions
         public const string Vet = "curriculum.vet";
     }
 
+    public static class Assets
+    {
+        /// <summary>Entering, importing, verifying, merging and closing the county's assets, and reviewing their photos (D137): the county's network organisers.</summary>
+        public const string Manage = "assets.manage";
+    }
+
     public static class Courses
     {
         /// <summary>Writing the county's training courses, and requiring them of roles (docs/plan/04, D130): the county's network organisers.</summary>
@@ -303,6 +309,7 @@ public static class Permissions
         Gigs.Post, Gigs.Apply, Gigs.Decide,
         Hours.Log, Hours.Approve,
         Curriculum.Submit, Curriculum.Adopt, Curriculum.Vet,
+        Assets.Manage,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

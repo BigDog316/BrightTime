@@ -1,0 +1,55 @@
+@page "/organiser/assets/photos"
+@using BrightTime.Modules.Landscape.Assets
+@using BrightTime.Web.Auth
+@using BrightTime.Web.Composition
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.AssetsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Asset photos waiting for review (D137), the longest waiting first. Each is private until it's
+    approved; one that shows identifiable people is rejected, and removed with its bytes.
+*@
+<PageTitle>@T["assets.photos_queue"] · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/assets">@T["assets.title"]</a></p>
+<h1>@T["assets.photos_queue"]</h1>
+<p class="hint">@T["assets.photos_hint"]</p>
+
+@if (Done is { Length: > 0 } && T.Has("assets.done." + Done))
+{
+    <p class="notice success" role="status">@T["assets.done." + Done]</p>
+}
+
+@if (_waiting.Count == 0)
+{
+    <p>@T["assets.photos_queue_none"]</p>
+}
+<ul class="plain-list photos">
+    @foreach (PhotoToReview p in _waiting)
+    {
+        <li>
+            <img src="@AssetPhotoEndpoints.ForReview(p.Id)" alt="@(p.Caption ?? T["assets.photo_alt"])" loading="lazy" width="320" />
+            <p><a href="/organiser/assets/@p.AssetId" dir="auto">@p.AssetName</a>@(p.Caption is { } c ? " · " + c : "") · @T.DateShort(p.CreatedAt)</p>
+            <PhotoReview Photo="@p.Id" Back="/organiser/assets/photos" />
+        </li>
+    }
+</ul>
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<PhotoToReview> _waiting = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _waiting = await Get<AssetInventory>().PhotosToReviewAsync();
+    }
+}

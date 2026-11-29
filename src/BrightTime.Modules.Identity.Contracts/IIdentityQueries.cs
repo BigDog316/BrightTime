@@ -62,6 +62,13 @@ public interface IIdentityQueries
 
     Task<bool> IsMinorAsync(UserId userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The youngest this person can be on <paramref name="day"/>, in whole years, from the month of
+    /// birth held in plain text (as if born on its last day): for a minimum age (D138). An adult with
+    /// no month held is 18; a young person or child without one is null, and a caller refuses.
+    /// </summary>
+    Task<int?> GetLeastAgeOnAsync(UserId userId, DateOnly day, CancellationToken cancellationToken = default);
+
     /// <summary>Whose consent decides <paramref name="scope"/> for this young person, and the guardian's live consent, if any (D124).</summary>
     Task<ConsentBasis> GetConsentBasisAsync(UserId youthUserId, ConsentScope scope, CancellationToken cancellationToken = default);
 

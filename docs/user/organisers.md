@@ -322,6 +322,29 @@ centres, pools and more. Families see the verified ones on each neighbourhood's 
   any that shows identifiable people: the photo is removed, and your reason is kept in the audit
   log.
 
+## Field campaigns
+
+**Field campaigns** sends collectors out to record the places young people can use, on their
+phones, which work without a signal and sync later.
+
+- **Start a campaign** with a name and start date, then write its **protocol** (what collectors do,
+  and how to stay safe: it goes with them), the kinds of place to look for, whether each
+  observation needs a photo, and the youngest collector. **Make it active** when collectors are
+  ready: nothing syncs before. Pause it, or close it when it's over.
+- **Assign a collector** by their account's email, to a neighbourhood, with a **supervisor**. A
+  supervisor is an organiser, or an adult on an organisation's staff with every clearance the
+  county requires. A young person must be at least the campaign's youngest age. Where a guardian
+  decides for them, the guardian must have consented to location use, and to photos if the campaign
+  needs them.
+- **Field observations to review** lists what collectors have recorded. **Accept** a new place to
+  add it to **Assets**, proposed; a confirmation updates the asset; a closure closes it. **Reject**
+  or ask for a **follow-up** with a note the collector reads. Photos go to the asset's photos, to be
+  reviewed there.
+- When a collector submits their assignment, **Accept** it, or **Send it back** with what's left to
+  do.
+
+Supervisors see their collectors' work at **Field work I supervise**.
+
 ## Curriculum vetting
 
 **Curriculum vetting** lists the curricula organisations have submitted, the longest waiting

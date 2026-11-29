@@ -1,0 +1,113 @@
+@page "/organiser/field"
+@using System.Globalization
+@using BrightTime.Modules.Landscape.Field
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.FieldPolicy)]
+@inherits ConsoleComponent
+
+@*
+    The county's field campaigns (D138): collectors, young people and adults, sent to neighbourhoods
+    with a supervisor to record the places young people can use. Each campaign, its state, its
+    assignments and the observations waiting; a new one begun in planning.
+*@
+<PageTitle>@T["field.title"] · BrightTime</PageTitle>
+
+<h1>@T["field.title"]</h1>
+<p class="hint">@T["field.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    <p><a href="/organiser/field/review">@T.Format("field.waiting", ("count", T.Number(_rows.Sum(r => r.Pending))))</a></p>
+
+    @if (_rows.Count == 0)
+    {
+        <p>@T["field.none"]</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="queue">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["field.col.campaign"]</th>
+                        <th scope="col">@T["field.col.status"]</th>
+                        <th scope="col">@T["field.col.dates"]</th>
+                        <th scope="col">@T["field.col.assignments"]</th>
+                        <th scope="col">@T["field.col.waiting"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (CampaignRow c in _rows)
+                    {
+                        <tr>
+                            <td><a href="/organiser/field/@c.Id" dir="auto">@c.Name</a></td>
+                            <td>@T["field.status." + c.Status]</td>
+                            <td>@T.DateShort(c.StartsOn)@(c.EndsOn is { } end ? " – " + T.DateShort(end) : "")</td>
+                            <td>@T.Number(c.Assignments)</td>
+                            <td>@T.Number(c.Pending)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <section aria-labelledby="new-heading">
+        <h2 id="new-heading">@T["field.new"]</h2>
+        <form method="post" @formname="create" @onsubmit="CreateAsync" class="editor">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="new-name">@T["field.field.name"]</label>
+                <input id="new-name" name="name" type="text" required maxlength="@FieldWork.MaxName" value="@_name" dir="auto" />
+            </div>
+            <div class="field">
+                <label for="new-starts">@T["field.field.starts"]</label>
+                <input id="new-starts" name="starts" type="date" required value="@_starts" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["field.create"]</button>
+            </div>
+        </form>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<CampaignRow> _rows = [];
+    private string? _problem;
+    private string? _name;
+    private string? _starts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _rows = await Get<FieldWork>().CampaignsAsync();
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        _name = FormValue("name");
+        _starts = FormValue("starts");
+        DateOnly? starts = DateOnly.TryParseExact(_starts, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly d) ? d : null;
+        Result<Guid> made = await Get<FieldWork>().SaveCampaignAsync(null, new CampaignInput(_name, null, starts, null, null, false, null), Actor);
+        if (!made.IsSuccess)
+        {
+            _problem = T.Error(made.Error);
+            return;
+        }
+
+        Navigation.NavigateTo($"/organiser/field/{made.Value}?done=created");
+    }
+}

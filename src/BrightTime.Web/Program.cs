@@ -103,6 +103,7 @@ app.MapMedia();
 // A young person's project pictures (D104): for reviewing staff, and on a shown portfolio.
 app.MapProjectPictures();
 app.MapAssetPhotos();
+app.MapFieldPhotos();
 
 // The import template is the same for everyone and holds nothing private.
 app.MapGet(BrightTime.Web.Components.Console.Provider.ImportPage.TemplatePath, () => Results.File(

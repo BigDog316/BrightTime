@@ -40,6 +40,32 @@ public sealed class IdentityQueries(IdentityDbContext db, IClock clock) : IIdent
     public Task<bool> IsMinorAsync(UserId userId, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync(ct => IsMinorCoreAsync(userId, ct), cancellationToken);
 
+    public Task<int?> GetLeastAgeOnAsync(UserId userId, DateOnly day, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(async ct =>
+        {
+            var found = await db.Users.AsNoTracking().Where(u => u.Id == userId.Value)
+                .Select(u => new { u.AccountKind, u.BirthMonth }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (found is null)
+            {
+                return null;
+            }
+
+            if (found.BirthMonth is not { } month)
+            {
+                return found.AccountKind == AccountKind.Adult ? 18 : (int?)null;
+            }
+
+            // Born, at the latest, on the month's last day.
+            DateOnly latest = month.AddMonths(1).AddDays(-1);
+            int age = day.Year - latest.Year;
+            if (day < latest.AddYears(age))
+            {
+                age--;
+            }
+
+            return (int?)Math.Max(age, 0);
+        }, cancellationToken);
+
     public Task<ConsentBasis> GetConsentBasisAsync(UserId youthUserId, ConsentScope scope, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync(async ct =>
         {

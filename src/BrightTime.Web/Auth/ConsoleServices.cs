@@ -53,6 +53,9 @@ public static class ConsoleServices
     /// <summary>The county's asset inventory and its photo review (D137), for network organisers.</summary>
     public const string AssetsPolicy = "console.assets";
 
+    /// <summary>The county's field campaigns and the review of what collectors record (D138), for network organisers.</summary>
+    public const string FieldPolicy = "console.field";
+
     private const string AuthDataSourceKey = "auth";
 
     /// <summary>How long a cookie's claims are trusted before they are rebuilt from the database.</summary>
@@ -106,6 +109,7 @@ public static class ConsoleServices
             .AddPolicy(TrainingPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Courses.Author)))
             .AddPolicy(CurriculumPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Curriculum.Vet)))
             .AddPolicy(AssetsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Assets.Manage)))
+            .AddPolicy(FieldPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Field.Review)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))

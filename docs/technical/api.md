@@ -237,6 +237,21 @@ The owner alone reads or changes a family profile.
 | `POST /organiser/assets/{id}/reject` | `{ note }`, required: a proposed asset rejected |
 | `POST /organiser/assets/{id}/close` | A verified asset marked closed |
 | `POST /organiser/assets/{id}/merge` | `{ into }`: this asset merged into that one, its features and photos moved, marked a duplicate |
+| `GET /field/assignments` | The caller's field assignments (D138), the open ones first, with the campaign, neighbourhood, state and counts |
+| `GET /field/assignments/{id}/bundle` | What the device takes offline: the assignment, the campaign's `protocol`, `targetKinds`, `requiresPhoto` and `endsOn`, the neighbourhood's `area` outline, the verified and proposed `assets` there, the `features` to tick and the `kinds` |
+| `POST /field/observations/batch` | `{ deviceId, observations: [{ clientRecordId, assignmentId, kind, assetId, assetKind, name, features, note, latitude, longitude, accuracyM, capturedAt }] }`, 1 to 100: each answered `created`, `duplicate` (sent before from this device: the first one's `id`) or `refused` with a `code`. Only while the campaign is active and the assignment open; a guardian-managed young person needs the guardian's location-use consent |
+| `POST /field/observations/{id}/photo` | The image as the body (`image/png` or `image/jpeg`, up to 5 MB), once, while the observation waits; private |
+| `GET /field/assignments/{id}/observations` | The caller's observations on it, with each `reviewState` and `reviewNote` |
+| `POST /field/assignments/{id}/submit` | The collector says it's done |
+| `GET /field/supervising` | The assignments the caller supervises, each with its `observations` |
+| `GET /organiser/field/campaigns` | For organisers with `field.review`: every campaign, with assignments and observations waiting |
+| `POST /organiser/field/campaigns` | `{ name, protocol, startsOn, endsOn, targetKinds, requiresPhoto, minCollectorAge }`: begins one, planning. `PUT /organiser/field/campaigns/{id}` changes one; `GET` reads one with its assignments |
+| `POST /organiser/field/campaigns/{id}/status` | `{ status }`: `active`, `paused` or `closed` |
+| `POST /organiser/field/campaigns/{id}/assignments` | `{ collectorEmail, neighbourhood, supervisorEmail }` (the neighbourhood's code): refused for a collector under the campaign's age (`field.too_young`), a guardian's consent missing, or a supervisor who isn't a cleared adult (`field.supervisor`) |
+| `POST /organiser/field/assignments/{id}/accept` | A submitted assignment accepted: nothing more syncs |
+| `POST /organiser/field/assignments/{id}/return` | `{ note }`: a submitted assignment sent back |
+| `GET /organiser/field/review-queue` | `?campaign=`: observations waiting, the longest waiting first, with `outsideArea` |
+| `POST /organiser/field/observations/{id}/review` | `{ decision, note }`: `accept` changes the inventory (a new place proposed; a confirmation updates and corroborates; a closure closes); `reject` and `followup` need a note |
 | `GET /gigs` | For mentors with `gigs.apply`: open gigs, best match first, `?skill=&virtual=`; each with `gig`, `match`, and the caller's `applicationId` and `applicationState` |
 | `GET /gigs/{id}` | An open gig, or one the mentor applied for, with their match |
 | `POST /gigs/{id}/apply` | `{ coverNote }`; needs a mentor profile (`gigs.no_profile`); once per gig (`gigs.already_applied`); answers `201` with `id`. A missing clearance or course doesn't stop it |

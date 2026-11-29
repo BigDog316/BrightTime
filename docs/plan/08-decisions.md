@@ -5260,6 +5260,128 @@ row. Tests:
 - `RolePermissionTests`, `ModuleBoundaryTests`, `SchemaDriftTests` and `ConsoleRouteMatrixTests`
   (`AssetId`, `PhotoId`).
 
+### D138 — Field collection on the server: campaigns, supervised assignments, offline bundle, idempotent sync and review (**proposed**)
+
+M7's second slice. The schema had field campaigns, assignments (with `ck_field_assignment_supervisor`,
+T15) and observations (with `ux_field_obs_client_record`), and plan/04 had `field.review` for network
+organisers. Sam chose on 2026-11-29:
+- the server now and the app's offline capture next;
+- organisers adding collectors, with a young collector's consents checked;
+- cleared adults as supervisors;
+- three kinds of observation: new, confirmed and closed.
+
+- **Campaigns** (`/organiser/field`, the new **Field campaigns** link; `field.review`, network
+  organisers):
+  - **What:** a name; a protocol (the plain Markdown of D95), which goes with collectors on their
+    device; dates; the kinds of place to look for (none means every kind); whether each observation
+    needs a photo; and the youngest collector (13 to 99, 14 by default).
+  - **States:** a campaign begins **planning** and is made **active**, **paused** and **closed**.
+    Collectors sync only while it's active (`field.campaign_not_active`); closing is for good, and
+    its observations can still be reviewed.
+- **Assignments:** an organiser sends a collector to a neighbourhood for a campaign, with a
+  supervisor, both named by their account's email (`AccountReader`).
+  - **The collector** is an adult, or a young person at least the campaign's youngest age
+    (`field.too_young`). The age comes from the month of birth, taking the latest day it could be
+    (`IIdentityQueries.GetLeastAgeOnAsync`, new); a young person with no month held is refused.
+  - **A young person's consent:** for one whose guardian decides for them (the consent basis of
+    D124), the guardian must have consented to location use (`field.no_location_consent`). For a
+    campaign that needs photos, they must also have consented to media capture
+    (`field.no_media_consent`). Consent is checked again at each sync and photo, since it can be
+    withdrawn.
+  - **The supervisor** is an organiser, or an adult with a staff, admin or owner role at an
+    organisation holding every clearance the county requires there (D99's `ClearedAsync`)
+    (`field.supervisor`). It's never the collector (`ck_field_assignment_not_self`). Every
+    assignment has one from the start.
+  - **Area:** the area is the neighbourhood's boundary; drawn areas wait for a map (Q7). A collector
+    has one assignment per campaign and neighbourhood (`ux_field_assignment_area`).
+  - **States:** assigned, then in progress at the first observation synced, then submitted by the
+    collector. An organiser accepts it, after which nothing more syncs (`field.assignment_closed`),
+    or sends it back with a note, after which the collector records more and submits again.
+- **The collector's device** (the API; the app's screens are the next slice):
+  - **The bundle:** `GET /field/assignments/{id}/bundle` is what goes offline:
+    - the assignment and the campaign's protocol, kinds, photo rule and end date;
+    - the neighbourhood's outline;
+    - the verified and proposed assets there (up to 5,000), to confirm rather than add again;
+    - the `asset_feature` terms;
+    - the kinds of place.
+  - **Syncing:** `POST /field/observations/batch` takes `{ deviceId, observations }`, 1 to 100 at a
+    time. Each observation has the device's own `clientRecordId`, its assignment and kind:
+    - `new_asset` with a kind and name;
+    - `confirm_asset` or `asset_closed` with an asset;
+    - and, for each, the features seen, a note, the place's latitude and longitude, accuracy and
+      when it was recorded.
+  - **Idempotent:** each record is answered on its own, `created`, `duplicate` (sent before from
+    the device: the first one's id) or `refused` with a code. The same batch sent again changes
+    nothing.
+  - **Photos:** `POST /field/observations/{id}/photo` takes the image as the body, once per
+    observation and while it waits (`field.photo_taken`). It's scanned, made again from its pixels
+    (D123), and private.
+  - The collector also has their own observations with how each was reviewed, and submits the
+    assignment.
+- **What's recorded (T15):** only the place's coordinates, never where the collector went.
+  Assignment areas are shown to organisers, the supervisor and the collector, never publicly.
+- **Review** (`/organiser/field/review`, `field.review`):
+  - **The queue:** observations waiting, the longest waiting first, with the photo
+    (`/field/observation-photos/{id}`, for organisers, the supervisor and the collector, never
+    cached) and a mark when the place is outside the assigned neighbourhood. The collector isn't
+    named.
+  - **Accept a new place:** adds a proposed asset (source `field_collection`, confidence
+    `single_observation`) for the asset review (D137).
+  - **Accept a confirmation:** updates when the asset was first and last seen and adds the features
+    seen. It makes the asset `corroborated` once two collectors have been accepted as seeing it,
+    though an organiser's `authoritative` stands.
+  - **Accept a closure:** closes the asset.
+  - **A photo** with an accepted observation goes to the asset's photos, waiting for their own
+    review.
+  - **Reject or follow up:** **Reject** and **Needs a follow-up** need a note the collector reads. A
+    rejected observation's photo is removed.
+- **Supervisors** (`/field/supervising`, and `GET /field/supervising`): the assignments they
+  supervise, with what's been recorded and how it was reviewed. They read it; organisers decide.
+- **API:**
+  - The organisers': campaigns (`GET`, `POST`, `GET` and `PUT /{id}`, `POST /{id}/status`),
+    `POST /{id}/assignments` (`{ collectorEmail, neighbourhood, supervisorEmail }`), assignments'
+    `/accept` and `/return`, `GET /review-queue` and observations' `/review`, all under
+    `/organiser/field`.
+  - The collector's and supervisor's under `/field`.
+- **Audited:**
+  - `landscape.field.campaign_saved` and `.campaign_status`;
+  - `.assigned`, `.assignment_submitted`, `.assignment_accepted` and `.assignment_returned`;
+  - `.observations_synced`, `.photo_added` and `.observation_reviewed`.
+- **Not in this:**
+  - the app's offline capture, which is the next slice, with M7's acceptance test of 30 assets
+    recorded offline and synced;
+  - drawn areas and a map (Q7);
+  - the other observation kinds (`update_asset`, `duplicate`, `feature_note`);
+  - notices to collectors and supervisors;
+  - giving collectors plan/04's `field_collector` role: an assignment is what lets someone collect.
+
+Schema:
+- `field_campaign`: the new columns `created_at` and `updated_at`, and the checks
+  `ck_field_campaign_text`, `_age` and `_kinds`.
+- `field_assignment`: the new columns `assigned_by`, `started_at`, `submitted_at` and
+  `review_note`, and `ck_field_assignment_not_self`, `ck_field_assignment_note` and
+  `ux_field_assignment_area`.
+- `field_observation`: the new columns `asset_kind`, `features`, `note` and `photo_media_id`, and
+  `ck_field_obs_asset_kind`, `_new`, `_existing`, `_text` and `_reviewed`.
+
+Rebuild the compose volume. New permission `field.review` (network organisers), as plan/04 has it.
+Tests:
+- `FieldApiTests`:
+  - a campaign and assignments: a 12-year-old, a guardian-managed young person without consent, and
+    an uncleared supervisor refused;
+  - nothing synced while planning;
+  - thirty new places synced in one batch, and the same batch again all duplicates with the same
+    ids;
+  - a confirmation and a refused record, and a photo once;
+  - accepting a new place (a proposed asset), a confirmation (its photo waiting in the asset's
+    review), and rejecting with a note, again refused;
+  - the supervisor's view and the collector's notes;
+  - submitted, sent back, accepted, then nothing more syncing;
+  - organisers' routes refused to the collector.
+- `FieldConsoleTests`: the console's campaign, assignment (an unknown email refused), review and
+  supervisor pages, and a provider's admin refused.
+- `RolePermissionTests`, `SchemaDriftTests` and `ConsoleRouteMatrixTests` (`CampaignId`).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

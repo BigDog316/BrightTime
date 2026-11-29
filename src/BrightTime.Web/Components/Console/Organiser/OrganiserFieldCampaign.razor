@@ -1,0 +1,273 @@
+@page "/organiser/field/{CampaignId:guid}"
+@using System.Globalization
+@using BrightTime.Modules.Identity.SignIn
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Field
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.FieldPolicy)]
+@inherits ConsoleComponent
+
+@*
+    One field campaign (D138): its details and protocol, the kinds of place to look for, whether a
+    photo is needed and the youngest collector; starting, pausing and closing it; and its
+    assignments, each a collector sent to a neighbourhood with a supervisor, accepted or sent back
+    once submitted. Collectors and supervisors are named by their accounts' email.
+*@
+<PageTitle>@(_campaign?.Name ?? T["field.title"]) · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/field">@T["field.title"]</a></p>
+
+@if (_campaign is { } c)
+{
+    <h1 dir="auto">@c.Name</h1>
+    <p>@T["field.status." + c.Status] · <a href="/organiser/field/review?campaign=@c.Id">@T.Format("field.waiting", ("count", T.Number(c.Assignments.Sum(a => a.Pending))))</a></p>
+
+    @if (Done is { Length: > 0 } && T.Has("field.done." + Done))
+    {
+        <p class="notice success" role="status">@T["field.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    <section aria-labelledby="state-heading">
+        <h2 id="state-heading">@T["field.state"]</h2>
+        @foreach (string next in Moves(c.Status))
+        {
+            string to = next;
+            <form method="post" @formname="@("move-" + next)" @onsubmit="() => MoveAsync(to)" class="inline-form">
+                <AntiforgeryToken />
+                <button type="submit" class="@(next == FieldCampaignStatuses.Closed ? "secondary-button" : "")">@T["field.move." + next]</button>
+            </form>
+        }
+        <p class="hint">@T["field.state_hint"]</p>
+    </section>
+
+    @if (c.Status != FieldCampaignStatuses.Closed)
+    {
+        <section aria-labelledby="details-heading">
+            <h2 id="details-heading">@T["field.details"]</h2>
+            <form method="post" @formname="save" @onsubmit="SaveAsync" class="editor">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label for="campaign-name">@T["field.field.name"]</label>
+                    <input id="campaign-name" name="name" type="text" required maxlength="@FieldWork.MaxName" value="@c.Name" dir="auto" />
+                </div>
+                <div class="field">
+                    <label for="campaign-protocol">@T["field.field.protocol"]</label>
+                    <p class="hint" id="campaign-protocol-hint">@T["field.field.protocol_hint"]</p>
+                    <textarea id="campaign-protocol" name="protocol" rows="6" maxlength="@FieldWork.MaxProtocol" dir="auto" aria-describedby="campaign-protocol-hint">@c.Protocol</textarea>
+                </div>
+                <div class="field">
+                    <label for="campaign-starts">@T["field.field.starts"]</label>
+                    <input id="campaign-starts" name="starts" type="date" required value="@Iso(c.StartsOn)" />
+                </div>
+                <div class="field">
+                    <label for="campaign-ends">@T["field.field.ends"]</label>
+                    <input id="campaign-ends" name="ends" type="date" value="@(c.EndsOn is { } e ? Iso(e) : "")" />
+                </div>
+                <fieldset>
+                    <legend>@T["field.field.kinds"]</legend>
+                    <p class="hint">@T["field.field.kinds_hint"]</p>
+                    @foreach (string k in AssetKinds.All)
+                    {
+                        <label class="check"><input type="checkbox" name="kind" value="@k" checked="@c.TargetKinds.Contains(k)" /> @T["assets.kind." + k]</label>
+                    }
+                </fieldset>
+                <label class="check"><input type="checkbox" name="photo" value="true" checked="@c.RequiresPhoto" /> @T["field.field.photo"]</label>
+                <div class="field">
+                    <label for="campaign-age">@T["field.field.age"]</label>
+                    <input id="campaign-age" name="age" type="number" min="13" max="99" inputmode="numeric" value="@c.MinCollectorAge" />
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["field.save"]</button>
+                </div>
+            </form>
+        </section>
+    }
+
+    <section aria-labelledby="assignments-heading">
+        <h2 id="assignments-heading">@T["field.assignments"]</h2>
+        @if (c.Assignments.Count == 0)
+        {
+            <p>@T["field.assignments_none"]</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="queue">
+                    <thead>
+                        <tr>
+                            <th scope="col">@T["field.col.collector"]</th>
+                            <th scope="col">@T["field.col.neighbourhood"]</th>
+                            <th scope="col">@T["field.col.supervisor"]</th>
+                            <th scope="col">@T["field.col.status"]</th>
+                            <th scope="col">@T["field.col.observations"]</th>
+                            <th scope="col"><span class="visually-hidden">@T["field.col.actions"]</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (AssignmentView a in c.Assignments)
+                        {
+                            AssignmentView assignment = a;
+                            <tr>
+                                <td dir="ltr">@Email(a.CollectorUserId)</td>
+                                <td>@HoodName(a.NeighbourhoodId)</td>
+                                <td dir="ltr">@(a.SupervisorUserId is { } s ? Email(s) : "")</td>
+                                <td>@T["field.assignment." + a.State]@(a.ReviewNote is { } note && a.State == FieldAssignmentStates.Returned ? " · " + note : "")</td>
+                                <td>@T.Format("field.observations_count", ("count", T.Number(a.Observations)), ("pending", T.Number(a.Pending)))</td>
+                                <td>
+                                    @if (a.State == FieldAssignmentStates.Submitted)
+                                    {
+                                        <form method="post" @formname="@("accept-" + a.Id)" @onsubmit="() => AcceptAsync(assignment)" class="inline-form">
+                                            <AntiforgeryToken />
+                                            <button type="submit">@T["field.accept"]</button>
+                                        </form>
+                                        <details>
+                                            <summary>@T["field.return"]</summary>
+                                            <form method="post" @formname="@("return-" + a.Id)" @onsubmit="() => ReturnAsync(assignment)" class="reason-form">
+                                                <AntiforgeryToken />
+                                                <div class="field">
+                                                    <label for="return-@a.Id">@T["field.return_note"]</label>
+                                                    <textarea id="return-@a.Id" name="note" rows="2" required maxlength="@FieldWork.MaxNote" dir="auto"></textarea>
+                                                </div>
+                                                <button type="submit" class="secondary-button">@T["field.return_send"]</button>
+                                            </form>
+                                        </details>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (c.Status != FieldCampaignStatuses.Closed)
+        {
+            <form method="post" @formname="assign" @onsubmit="AssignAsync" class="editor" aria-labelledby="assign-heading">
+                <AntiforgeryToken />
+                <h3 id="assign-heading">@T["field.assign"]</h3>
+                <p class="hint">@T["field.assign_hint"]</p>
+                <div class="field">
+                    <label for="assign-collector">@T["field.field.collector"]</label>
+                    <input id="assign-collector" name="collector" type="email" required value="@_collector" dir="ltr" autocomplete="off" />
+                </div>
+                <div class="field">
+                    <label for="assign-hood">@T["field.col.neighbourhood"]</label>
+                    <select id="assign-hood" name="hood" required>
+                        @foreach (NeighbourhoodShape h in _hoods)
+                        {
+                            <option value="@h.Id">@h.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="assign-supervisor">@T["field.field.supervisor"]</label>
+                    <input id="assign-supervisor" name="supervisor" type="email" required value="@_supervisor" dir="ltr" autocomplete="off" />
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["field.assign_send"]</button>
+                </div>
+            </form>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public Guid CampaignId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private CampaignView? _campaign;
+    private IReadOnlyList<NeighbourhoodShape> _hoods = [];
+    private IReadOnlyDictionary<Guid, string> _emails = new Dictionary<Guid, string>();
+    private string? _problem;
+    private string? _collector;
+    private string? _supervisor;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _campaign = await Get<FieldWork>().CampaignAsync(CampaignId);
+        if (_campaign is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
+        List<Guid> people = [.. _campaign.Assignments.Select(a => a.CollectorUserId), .. _campaign.Assignments.Where(a => a.SupervisorUserId != null).Select(a => a.SupervisorUserId!.Value)];
+        _emails = await Get<AccountReader>().EmailsAsync(Tenant.TenantId, [.. people.Distinct()]);
+    }
+
+    private static IEnumerable<string> Moves(string status) => status switch
+    {
+        FieldCampaignStatuses.Planning => [FieldCampaignStatuses.Active, FieldCampaignStatuses.Closed],
+        FieldCampaignStatuses.Active => [FieldCampaignStatuses.Paused, FieldCampaignStatuses.Closed],
+        FieldCampaignStatuses.Paused => [FieldCampaignStatuses.Active, FieldCampaignStatuses.Closed],
+        _ => [],
+    };
+
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private string Email(Guid user) => _emails.GetValueOrDefault(user) ?? T["field.no_email"];
+
+    private string HoodName(Guid? id) => id is { } h ? _hoods.FirstOrDefault(x => x.Id == h)?.Name ?? "" : "";
+
+    private static DateOnly? Day(string text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly d) ? d : null;
+
+    private async Task SaveAsync()
+    {
+        int? age = int.TryParse(FormValue("age"), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : null;
+        CampaignInput input = new(FormValue("name"), FormValue("protocol"), Day(FormValue("starts")), Day(FormValue("ends")),
+            [.. HttpContext.Request.Form["kind"].Select(k => k ?? "")], FormValue("photo") == "true", age);
+        Result<Guid> saved = await Get<FieldWork>().SaveCampaignAsync(CampaignId, input, Actor);
+        Finish(saved.IsSuccess ? Result.Success() : Result.Failure(saved.Error!), "saved");
+    }
+
+    private async Task MoveAsync(string status) => Finish(await Get<FieldWork>().MoveCampaignAsync(CampaignId, status), "moved");
+
+    private async Task AssignAsync()
+    {
+        _collector = FormValue("collector");
+        _supervisor = FormValue("supervisor");
+        AccountReader accounts = Get<AccountReader>();
+        UserId? collector = string.IsNullOrWhiteSpace(_collector) ? null : await accounts.FindByEmailAsync(Tenant.TenantId, _collector);
+        UserId? supervisor = string.IsNullOrWhiteSpace(_supervisor) ? null : await accounts.FindByEmailAsync(Tenant.TenantId, _supervisor);
+        if (collector is null || supervisor is null || !Guid.TryParse(FormValue("hood"), out Guid hood))
+        {
+            _problem = T[collector is null ? "field.collector_unknown" : supervisor is null ? "field.supervisor_unknown" : "error.field.neighbourhood"];
+            return;
+        }
+
+        Result<Guid> made = await Get<FieldWork>().AssignAsync(CampaignId, collector.Value, hood, supervisor.Value, Actor);
+        Finish(made.IsSuccess ? Result.Success() : Result.Failure(made.Error!), "assigned");
+    }
+
+    private async Task AcceptAsync(AssignmentView a) => Finish(await Get<FieldWork>().AcceptAssignmentAsync(a.Id), "accepted");
+
+    private async Task ReturnAsync(AssignmentView a) => Finish(await Get<FieldWork>().ReturnAssignmentAsync(a.Id, FormValue("note")), "returned");
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/field/{CampaignId}?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

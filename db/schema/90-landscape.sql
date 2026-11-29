@@ -121,8 +121,14 @@ create table field_campaign (
   min_collector_age smallint not null default 14,
   status      text not null default 'planning',
   created_by  uuid references identity.app_user(id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
   constraint ck_field_campaign_status check (status in ('planning','active','paused','closed')),
-  constraint ck_field_campaign_dates check (ends_on is null or ends_on >= starts_on)
+  constraint ck_field_campaign_dates check (ends_on is null or ends_on >= starts_on),
+  constraint ck_field_campaign_text check (length(btrim(name)) between 1 and 120
+    and (protocol_md is null or length(protocol_md) <= 8000)),
+  constraint ck_field_campaign_age check (min_collector_age between 13 and 99),
+  constraint ck_field_campaign_kinds check (target_asset_kinds <@ array['school','park','playground','library','rec_center','community_center','faith_site','museum','pool','sports_field','makerspace','clinic','youth_center','transit_stop','wifi_hotspot','food_site','other']::text[])
 );
 
 create table field_assignment (
@@ -136,9 +142,18 @@ create table field_assignment (
   state         text not null default 'assigned',
   assigned_at   timestamptz not null default now(),
   completed_at  timestamptz,
+  -- Who made it, when the collector first sent something and said it's done, and the
+  -- organiser's note on sending it back (D138).
+  assigned_by   uuid references identity.app_user(id),
+  started_at    timestamptz,
+  submitted_at  timestamptz,
+  review_note   text,
   constraint ck_field_assignment_state check (state in ('assigned','in_progress','submitted','accepted','returned')),
   -- Youth never go out unsupervised in the data model either.
-  constraint ck_field_assignment_supervisor check (state = 'assigned' or supervisor_user_id is not null)
+  constraint ck_field_assignment_supervisor check (state = 'assigned' or supervisor_user_id is not null),
+  constraint ck_field_assignment_not_self check (supervisor_user_id is null or supervisor_user_id <> collector_user_id),
+  constraint ck_field_assignment_note check (review_note is null or length(btrim(review_note)) between 1 and 1000),
+  constraint ux_field_assignment_area unique (campaign_id, collector_user_id, neighbourhood_id)
 );
 create index ix_field_assignment_collector on field_assignment (collector_user_id, state);
 create index ix_field_assignment_area on field_assignment using gist (area);
@@ -163,8 +178,20 @@ create table field_observation (
   reviewed_by   uuid references identity.app_user(id),
   reviewed_at   timestamptz,
   review_note   text,
+  -- What a collector recorded (D138): a new asset's kind, the features seen, a note, a photo.
+  asset_kind    text,
+  features      uuid[] not null default '{}',
+  note          text,
+  photo_media_id uuid references platform.media_object(id),
   constraint ck_field_obs_kind check (observation_kind in
     ('new_asset','confirm_asset','update_asset','asset_closed','duplicate','feature_note')),
+  constraint ck_field_obs_asset_kind check (asset_kind is null or asset_kind in ('school','park','playground','library','rec_center','community_center','faith_site','museum','pool','sports_field','makerspace','clinic','youth_center','transit_stop','wifi_hotspot','food_site','other')),
+  constraint ck_field_obs_new check (observation_kind <> 'new_asset' or (asset_kind is not null and name_observed is not null)),
+  constraint ck_field_obs_existing check (observation_kind not in ('confirm_asset','asset_closed') or asset_id is not null or review_state <> 'pending'),
+  constraint ck_field_obs_text check ((name_observed is null or length(btrim(name_observed)) between 1 and 200)
+    and (note is null or length(btrim(note)) between 1 and 1000)
+    and (review_note is null or length(btrim(review_note)) between 1 and 1000)),
+  constraint ck_field_obs_reviewed check ((review_state = 'pending') = (reviewed_at is null)),
   constraint ck_field_obs_review check (review_state in ('pending','accepted','rejected','needs_followup')),
   constraint ck_field_obs_accuracy check (accuracy_m is null or accuracy_m >= 0)
 );

@@ -809,6 +809,7 @@ public static class LandscapeServices
     public static IServiceCollection AddLandscape(this IServiceCollection services)
     {
         services.AddScoped<AssetInventory>();
+        services.AddScoped<Field.FieldWork>();
         return services;
     }
 }

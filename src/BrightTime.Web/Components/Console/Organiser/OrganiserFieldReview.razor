@@ -1,0 +1,99 @@
+@page "/organiser/field/review"
+@using BrightTime.Modules.Landscape.Assets
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Field
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.FieldPolicy)]
+@inherits ConsoleComponent
+
+@*
+    What collectors recorded, waiting for review (D138), the longest waiting first; one campaign's
+    with ?campaign=. Accepting a new asset adds it to the inventory, proposed; a confirmation
+    updates the asset and how sure the county is of it; a closure closes it. A photo goes to the
+    asset's photos for their own review. Rejecting, or asking for a follow-up, needs a note the
+    collector reads; a rejected observation's photo is removed.
+*@
+<PageTitle>@T["field.review_title"] · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/field">@T["field.title"]</a></p>
+<h1>@T["field.review_title"]</h1>
+
+@if (Done is { Length: > 0 } && T.Has("field.done." + Done))
+{
+    <p class="notice success" role="status">@T["field.done." + Done]</p>
+}
+@if (_problem is not null)
+{
+    <p class="notice error" role="alert">@_problem</p>
+}
+
+@if (_queue.Count == 0)
+{
+    <p>@T["field.review_none"]</p>
+}
+@foreach (ObservationView o in _queue)
+{
+    ObservationView observation = o;
+    <section class="card" aria-labelledby="obs-@o.Id">
+        <h2 id="obs-@o.Id" dir="auto">@o.CampaignName · @HoodName(o.AssignmentNeighbourhoodId)</h2>
+        <ObservationDetails Observation="@o" Features="@_features" />
+        <form method="post" @formname="@("review-" + o.Id)" @onsubmit="() => ReviewAsync(observation)" class="editor">
+            <AntiforgeryToken />
+            <fieldset>
+                <legend>@T["field.decision"]</legend>
+                @foreach (string d in FieldDecisions.All)
+                {
+                    <label class="check"><input type="radio" name="decision" value="@d" required /> @T["field.decision." + d]</label>
+                }
+            </fieldset>
+            <div class="field">
+                <label for="note-@o.Id">@T["field.decision_note"]</label>
+                <textarea id="note-@o.Id" name="note" rows="2" maxlength="@FieldWork.MaxNote" dir="auto"></textarea>
+            </div>
+            <button type="submit">@T["field.decide"]</button>
+        </form>
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "campaign")] public Guid? Campaign { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<ObservationView> _queue = [];
+    private IReadOnlyList<NeighbourhoodShape> _hoods = [];
+    private Dictionary<Guid, string> _features = [];
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _queue = await Get<FieldWork>().ReviewQueueAsync(Campaign);
+        _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
+        _features = (await Get<ITaxonomyQueries>().GetVocabularyAsync(AssetInventory.FeatureVocabulary, T.Locale.Code)).ToDictionary(t => t.Id, t => t.Name);
+    }
+
+    private string HoodName(Guid? id) => id is { } h ? _hoods.FirstOrDefault(x => x.Id == h)?.Name ?? "" : "";
+
+    private async Task ReviewAsync(ObservationView o)
+    {
+        string decision = FormValue("decision");
+        Result result = await Get<FieldWork>().ReviewAsync(o.Id, decision, FormValue("note"), Actor);
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/field/review?{(Campaign is { } c ? $"campaign={c}&" : "")}done={decision}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

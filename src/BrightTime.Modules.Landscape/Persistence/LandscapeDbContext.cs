@@ -121,7 +121,120 @@ public sealed class AssetMergeRecord
     public DateTimeOffset MergedAt { get; init; }
 }
 
-/// <summary>The Landscape module's context (M7): the asset inventory (D137).</summary>
+/// <summary><c>landscape.field_campaign</c> (D138): a field collection campaign, planning, active, paused or closed.</summary>
+public sealed class FieldCampaignRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public string Name { get; set; } = "";
+
+    public string? ProtocolMd { get; set; }
+
+    public DateOnly StartsOn { get; set; }
+
+    public DateOnly? EndsOn { get; set; }
+
+    public string[] TargetAssetKinds { get; set; } = [];
+
+    public bool RequiresPhoto { get; set; }
+
+    public short MinCollectorAge { get; set; }
+
+    public string Status { get; set; } = "";
+
+    public Guid? CreatedBy { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary><c>landscape.field_assignment</c> (D138): a collector sent to a neighbourhood for a campaign, with their supervisor.</summary>
+public sealed class FieldAssignmentRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid CampaignId { get; init; }
+
+    public Guid CollectorUserId { get; init; }
+
+    public Guid? SupervisorUserId { get; set; }
+
+    /// <summary>Kept for a drawn area; D138 assigns whole neighbourhoods, so it's null.</summary>
+    public MultiPolygon? Area { get; init; }
+
+    public Guid? NeighbourhoodId { get; init; }
+
+    public string State { get; set; } = "";
+
+    public DateTimeOffset AssignedAt { get; init; }
+
+    public DateTimeOffset? CompletedAt { get; set; }
+
+    public Guid? AssignedBy { get; init; }
+
+    public DateTimeOffset? StartedAt { get; set; }
+
+    public DateTimeOffset? SubmittedAt { get; set; }
+
+    public string? ReviewNote { get; set; }
+}
+
+/// <summary><c>landscape.field_observation</c> (D138): what a collector recorded at a place, synced from their device.</summary>
+public sealed class FieldObservationRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid CampaignId { get; init; }
+
+    public Guid? AssignmentId { get; init; }
+
+    public Guid CollectorUserId { get; init; }
+
+    public Guid? AssetId { get; set; }
+
+    public string ObservationKind { get; init; } = "";
+
+    public string? NameObserved { get; init; }
+
+    public string Payload { get; init; } = "{}";
+
+    public Point Location { get; init; } = default!;
+
+    public decimal? AccuracyM { get; init; }
+
+    public DateTimeOffset CapturedAt { get; init; }
+
+    public string? DeviceId { get; init; }
+
+    public Guid? ClientRecordId { get; init; }
+
+    public DateTimeOffset ReceivedAt { get; init; }
+
+    public string ReviewState { get; set; } = "";
+
+    public Guid? ReviewedBy { get; set; }
+
+    public DateTimeOffset? ReviewedAt { get; set; }
+
+    public string? ReviewNote { get; set; }
+
+    public string? AssetKind { get; init; }
+
+    public Guid[] Features { get; init; } = [];
+
+    public string? Note { get; init; }
+
+    public Guid? PhotoMediaId { get; set; }
+}
+
+/// <summary>The Landscape module's context (M7): the asset inventory (D137) and field collection (D138).</summary>
 public sealed class LandscapeDbContext(DbContextOptions<LandscapeDbContext> options, ITenantContext tenantContext)
     : BrightTimeDbContext(options, tenantContext)
 {
@@ -137,6 +250,12 @@ public sealed class LandscapeDbContext(DbContextOptions<LandscapeDbContext> opti
     public DbSet<AssetPhotoRecord> AssetPhotos => Set<AssetPhotoRecord>();
 
     public DbSet<AssetMergeRecord> AssetMerges => Set<AssetMergeRecord>();
+
+    public DbSet<FieldCampaignRecord> FieldCampaigns => Set<FieldCampaignRecord>();
+
+    public DbSet<FieldAssignmentRecord> FieldAssignments => Set<FieldAssignmentRecord>();
+
+    public DbSet<FieldObservationRecord> FieldObservations => Set<FieldObservationRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -173,6 +292,33 @@ public sealed class LandscapeDbContext(DbContextOptions<LandscapeDbContext> opti
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
             b.HasIndex(x => x.MergedAssetId).IsUnique();
+        });
+
+        modelBuilder.Entity<FieldCampaignRecord>(b =>
+        {
+            b.ToTable("field_campaign");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<FieldAssignmentRecord>(b =>
+        {
+            b.ToTable("field_assignment");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Area).HasColumnType("geography (MultiPolygon, 4326)");
+            b.HasIndex(x => new { x.CampaignId, x.CollectorUserId, x.NeighbourhoodId }).IsUnique();
+        });
+
+        modelBuilder.Entity<FieldObservationRecord>(b =>
+        {
+            b.ToTable("field_observation");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Location).HasColumnType("geography (Point, 4326)");
+            b.Property(x => x.Payload).HasColumnType("jsonb");
+            b.Property(x => x.AccuracyM).HasPrecision(7, 2);
+            b.HasIndex(x => new { x.DeviceId, x.ClientRecordId }).IsUnique();
         });
 
         modelBuilder.ApplySnakeCaseNames();

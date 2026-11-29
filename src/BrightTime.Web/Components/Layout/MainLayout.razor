@@ -65,6 +65,14 @@
             {
                 <a href="/organiser/assets">@T["site.nav.assets"]</a>
             }
+            @if (user.HasPermission(Permissions.Field.Review))
+            {
+                <a href="/organiser/field">@T["site.nav.field"]</a>
+            }
+            @if (TrainingRoles.Any(user.IsInRole) || user.HasPermission(Permissions.Field.Review))
+            {
+                <a href="/field/supervising">@T["site.nav.field_supervising"]</a>
+            }
             @if (user.HasPermission(Permissions.Tenant.Settings))
             {
                 <a href="/organiser/wording">@T["site.nav.wording"]</a>

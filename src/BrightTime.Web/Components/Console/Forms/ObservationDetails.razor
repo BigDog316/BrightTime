@@ -1,0 +1,55 @@
+@* What a collector recorded (D138): the kind, the place, the features seen, the note, where and when, the photo, and whether it fell outside the assignment's neighbourhood. *@
+@using System.Globalization
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Field
+@using BrightTime.Web.Composition
+<p>
+    <strong>@T["field.kind." + Observation.Kind]</strong>
+    @if (Observation.Kind == FieldObservationKinds.NewAsset)
+    {
+        @(" · ")<bdi>@Observation.Name</bdi>@(Observation.AssetKind is { } k ? " (" + T["assets.kind." + k] + ")" : "")
+    }
+    else if (Observation.AssetId is { } asset)
+    {
+        @(" · ")<a href="/organiser/assets/@asset" dir="auto">@(Observation.AssetName ?? T["field.asset_gone"])</a>
+    }
+    · @T["field.review." + Observation.ReviewState]
+</p>
+<p class="note">
+    @T.Format("field.where", ("latitude", Degrees(Observation.Latitude)), ("longitude", Degrees(Observation.Longitude)))
+    @if (Observation.AccuracyM is { } m)
+    {
+        @(" · ")@T.Format("field.accuracy", ("metres", T.Number(Math.Round(m))))
+    }
+    · @T.Format("field.captured", ("date", T.DateShort(Observation.CapturedAt)))
+    @if (Observation.OutsideArea)
+    {
+        @(" · ")<strong>@T["field.outside"]</strong>
+    }
+</p>
+@if (Observation.Features.Count > 0)
+{
+    <p>@T["field.features_seen"] @string.Join(", ", Observation.Features.Select(f => Features?.GetValueOrDefault(f) ?? "?"))</p>
+}
+@if (Observation.Note is { Length: > 0 } note)
+{
+    <p dir="auto">@note</p>
+}
+@if (Observation.ReviewNote is { Length: > 0 } review)
+{
+    <p class="note" dir="auto">@T["field.review_note"] @review</p>
+}
+@if (Observation.HasPhoto)
+{
+    <img src="@FieldPhotoEndpoints.For(Observation.Id)" alt="@T["field.photo_alt"]" loading="lazy" width="320" />
+}
+
+@code {
+    [Parameter, EditorRequired] public ObservationView Observation { get; set; } = default!;
+
+    /// <summary>The <c>asset_feature</c> terms' names, by id.</summary>
+    [Parameter] public IReadOnlyDictionary<Guid, string>? Features { get; set; }
+
+    /// <summary>Five places: about a metre, as a phone's GPS is.</summary>
+    private static string Degrees(double d) => d.ToString("0.#####", CultureInfo.InvariantCulture);
+}

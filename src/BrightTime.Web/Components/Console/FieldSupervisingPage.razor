@@ -1,0 +1,60 @@
+@page "/field/supervising"
+@using BrightTime.Modules.Landscape.Assets
+@using BrightTime.Modules.Landscape.Field
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    The field assignments this person supervises (D138): each collector's neighbourhood, where the
+    assignment stands, and what they've recorded and how it was reviewed. To read, not to decide:
+    the county's organisers review.
+*@
+<PageTitle>@T["field.supervising_title"] · BrightTime</PageTitle>
+
+<h1>@T["field.supervising_title"]</h1>
+<p class="hint">@T["field.supervising_intro"]</p>
+
+@if (_supervised.Count == 0)
+{
+    <p>@T["field.supervising_none"]</p>
+}
+@foreach (SupervisedAssignment s in _supervised)
+{
+    <section class="card" aria-labelledby="sup-@s.Assignment.Id">
+        <h2 id="sup-@s.Assignment.Id" dir="auto">@s.Assignment.CampaignName · @HoodName(s.Assignment.NeighbourhoodId)</h2>
+        <p>@T["field.assignment." + s.Assignment.State] · @T.Format("field.observations_count", ("count", T.Number(s.Assignment.Observations)), ("pending", T.Number(s.Assignment.Pending)))</p>
+        @if (s.Observations.Count > 0)
+        {
+            <ul class="plain-list">
+                @foreach (ObservationView o in s.Observations)
+                {
+                    <li><ObservationDetails Observation="@o" Features="@_features" /></li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<SupervisedAssignment> _supervised = [];
+    private IReadOnlyList<NeighbourhoodShape> _hoods = [];
+    private Dictionary<Guid, string> _features = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _supervised = await Get<FieldWork>().SupervisingAsync(Actor);
+        _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
+        _features = (await Get<ITaxonomyQueries>().GetVocabularyAsync(AssetInventory.FeatureVocabulary, T.Locale.Code)).ToDictionary(t => t.Id, t => t.Name);
+    }
+
+    private string HoodName(Guid? id) => id is { } h ? _hoods.FirstOrDefault(x => x.Id == h)?.Name ?? "" : "";
+}

@@ -467,6 +467,10 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   account. Enrollment publishes `FamilyNamesChanged` when a member is added, changed or linked;
   on the worker, Learning makes a shown portfolio private if its name now carries one, and tells
   the young person why.
+- **The M6 report** ([m6-report.md](m6-report.md)), not yet signed off: both acceptance criteria
+  are met and tested, for the access mentors have: an active assignment is all of it, so a
+  suspended one is the whole of losing access. Open: mentors seeing named young people, mentor
+  feedback on challenges (from M5), a printable certificate, and Q10 for hours.
 - **Workforce notices** (D136):
   - Each morning at 06:30, county time, the worker warns adults whose training runs out within 30
     days, and tells those whose training has just run out, once each, in the inbox and by email.

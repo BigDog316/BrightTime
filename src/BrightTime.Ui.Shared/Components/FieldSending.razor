@@ -1,0 +1,88 @@
+@* What waits on the phone for field work (D139): the records and photos to send, the send button,
+   what the last send said, and anything the server refused. On both Field screens. *@
+@using BrightTime.Ui.Shared.Field
+@inject OfflineField Work
+
+<section class="sending">
+    @if (_message is not null)
+    {
+        <p role="status">@_message</p>
+    }
+
+    <ProblemNotice Problem="_stopped" />
+
+    @if (_pending > 0 || _photos > 0)
+    {
+        @if (_pending > 0)
+        {
+            <p>@T.Format("app.field.pending", ("count", _pending))</p>
+        }
+        @if (_photos > 0)
+        {
+            <p>@T.Format("app.field.photos_pending", ("count", _photos))</p>
+        }
+        <button type="button" class="primary" @onclick="SyncAsync" disabled="@_sending">@T["app.field.sync"]</button>
+    }
+
+    @if (_problems.Count > 0)
+    {
+        <h2>@T["app.field.problems"]</h2>
+        <ul>
+            @foreach (FieldProblem problem in _problems)
+            {
+                <li>
+                    <bdi>@problem.Label</bdi>@(problem.IsPhoto ? " (" + T["app.field.photo"] + ")" : ""):
+                    @Words.Problem(T, new ApiProblem(ApiProblem.Prefix + problem.Code, null, 400))
+                </li>
+            }
+        </ul>
+        <button type="button" @onclick="DismissAsync">@T["app.attendance.dismiss"]</button>
+    }
+</section>
+
+@code {
+    /// <summary>Told after a send, so the screen can show what the server now holds.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private int _pending;
+    private int _photos;
+    private IReadOnlyList<FieldProblem> _problems = [];
+    private string? _message;
+    private ApiProblem? _stopped;
+    private bool _sending;
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    /// <summary>Counts again, after the screen recorded or took something back.</summary>
+    public async Task RefreshAsync()
+    {
+        _pending = (await Work.QueueAsync()).Count;
+        _photos = (await Work.WaitingPhotosAsync()).Count;
+        _problems = await Work.ProblemsAsync();
+        StateHasChanged();
+    }
+
+    public async Task SyncAsync()
+    {
+        _sending = true;
+        FieldSyncSummary sent = await Work.SyncAsync();
+        _sending = false;
+        _stopped = sent.Stopped;
+        _message = sent switch
+        {
+            { SignedOut: true } => T["app.field.signed_out"],
+            { Offline: true } => T["app.field.offline"],
+            { Stopped: not null } => null,
+            { Photos: > 0 } => T.Format("app.field.synced", ("count", sent.Sent)) + " " + T.Format("app.field.synced_photos", ("count", sent.Photos)),
+            _ => T.Format("app.field.synced", ("count", sent.Sent)),
+        };
+        await RefreshAsync();
+        await Changed.InvokeAsync();
+    }
+
+    private async Task DismissAsync()
+    {
+        await Work.DismissProblemsAsync();
+        await RefreshAsync();
+    }
+}

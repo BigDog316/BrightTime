@@ -45,7 +45,10 @@
     </dict>
     <!-- "Near me" only, when tapped. No background location (docs/plan/06). -->
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>To find activities near you when you tap "near me". Your location stays on your phone.</string>
+    <string>To find activities near you when you tap "near me", and to record where a place is when you save it for field work.</string>
+    <!-- Field collection (D139): a photo of a place, when the collector takes one. -->
+    <key>NSCameraUsageDescription</key>
+    <string>To take a photo of a place you record for field work.</string>
     <!-- The web hands an external sign-in back here (D41). -->
     <key>CFBundleURLTypes</key>
     <array>

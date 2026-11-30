@@ -1,8 +1,10 @@
 @page "/"
 @* Signed in: the person's feed, each card saying why it was shown (D33). Signed out: what
    starts soonest, and the way in. *@
+@using BrightTime.Ui.Shared.Field
 @inject BrightTimeApi Api
 @inject AppSession Session
+@inject OfflineField Field
 
 <h1>@(Session.IsSignedIn ? T["home.featured"] : T["home.find"])</h1>
 
@@ -20,6 +22,15 @@ else if (_noInterests)
     <div class="notice">
         <p>@T["app.home.add_interests"]</p>
         <a class="button" href="interests">@T["app.interests.title"]</a>
+    </div>
+}
+
+@if (_fieldOpen > 0 || _fieldWaiting > 0)
+{
+    @* Field work (D139): open assignments, or records still on the phone. *@
+    <div class="notice">
+        <p>@(_fieldOpen > 0 ? T.Format("app.home.field", ("count", _fieldOpen)) : T.Format("app.field.pending", ("count", _fieldWaiting)))</p>
+        <a class="button" href="field">@T["app.field.title"]</a>
     </div>
 }
 
@@ -53,6 +64,8 @@ else if (_items is not null)
     private ApiProblem? _problem;
     private bool _noInterests;
     private bool _loading;
+    private int _fieldOpen;
+    private int _fieldWaiting;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -69,6 +82,12 @@ else if (_items is not null)
         if (Session.IsSignedIn && await Api.InterestsAsync() is { IsSuccess: true, Value: { Count: 0 } })
         {
             _noInterests = true;
+        }
+
+        if (Session.IsSignedIn)
+        {
+            _fieldOpen = (await Api.FieldAssignmentsAsync()).Value?.Count(a => a.IsOpen) ?? 0;
+            _fieldWaiting = (await Field.QueueAsync()).Count;
         }
     }
 

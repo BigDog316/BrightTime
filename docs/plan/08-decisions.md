@@ -5382,6 +5382,124 @@ Tests:
   supervisor pages, and a provider's admin refused.
 - `RolePermissionTests`, `SchemaDriftTests` and `ConsoleRouteMatrixTests` (`CampaignId`).
 
+### D139 — Field capture in the app: assignments offline, places recorded without a signal, sealed, sent once (**proposed**)
+
+M7's third slice, and the app side of D138. The server had the bundle, the idempotent batch and the
+photo route; the app had the sealed store and the offline roster (D52) to build on. Sam chose on
+2026-11-30:
+- records need a session, and the queue is kept across signing out;
+- the camera, with the photo made smaller on the phone;
+- a Home card and Field pages;
+- unit tests and an emulator walk.
+
+- **Field work** (`/field`, linked from **Account**, and a card on **Home** while the person has an
+  open assignment or records waiting):
+  - With a signal, the server's list of the person's assignments, each marked when it's on the
+    phone. Without one, the assignments on the phone.
+  - Packs the server no longer takes records for (sent in, accepted, or the campaign not active)
+    are let go once nothing for them waits.
+- **One assignment** (`/field/{id}`):
+  - **What it is:** the campaign, the neighbourhood, its state and end date, the organiser's note
+    when it was sent back, and the protocol under **What to do, and how to stay safe**.
+  - **Take it onto this phone:** saves the bundle (D138) for working without a signal, replacing an
+    earlier copy. The neighbourhood's outline isn't drawn yet (Q7): its rings come from the server
+    as empty points and the app ignores them.
+  - **Record a place:** a place not on the list (its name and a kind the campaign looks for), one
+    on the list as it is, or one that has closed. Places on the list are found by name or address,
+    and **Nearest first** sorts them by distance worked out on the phone. Then the features there
+    (not for a closure), a note (asking for no names), and a photo.
+  - **Where:** the position is asked for only when the collector saves: the when-in-use permission
+    and the best fix the phone gives in 15 seconds, with its accuracy to a tenth of a metre. No fix,
+    no record (**The phone couldn't find where you are**). Nothing tracks the collector (T15).
+  - **A photo** is required when the campaign needs one, except for a closure. Without a camera the
+    app says so and the record can't be saved. The camera's picture is no larger than 2,048 pixels
+    on its long side, compressed on the phone (quality 80), and without its metadata, so no
+    position or device details ride along. MAUI's own `MediaPickerOptions` (.NET 10) does this: no
+    new package. The camera's file is deleted at once; the sealed copy is the one kept. The server
+    still scans it and makes it again (D123).
+  - **Waiting on this phone:** the records not yet sent, each of which can be taken back (with its
+    photo).
+  - **Send now:** sends the records, then the photos; **Not taken** lists what the server refused,
+    in the app's words for its code.
+  - **I've finished:** shown with a signal once nothing for the assignment waits on the phone; it
+    submits the assignment.
+  - **Sent, and what the county made of it:** the server's records of the assignment with each one's
+    review and note.
+- **On the phone** (`OfflineField`, in `BrightTime.Ui.Shared.Field`):
+  - **Sealed:** everything is in the sealed store (D52): the packs, the queue, the photos waiting
+    and the problems, and each photo as its own document. Storage holds only ciphertext: no place,
+    neighbourhood or photo bytes are readable.
+  - **Per collector:** documents are named by the signed-in person's id (`field.{id}.queue` and so
+    on). Signed out, nothing is shown or sent, and the documents stay. Someone else signing in on the
+    phone sees and sends none of them; the collector's next session sends them. A young person is
+    signed out at every app start, so they sign in again to send.
+  - **Sending:** under the phone's own field device id (secret `brighttime.field_device`, `app-` and
+    a GUID), never the sign-in one. Records go 100 at a time, each with its own client id:
+    - `created` and `duplicate` leave the queue, and a photo then waits for its observation;
+    - `refused` becomes a problem, and its photo is deleted;
+    - a record with no answer stays.
+
+    The documents are saved after each batch, so a send cut short loses nothing it learned, and a
+    batch whose answer was lost goes again and comes back `duplicate`. Photos follow, one by one:
+    `field.photo_taken` (it's there already) counts as sent, and another refusal (a guardian's
+    media consent missing) becomes a problem. No signal stops the send and keeps everything. A
+    whole batch refused for another reason (signed out on the server, say) stops it and is shown.
+  - One send at a time: a gate keeps a record saved mid-send from being lost.
+- **On the device** (`BrightTime.Mobile`):
+  - `IFieldLocation` (`DeviceFieldLocation`, best accuracy, foreground) beside the coarse
+    `ILocationProvider` of "near me";
+  - `IPhotoCapture` (`DevicePhotoCapture`);
+  - `IBlobStore.DeleteAsync` and `SealedStore.DeleteAsync`, for one document;
+  - Android: `ACCESS_FINE_LOCATION`, `CAMERA`, both features optional, and the `IMAGE_CAPTURE`
+    query. iOS: `NSCameraUsageDescription`, and the location reason now names field work.
+- **Found on the walk, fixed here: the app froze offline on Android.** With no network at all
+  (airplane mode), Android's HTTP handler fails with a `System.Net.WebException` ("Failed to
+  connect"), not the `HttpRequestException` the shared client treats as offline. It escaped the
+  page, stopped the Blazor renderer, and every screen, Search included, hung on "Loading…". The
+  Android host's client now has a `JavaFailures` handler that turns `WebException` and Java's
+  `IOException` into `HttpRequestException`, so every screen gets its offline message.
+- **Pushback, kept as it is:** a revoked attendance device (D52) wipes the whole sealed store, field
+  records included. The phone is presumed lost, so what it held must not stay readable; a collector
+  would record those places again.
+- **Not in this:**
+  - a map of the neighbourhood and its places (Q7);
+  - the other observation kinds (`update_asset`, `duplicate`, `feature_note`);
+  - sending in the background or on a schedule: the collector taps **Send now**;
+  - a lock for field packs after a long time offline (the roster's 72 hours): a pack holds the
+    county's public inventory and the collector's own records, not other people's.
+
+No schema change. 50 catalogue keys in six languages, as drafts.
+Tests:
+- `OfflineFieldTests`:
+  - thirty places recorded without a signal (new, a confirmation and a closure, two with photos),
+    sealed, nothing sent offline, the batch taken and its answer lost, then sent again all
+    duplicates with nothing twice, and the two photos following;
+  - drafts that don't fit the pack refused, a record taken back with its photo, 101 records as 100
+    then 1, a refused record and a refused photo kept to look at, a photo already there counted as
+    sent;
+  - a record waiting while signed out, unseen and unsent by someone else on the phone, then sent
+    by its collector;
+  - the screens: the assignment with its protocol, form, waiting record and the county's decision,
+    the list from the phone without a signal, and the Home card.
+- Walked on the Android emulator (Pixel 7, API 36) against the compose stack, run as a separate
+  project (`brighttime-walk`, a fresh volume, no ClamAV: the image isn't on this machine and pulling
+  it needs approval, so photos weren't virus-scanned on the walk). A 16-year-old collector:
+  - saw the Home card, opened Field work and the assignment, and took it onto the phone;
+  - in airplane mode, recorded a new place with a camera photo, confirmed a listed one (Nearest
+    first put the one 60 m away above the one 400 m away) with a photo, and recorded a closure,
+    granting the camera and precise location "only this time";
+  - storage held only ciphertext (no names, no JPEG markers), and the camera's own file was gone;
+  - Send now without a signal said so and kept all three;
+  - signed out by an app restart, the records waited, and came back after signing in;
+  - with a signal, Send now sent 3 records and 2 photos. The server had the emulator's fix at 5 m
+    accuracy, the `app-` device id and both photos. The console showed each photo, re-encoded
+    without EXIF;
+  - the organiser accepted the new place (a proposed asset) and asked for a follow-up on the
+    closure; the app showed Accepted, Needs a follow-up with the note, and Waiting for review;
+  - I've finished submitted it.
+
+  The walk's seed has no `asset_feature` terms, so the features list didn't show there.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

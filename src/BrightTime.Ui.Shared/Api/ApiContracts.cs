@@ -107,6 +107,51 @@ public sealed record TokenPair(string AccessToken, string TokenType, int Expires
 
 public sealed record MeOrganisation(Guid OrganisationId, string Role);
 
+// ---- field collection (D138, D139) -----------------------------------------------------------
+
+/// <summary>
+/// One of a collector's field assignments: a campaign, a neighbourhood, and how it stands
+/// (<c>assigned</c>, <c>in_progress</c>, <c>submitted</c>, <c>accepted</c> or <c>returned</c>).
+/// </summary>
+public sealed record FieldAssignment(
+    Guid Id, Guid CampaignId, string CampaignName, string CampaignStatus, Guid? NeighbourhoodId, string State,
+    DateTimeOffset AssignedAt, DateTimeOffset? SubmittedAt, DateTimeOffset? CompletedAt, string? ReviewNote, int Observations, int Pending)
+{
+    /// <summary>Whether the server takes observations for it: an active campaign, and not sent in or accepted.</summary>
+    public bool IsOpen => CampaignStatus == "active" && State is "assigned" or "in_progress" or "returned";
+
+    /// <summary>Whether the collector may say it's done.</summary>
+    public bool CanSubmit => CampaignStatus == "active" && State is "in_progress" or "returned";
+}
+
+/// <summary>The neighbourhood an assignment covers. Its outline isn't drawn on the phone yet.</summary>
+public sealed record FieldArea(Guid Id, string Code, string Name, double CentroidLongitude, double CentroidLatitude);
+
+/// <summary>A place already in the inventory, to confirm rather than add again.</summary>
+public sealed record FieldAsset(Guid Id, string Kind, string Name, string? Address, double Latitude, double Longitude, string Status);
+
+/// <summary>A feature a collector can tick.</summary>
+public sealed record FieldFeature(Guid Id, string Code, string Name);
+
+/// <summary>What the phone takes into the field for one assignment (D138).</summary>
+public sealed record FieldBundle(
+    FieldAssignment Assignment, string? Protocol, IReadOnlyList<string> TargetKinds, bool RequiresPhoto, DateOnly? EndsOn,
+    FieldArea? Area, IReadOnlyList<FieldAsset> Assets, IReadOnlyList<FieldFeature> Features, IReadOnlyList<string> Kinds);
+
+/// <summary>An observation as the phone sends it, under its own id, so sending it twice changes nothing.</summary>
+public sealed record FieldObservationInput(
+    Guid ClientRecordId, Guid AssignmentId, string Kind, Guid? AssetId, string? AssetKind, string? Name, IReadOnlyList<Guid> Features,
+    string? Note, double Latitude, double Longitude, decimal? AccuracyM, DateTimeOffset CapturedAt);
+
+/// <summary>What became of one sent observation: <c>created</c>, <c>duplicate</c> or <c>refused</c> (with the error code).</summary>
+public sealed record FieldSyncOutcome(Guid ClientRecordId, Guid? Id, string Status, string? Code);
+
+/// <summary>An observation as the server holds it, with its review. The collector isn't named.</summary>
+public sealed record FieldObservation(
+    Guid Id, Guid? AssignmentId, string CampaignName, string Kind, Guid? AssetId, string? AssetName, string? AssetKind, string? Name,
+    IReadOnlyList<Guid> Features, string? Note, double Latitude, double Longitude, decimal? AccuracyM, DateTimeOffset CapturedAt,
+    bool HasPhoto, string ReviewState, string? ReviewNote, bool OutsideArea);
+
 // ---- attendance (D49, D51, D52) --------------------------------------------------------------
 
 /// <summary>One meeting of one of an organisation's listings: a roster a staff member can take.</summary>

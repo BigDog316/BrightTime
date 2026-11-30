@@ -19,6 +19,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<IOfflineStore, DeviceOfflineStore>();
         builder.Services.AddSingleton<IBlobStore, DeviceBlobStore>();
         builder.Services.AddSingleton<ILocationProvider, DeviceLocation>();
+        builder.Services.AddSingleton<IFieldLocation, DeviceFieldLocation>();
+        builder.Services.AddSingleton<IPhotoCapture, DevicePhotoCapture>();
         builder.Services.AddSingleton<IShareService, DeviceShare>();
         builder.Services.AddSingleton<IFileShare, DeviceFileShare>();
         builder.Services.AddSingleton<IExternalLauncher, DeviceLauncher>();

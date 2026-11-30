@@ -79,6 +79,8 @@ public static class AppServices
         services.TryAddSingleton<IBlobStore, MemoryBlobStore>();
         services.TryAddSingleton<IFileShare, MemoryFileShare>();
         services.TryAddSingleton<ILocationProvider, NoLocation>();
+        services.TryAddSingleton<IFieldLocation, NoFieldLocation>();
+        services.TryAddSingleton<IPhotoCapture, NoPhotoCapture>();
         services.TryAddSingleton<IPushRegistrar, NoPush>();
         services.TryAddSingleton<IPasskeyAuthenticator, NoPasskeys>();
         services.TryAddSingleton<IExternalAuthenticator, NoExternalAuthenticator>();
@@ -98,6 +100,7 @@ public static class AppServices
         services.AddSingleton<PendingConsent>();
         services.AddSingleton<SealedStore>();
         services.AddSingleton<OfflineRoster>();
+        services.AddSingleton<Field.OfflineField>();
         return services;
     }
 

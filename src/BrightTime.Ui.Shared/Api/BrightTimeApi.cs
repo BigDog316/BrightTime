@@ -348,6 +348,37 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
 
     // ---- plumbing ------------------------------------------------------------------------------
 
+    // ---- field collection (D138, D139) ---------------------------------------------------------
+
+    /// <summary>The signed-in person's field assignments, open ones first.</summary>
+    public Task<ApiResult<IReadOnlyList<FieldAssignment>>> FieldAssignmentsAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<FieldAssignment>>("field/assignments", signedIn: true, ct);
+
+    /// <summary>What to take into the field for one assignment.</summary>
+    public Task<ApiResult<FieldBundle>> FieldBundleAsync(Guid assignment, CancellationToken ct = default) =>
+        GetAsync<FieldBundle>($"field/assignments/{assignment:D}/bundle", signedIn: true, ct);
+
+    /// <summary>What the server holds of one assignment's observations, with each one's review.</summary>
+    public Task<ApiResult<IReadOnlyList<FieldObservation>>> FieldObservationsAsync(Guid assignment, CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<FieldObservation>>($"field/assignments/{assignment:D}/observations", signedIn: true, ct);
+
+    /// <summary>Sends up to 100 observations under this phone's field device id; each is answered on its own.</summary>
+    public Task<ApiResult<IReadOnlyList<FieldSyncOutcome>>> SyncFieldAsync(string deviceId, IReadOnlyList<FieldObservationInput> observations, CancellationToken ct = default) =>
+        SendAsync<IReadOnlyList<FieldSyncOutcome>>(HttpMethod.Post, "field/observations/batch", new { deviceId, observations }, signedIn: true, ct);
+
+    /// <summary>A sent observation's photo, the JPEG as the body. Once only: a second is <c>field.photo_taken</c>.</summary>
+    public Task<ApiResult> FieldPhotoAsync(Guid observation, byte[] jpeg, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"field/observations/{observation:D}/photo", (Func<HttpContent>)(() =>
+        {
+            ByteArrayContent bytes = new(jpeg);
+            bytes.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            return bytes;
+        }), signedIn: true, ct);
+
+    /// <summary>Says an assignment is done; it waits for the county's organisers.</summary>
+    public Task<ApiResult> SubmitFieldAssignmentAsync(Guid assignment, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"field/assignments/{assignment:D}/submit", null, signedIn: true, ct);
+
     // ---- attendance (D49, D51, D52) ----------------------------------------------------------
 
     /// <summary>The organisation's meetings around today, for a staff member to pick a roster.</summary>

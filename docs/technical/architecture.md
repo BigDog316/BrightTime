@@ -79,7 +79,7 @@ migrations-history table name). Other modules see it only through its `.Contract
 | Community | `community` | Conversations, messages, broadcasts, screening holds (M3); the moderation queue for held messages (D114) and reported messages (D115). Spaces and posts are M5 | Messaging, reports and moderation of messages built |
 | Learning | `learning` | Learner profiles, participation, issuers and keys, badge classes and assertions, playlists and progress, unlock rules (D65 to D67). Goals, skills, projects and exports to come | Partly built |
 | Workforce | `workforce` | Mentor profiles and availability (D129); training courses, requirements and progress (D130); the gig board's gigs and applications (D131); assignments behind clearance and training, with a nightly sweep on the worker (D132); hours logged and approved (D133); the curriculum library, vetted by the county and adopted for listings (D134); courses awarding the county's badge, which Learning signs on the worker (D135); a morning sweep on the worker for training running out and hours waiting (D136). It reads Opportunities' contracts for listings | Mentors, training, gigs, assignments, hours and curriculum built |
-| Landscape | `landscape` | The asset inventory: entered, imported, verified, merged, with reviewed photos (D137); field campaigns, supervised assignments, offline bundles, idempotent sync and review (D138). The app's capture, surveys and the supply-and-need layers to come | Assets and field collection's server built |
+| Landscape | `landscape` | The asset inventory: entered, imported, verified, merged, with reviewed photos (D137); field campaigns, supervised assignments, offline bundles, idempotent sync and review (D138), captured in the app (D139). Surveys and the supply-and-need layers to come | Assets and field collection built |
 | Analytics, Integrations | `analytics`, `integration` | Suppressed rollups; external systems | Schema only |
 
 **Dependencies.** A module may reference the contracts of the modules beneath it in this order,
@@ -217,6 +217,9 @@ client are in `BrightTime.Ui.Shared`, which runs and is tested without a device.
 - The offline roster (D52) seals marks with AES-GCM under a key in the keychain, syncs them once
   through `/org/{orgId}/attendance/batch`, locks after 72 hours without contact, and wipes itself
   when the server says the device is revoked.
+- Field capture (D139) keeps a collector's packs, records and photos in the same sealed store,
+  named by their account, sends them through `/field/observations/batch` 100 at a time under a
+  field device id of its own, and takes the position only when a record is saved.
 - Debug builds talk to `http://10.0.2.2:8000/api/v1/` as `kettle.localhost`, which is the
   compose stack seen from the Android emulator.
 

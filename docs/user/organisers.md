@@ -343,7 +343,9 @@ phones, which work without a signal and sync later.
 - When a collector submits their assignment, **Accept** it, or **Send it back** with what's left to
   do.
 
-Supervisors see their collectors' work at **Field work I supervise**.
+Supervisors see their collectors' work at **Field work I supervise**. Collectors use **Field
+work** in the app: they take the assignment onto their phone, record places without a signal, and
+send them when they have one.
 
 ## Curriculum vetting
 

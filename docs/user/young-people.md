@@ -227,6 +227,22 @@ far along you are, then others to try.
 - Some programs are open only to people who hold a certain badge, or who have completed a certain
   playlist. The program's page says so before you apply.
 
+## Field work (app)
+
+If your county asks you to help find the places young people can use, an organiser assigns you to a
+neighbourhood with a supervisor, and it shows in **Field work** (in **Account**, and on **Home**).
+- Open the assignment and read **What to do, and how to stay safe**. Stay with your supervisor.
+- Tap **Take it onto this phone** while you have a signal. After that it works without one.
+- At each place, tap **Record a place**: a place that isn't on the list (give its name and kind),
+  one on the list as it is, or one that has closed. Tick what's there, add a note if it helps (no
+  names of people), and take a photo of the place, not of people. Stand at the place when you tap
+  **Save on this phone**: the phone records where the place is, and nothing about where you go.
+- What you've recorded waits on the phone, locked, until you tap **Send now** with a signal. You
+  can take a record back before it's sent. If you sign out, it waits for you: nobody else signing
+  in on the phone sees it.
+- When you've finished, tap **I've finished**. You'll see what the county made of each place, and
+  a note if it needs another look.
+
 ## Taking it with you (app)
 
 At the bottom of **Your portfolio**, *Take it with you* makes a file of your portfolio. Tap one,

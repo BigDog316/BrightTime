@@ -1,0 +1,399 @@
+@page "/field/{Id:guid}"
+@* One field assignment (D139): the campaign's protocol, taking it onto the phone, recording places
+   with or without a signal (a new place, one seen as it is, or one found closed), a photo shrunk on
+   the phone, sending, saying it's done, and what the county's organisers made of each record. Only
+   the place's position is kept, taken when the collector saves. *@
+@using BrightTime.Ui.Shared.Field
+@inject OfflineField Work
+@inject BrightTimeApi Api
+@inject AppSession Session
+@inject IFieldLocation Location
+@inject IPhotoCapture Camera
+
+<p><a href="field">@T["app.field.back"]</a></p>
+
+@if (Session.Me is null)
+{
+    <h1>@T["app.field.title"]</h1>
+    <p>@T["app.field.signed_out"]</p>
+    <a class="button primary" href="sign-in">@T["account.sign_in.title"]</a>
+}
+else if (_bundle is null)
+{
+    <h1>@T["app.field.title"]</h1>
+    @if (_problem is null)
+    {
+        <Busy />
+    }
+    else
+    {
+        <ProblemNotice Problem="_problem" Retry="LoadAsync" />
+    }
+}
+else
+{
+    FieldAssignment current = Current!;
+    <h1 dir="auto">@current.CampaignName</h1>
+    <p>
+        @if (_bundle.Area is { } area)
+        {
+            <bdi>@area.Name</bdi>@(" · ")
+        }
+        @T["field.assignment." + current.State]
+        @if (_bundle.EndsOn is { } ends)
+        {
+            @(" · ")@T.Format("app.field.ends", ("date", T.DateShort(ends)))
+        }
+    </p>
+    @if (current.ReviewNote is { Length: > 0 } returned && current.State == "returned")
+    {
+        <div class="notice"><p dir="auto">@T["field.review_note"] @returned</p></div>
+    }
+
+    @if (_bundle.Protocol is { Length: > 0 } protocol)
+    {
+        <h2>@T["app.field.protocol"]</h2>
+        <p dir="auto" style="white-space: pre-line">@protocol</p>
+    }
+
+    @if (_pack is null)
+    {
+        @if (current.IsOpen)
+        {
+            <p>@T["app.field.take_intro"]</p>
+            <ProblemNotice Problem="_takeProblem" />
+            <button type="button" class="primary" @onclick="TakeAsync">@T["app.field.take"]</button>
+        }
+    }
+    else if (current.IsOpen)
+    {
+        <h2>@T["app.field.record"]</h2>
+        @if (_saved is not null)
+        {
+            <p role="status">@_saved</p>
+        }
+
+        <fieldset>
+            <legend>@T["app.field.what"]</legend>
+            @foreach (string kind in Kinds)
+            {
+                <label><input type="radio" name="kind" value="@kind" checked="@(_kind == kind)" @onchange="() => Choose(kind)" /> @T["app.field.kind." + kind]</label>
+            }
+        </fieldset>
+
+        @if (_kind == NewAsset)
+        {
+            <label>@T["app.field.name"] <input @bind="_name" maxlength="@OfflineField.MaxName" dir="auto" /></label>
+            <label>
+                @T["app.field.place_kind"]
+                <select @bind="_assetKind">
+                    <option value="">@T["app.field.choose"]</option>
+                    @foreach (string k in _bundle.Kinds)
+                    {
+                        <option value="@k">@T["assets.kind." + k]</option>
+                    }
+                </select>
+            </label>
+        }
+        else
+        {
+            <label>@T["app.field.find"] <input type="search" @bind="_filter" @bind:event="oninput" dir="auto" /></label>
+            <button type="button" class="link" @onclick="NearestFirstAsync">@T["app.field.nearest"]</button>
+            @if (Matching.Count == 0)
+            {
+                <p>@T["app.field.no_places"]</p>
+            }
+            else
+            {
+                <fieldset>
+                    <legend>@T["app.field.which"]</legend>
+                    @foreach (FieldAsset asset in Matching)
+                    {
+                        <label @key="asset.Id">
+                            <input type="radio" name="asset" checked="@(_assetId == asset.Id)" @onchange="() => _assetId = asset.Id" />
+                            <bdi>@asset.Name</bdi>@(asset.Address is { } address ? " · " + address : "")
+                        </label>
+                    }
+                </fieldset>
+            }
+        }
+
+        @if (_kind != Closed && _bundle.Features.Count > 0)
+        {
+            <fieldset>
+                <legend>@T["app.field.features"]</legend>
+                @foreach (FieldFeature feature in _bundle.Features)
+                {
+                    <label @key="feature.Id"><input type="checkbox" checked="@_features.Contains(feature.Id)" @onchange="() => Toggle(feature.Id)" /> @feature.Name</label>
+                }
+            </fieldset>
+        }
+
+        <label>@T["app.field.note"] <textarea @bind="_note" maxlength="@OfflineField.MaxNote" rows="3" dir="auto"></textarea></label>
+
+        @if (Camera.IsSupported)
+        {
+            @if (_photo is null)
+            {
+                <button type="button" @onclick="PhotoAsync">@T["app.field.take_photo"]</button>
+            }
+            else
+            {
+                <p>@T["app.field.photo_ready"] <button type="button" class="link" @onclick="() => _photo = null">@T["app.field.photo_remove"]</button></p>
+            }
+        }
+        @if (PhotoNeeded)
+        {
+            <p class="note">@(Camera.IsSupported ? T["app.field.photo_needed"] : T["app.field.no_camera"])</p>
+        }
+
+        <p class="note">@T["app.field.position_note"]</p>
+        @if (_formProblem is not null)
+        {
+            <p class="notice error" role="alert">@_formProblem</p>
+        }
+        <button type="button" class="primary" @onclick="SaveAsync" disabled="@_saving">@T["app.field.save"]</button>
+    }
+
+    <FieldSending @ref="_sending" Changed="LoadOnlineAsync" />
+
+    @if (_waiting.Count > 0)
+    {
+        <h2>@T["app.field.on_phone_records"]</h2>
+        <ul>
+            @foreach (FieldRecord record in _waiting)
+            {
+                <li @key="record.ClientRecordId">
+                    <bdi>@record.Label</bdi> · @T["field.kind." + record.Kind]@(record.HasPhoto ? " · " + T["app.field.photo"] : "")
+                    <button type="button" class="link" @onclick="() => ForgetAsync(record)">@T["app.field.forget"]</button>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (current.CanSubmit && _online is not null && _waiting.Count == 0 && !_photosWaiting)
+    {
+        <h2>@T["app.field.finish"]</h2>
+        <p>@T["app.field.finish_intro"]</p>
+        <ProblemNotice Problem="_submitProblem" />
+        <button type="button" @onclick="SubmitAsync">@T["app.field.submit"]</button>
+    }
+
+    @if (_observations is { Count: > 0 } sent)
+    {
+        <h2>@T["app.field.sent"]</h2>
+        <ul>
+            @foreach (FieldObservation o in sent)
+            {
+                <li @key="o.Id">
+                    <bdi>@(o.Name ?? o.AssetName ?? T["field.asset_gone"])</bdi> · @T["field.kind." + o.Kind] · @T.DateShort(o.CapturedAt)
+                    <br /><strong>@T["field.review." + o.ReviewState]</strong>
+                    @if (o.ReviewNote is { Length: > 0 } note)
+                    {
+                        <span dir="auto"> · @note</span>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private const string NewAsset = "new_asset";
+    private const string Confirm = "confirm_asset";
+    private const string Closed = "asset_closed";
+    private static readonly string[] Kinds = [NewAsset, Confirm, Closed];
+
+    [Parameter] public Guid Id { get; set; }
+
+    private FieldPack? _pack;
+    private FieldBundle? _bundle;
+    private FieldAssignment? _online;
+    private IReadOnlyList<FieldObservation>? _observations;
+    private IReadOnlyList<FieldRecord> _waiting = [];
+    private bool _photosWaiting;
+    private ApiProblem? _problem;
+    private ApiProblem? _takeProblem;
+    private ApiProblem? _submitProblem;
+    private FieldSending? _sending;
+
+    private string _kind = NewAsset;
+    private string _name = "";
+    private string _assetKind = "";
+    private Guid? _assetId;
+    private string _filter = "";
+    private GeoFix? _near;
+    private readonly HashSet<Guid> _features = [];
+    private string _note = "";
+    private byte[]? _photo;
+    private string? _formProblem;
+    private string? _saved;
+    private bool _saving;
+
+    /// <summary>The server's view when there's a signal, else the pack's.</summary>
+    private FieldAssignment? Current => _online ?? _bundle?.Assignment;
+
+    private bool PhotoNeeded => _bundle is { RequiresPhoto: true } && _kind != Closed && _photo is null;
+
+    /// <summary>The places that match what's typed, nearest first once the collector asked; thirty at most.</summary>
+    private List<FieldAsset> Matching
+    {
+        get
+        {
+            IEnumerable<FieldAsset> found = (_bundle?.Assets ?? []).Where(a =>
+                _filter.Trim().Length == 0 || a.Name.Contains(_filter.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                || (a.Address?.Contains(_filter.Trim(), StringComparison.CurrentCultureIgnoreCase) ?? false));
+            found = _near is { } here
+                ? found.OrderBy(a => Nearest.Metres(new GeoPoint(here.Latitude, here.Longitude), new GeoPoint(a.Latitude, a.Longitude)))
+                : found.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase);
+            return [.. found.Take(30)];
+        }
+    }
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (Session.Me is null)
+        {
+            return;
+        }
+
+        _problem = null;
+        _pack = await Work.PackAsync(Id);
+        _bundle = _pack?.Bundle;
+        await LoadOnlineAsync();
+        await RefreshWaitingAsync();
+    }
+
+    /// <summary>How the assignment stands on the server, and what it holds of it; nothing without a signal.</summary>
+    private async Task LoadOnlineAsync()
+    {
+        ApiResult<IReadOnlyList<FieldAssignment>> mine = await Api.FieldAssignmentsAsync();
+        _online = mine.Value?.FirstOrDefault(a => a.Id == Id);
+        if (_bundle is null)
+        {
+            ApiResult<FieldBundle> bundle = mine.IsSuccess ? await Api.FieldBundleAsync(Id) : ApiResult<FieldBundle>.Failure(mine.Problem!);
+            _bundle = bundle.Value;
+            _problem = bundle.Problem;
+        }
+
+        _observations = mine.IsSuccess ? (await Api.FieldObservationsAsync(Id)).Value : null;
+        await RefreshWaitingAsync();
+    }
+
+    private async Task RefreshWaitingAsync()
+    {
+        _waiting = [.. (await Work.QueueAsync()).Where(r => r.AssignmentId == Id)];
+        _photosWaiting = (await Work.WaitingPhotosAsync()).Any(p => p.AssignmentId == Id);
+        if (_sending is not null)
+        {
+            await _sending.RefreshAsync();
+        }
+    }
+
+    private async Task TakeAsync()
+    {
+        ApiResult<FieldPack> taken = await Work.TakeOfflineAsync(Id);
+        _takeProblem = taken.Problem;
+        if (taken.Value is { } pack)
+        {
+            _pack = pack;
+            _bundle = pack.Bundle;
+        }
+    }
+
+    private void Choose(string kind)
+    {
+        _kind = kind;
+        _formProblem = null;
+        _saved = null;
+    }
+
+    private void Toggle(Guid feature)
+    {
+        if (!_features.Remove(feature))
+        {
+            _features.Add(feature);
+        }
+    }
+
+    private async Task NearestFirstAsync()
+    {
+        _near = await Location.FixAsync();
+        _formProblem = _near is null ? T["app.field.no_position"] : null;
+    }
+
+    private async Task PhotoAsync()
+    {
+        _photo = await Camera.TakeAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        _saved = null;
+        _formProblem = Check();
+        if (_formProblem is not null)
+        {
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            if (await Location.FixAsync() is not { } fix)
+            {
+                _formProblem = T["app.field.no_position"];
+                return;
+            }
+
+            FieldDraft draft = new(Id, _kind, _kind == NewAsset ? null : _assetId, _kind == NewAsset ? _assetKind : null,
+                _kind == NewAsset ? _name : null, _kind == Closed ? [] : [.. _features], _note);
+            if (await Work.RecordAsync(draft, fix, _photo) is not { } record)
+            {
+                _formProblem = T["app.field.incomplete"];
+                return;
+            }
+
+            _saved = T.Format("app.field.saved", ("name", record.Label));
+            _name = "";
+            _assetKind = "";
+            _assetId = null;
+            _features.Clear();
+            _note = "";
+            _photo = null;
+            await RefreshWaitingAsync();
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    /// <summary>What's missing before a record can be saved, in the collector's words, or null.</summary>
+    private string? Check()
+    {
+        if (_kind == NewAsset ? _name.Trim().Length == 0 || _assetKind.Length == 0 : _assetId is null)
+        {
+            return T["app.field.incomplete"];
+        }
+
+        return PhotoNeeded ? T[Camera.IsSupported ? "app.field.photo_needed" : "app.field.no_camera"] : null;
+    }
+
+    private async Task ForgetAsync(FieldRecord record)
+    {
+        await Work.ForgetAsync(record.ClientRecordId);
+        await RefreshWaitingAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        ApiResult done = await Api.SubmitFieldAssignmentAsync(Id);
+        _submitProblem = done.Problem;
+        if (done.IsSuccess)
+        {
+            await LoadOnlineAsync();
+        }
+    }
+}

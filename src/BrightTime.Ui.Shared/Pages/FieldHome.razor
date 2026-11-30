@@ -1,0 +1,89 @@
+@page "/field"
+@* Field work (D139): the collector's assignments, taken onto the phone, recorded without a signal,
+   and sent when there is one. Records wait sealed on the phone for their collector's session. *@
+@using BrightTime.Ui.Shared.Field
+@inject OfflineField Work
+@inject BrightTimeApi Api
+@inject AppSession Session
+
+<h1>@T["app.field.title"]</h1>
+
+@if (Session.Me is null)
+{
+    <p>@T["app.field.signed_out"]</p>
+    <a class="button primary" href="sign-in">@T["account.sign_in.title"]</a>
+}
+else
+{
+    <p class="lead">@T["app.field.intro"]</p>
+    <FieldSending @ref="_sending" Changed="LoadAsync" />
+
+    @if (_offline)
+    {
+        <p role="status">@T["app.field.offline_list"]</p>
+    }
+    else
+    {
+        <ProblemNotice Problem="_problem" Retry="LoadAsync" />
+    }
+
+    @if (_assignments is null && _problem is null && !_offline)
+    {
+        <Busy />
+    }
+    else if (Listed.Count == 0)
+    {
+        <p>@T["app.field.none"]</p>
+    }
+    else
+    {
+        <ul class="cards">
+            @foreach ((Guid id, string campaign, string? area, string state, bool onPhone) in Listed)
+            {
+                <li @key="id">
+                    <a href="field/@id"><strong dir="auto">@campaign</strong></a>
+                    @if (area is not null)
+                    {
+                        <span dir="auto"> · @area</span>
+                    }
+                    <br /><span class="note">@T["field.assignment." + state]@(onPhone ? " · " + T["app.field.on_phone"] : "")</span>
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private IReadOnlyList<FieldAssignment>? _assignments;
+    private IReadOnlyList<FieldPack> _packs = [];
+    private ApiProblem? _problem;
+    private bool _offline;
+    private FieldSending? _sending;
+
+    /// <summary>The server's list when there's a signal, else what's on the phone; named from the pack where it has one.</summary>
+    private List<(Guid Id, string Campaign, string? Area, string State, bool OnPhone)> Listed =>
+        _assignments is { } online
+            ? [.. online.Select(a => (a.Id, a.CampaignName, _packs.FirstOrDefault(p => p.AssignmentId == a.Id)?.Bundle.Area?.Name, a.State, _packs.Any(p => p.AssignmentId == a.Id)))]
+            : [.. _packs.Select(p => (p.AssignmentId, p.Bundle.Assignment.CampaignName, p.Bundle.Area?.Name, p.Bundle.Assignment.State, true))];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (Session.Me is null)
+        {
+            return;
+        }
+
+        _packs = await Work.PacksAsync();
+        ApiResult<IReadOnlyList<FieldAssignment>> mine = await Api.FieldAssignmentsAsync();
+        _offline = mine.Problem is { Type: ApiProblem.OfflineType };
+        _problem = _offline ? null : mine.Problem;
+        _assignments = mine.Value;
+        if (mine.Value is { } current)
+        {
+            await Work.ForgetClosedAsync(current);
+            _packs = await Work.PacksAsync();
+        }
+    }
+}

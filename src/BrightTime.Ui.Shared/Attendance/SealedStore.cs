@@ -80,6 +80,9 @@ public sealed class SealedStore(ISecretStore secrets, IBlobStore blobs)
         }
     }
 
+    /// <summary>Deletes one sealed document, if it's there.</summary>
+    public Task DeleteAsync(string name) => blobs.DeleteAsync(name);
+
     /// <summary>Forgets the key, then deletes every sealed document.</summary>
     public async Task WipeAsync()
     {

@@ -39,6 +39,29 @@ public interface ILocationProvider
     Task<GeoPoint?> CurrentAsync(CancellationToken cancellationToken = default);
 }
 
+/// <summary>Where a collector stands when they record a place (D139), with the fix's accuracy in metres if the device gives one.</summary>
+public readonly record struct GeoFix(double Latitude, double Longitude, double? AccuracyMetres);
+
+/// <summary>
+/// The precise position for field collection (D139), asked for only when a collector saves what
+/// they've seen: the place's coordinates, never a track. Null when declined or unavailable.
+/// </summary>
+public interface IFieldLocation
+{
+    Task<GeoFix?> FixAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// The camera, for a field collector's photo of a place (D139): a JPEG, made small enough on the
+/// device to upload over a weak signal. Null when the person cancelled or there's no camera.
+/// </summary>
+public interface IPhotoCapture
+{
+    bool IsSupported { get; }
+
+    Task<byte[]?> TakeAsync(CancellationToken cancellationToken = default);
+}
+
 /// <summary>The system share sheet.</summary>
 public interface IShareService
 {
@@ -86,6 +109,9 @@ public interface IBlobStore
     Task WriteAsync(string name, byte[] bytes);
 
     Task<byte[]?> ReadAsync(string name);
+
+    /// <summary>Deletes one document, if it's there.</summary>
+    Task DeleteAsync(string name);
 
     Task DeleteAllAsync();
 }
@@ -246,6 +272,12 @@ public sealed class MemoryBlobStore : IBlobStore
 
     public Task<byte[]?> ReadAsync(string name) => Task.FromResult(_blobs.GetValueOrDefault(name));
 
+    public Task DeleteAsync(string name)
+    {
+        _blobs.Remove(name);
+        return Task.CompletedTask;
+    }
+
     public Task DeleteAllAsync()
     {
         _blobs.Clear();
@@ -257,6 +289,20 @@ public sealed class MemoryBlobStore : IBlobStore
 public sealed class NoLocation : ILocationProvider
 {
     public Task<GeoPoint?> CurrentAsync(CancellationToken cancellationToken = default) => Task.FromResult<GeoPoint?>(null);
+}
+
+/// <summary>No precise position: a field record can't be saved.</summary>
+public sealed class NoFieldLocation : IFieldLocation
+{
+    public Task<GeoFix?> FixAsync(CancellationToken cancellationToken = default) => Task.FromResult<GeoFix?>(null);
+}
+
+/// <summary>No camera.</summary>
+public sealed class NoPhotoCapture : IPhotoCapture
+{
+    public bool IsSupported => false;
+
+    public Task<byte[]?> TakeAsync(CancellationToken cancellationToken = default) => Task.FromResult<byte[]?>(null);
 }
 
 /// <summary>No push provider yet: nothing is registered, and the inbox still works.</summary>

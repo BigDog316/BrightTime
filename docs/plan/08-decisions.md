@@ -5500,7 +5500,7 @@ Tests:
 
   The walk's seed has no `asset_feature` terms, so the features list didn't show there.
 
-### D140 — Resident and youth surveys, with barriers: answered anonymously, read with small counts hidden (**proposed**)
+### D140 — Resident and youth surveys, with barriers: answered anonymously, read with small counts hidden (**accepted 2026-11-30**)
 
 M7's fourth slice. The schema had surveys, responses, answers and reported barriers, and plan/04
 had `surveys.author`, `.respond` and `.view_responses`. Sam chose on 2026-11-30:

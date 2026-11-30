@@ -232,6 +232,54 @@ grant select, insert on community.report to brighttime_migrator;
 revoke all on function community.file_public_report(uuid, uuid, text, uuid, text, text, text) from public;
 grant execute on function community.file_public_report(uuid, uuid, text, uuid, text, text, text) to brighttime_app;
 
+-- A survey response (D140). Responses sit behind the actor guard, and a resident answers without
+-- signing in, so every response is written through this, a young person's in the app too: the
+-- survey must be open, in its window and for that audience, and the response holds no account,
+-- only, for a young person, the keyed hash that stops a second answer. Answers come as a json
+-- array of {key, text, number, choices}; barriers as the kinds chosen. The application checks the
+-- answers against the survey's questions. Returns 'ok', 'closed' (not open to that audience now)
+-- or 'answered' (that hash has answered). As the migrator (BYPASSRLS).
+create or replace function landscape.submit_survey_response(
+  p_tenant uuid, p_survey uuid, p_id uuid, p_audience text, p_token bytea, p_neighbourhood uuid,
+  p_age_band text, p_locale text, p_answers jsonb, p_barriers text[])
+returns text
+language plpgsql volatile security definer set search_path = pg_catalog, landscape as $fn$
+begin
+  if not exists (select 1 from landscape.survey s
+                  where s.id = p_survey and s.tenant_id = p_tenant and s.status = 'open'
+                    and s.target_audience = p_audience
+                    and (s.opens_at is null or s.opens_at <= now())
+                    and (s.closes_at is null or s.closes_at > now())) then
+    return 'closed';
+  end if;
+
+  if p_token is not null and exists (select 1 from landscape.survey_response r
+                                      where r.survey_id = p_survey and r.respondent_token_hash = p_token) then
+    return 'answered';
+  end if;
+
+  insert into landscape.survey_response (id, tenant_id, survey_id, respondent_user_id, respondent_token_hash,
+                                         neighbourhood_id, age_band, locale, started_at, submitted_at)
+  values (p_id, p_tenant, p_survey, null, p_token, p_neighbourhood, p_age_band, p_locale, now(), now());
+
+  insert into landscape.survey_answer (response_id, question_key, value_text, value_number, value_choices)
+  select p_id, a.key, a.text, a.number, a.choices
+    from jsonb_to_recordset(coalesce(p_answers, '[]'::jsonb)) as a(key text, text text, number numeric, choices text[]);
+
+  insert into landscape.reported_barrier (id, tenant_id, response_id, neighbourhood_id, barrier_kind, age_band, reported_at)
+  select gen_random_uuid(), p_tenant, p_id, p_neighbourhood, b, p_age_band, now()
+    from unnest(coalesce(p_barriers, '{}'::text[])) as b;
+  return 'ok';
+exception when unique_violation then
+  return 'answered';
+end
+$fn$;
+alter function landscape.submit_survey_response(uuid, uuid, uuid, text, bytea, uuid, text, text, jsonb, text[]) owner to brighttime_migrator;
+grant select on landscape.survey to brighttime_migrator;
+grant select, insert on landscape.survey_response, landscape.survey_answer, landscape.reported_barrier to brighttime_migrator;
+revoke all on function landscape.submit_survey_response(uuid, uuid, uuid, text, bytea, uuid, text, text, jsonb, text[]) from public;
+grant execute on function landscape.submit_survey_response(uuid, uuid, uuid, text, bytea, uuid, text, text, jsonb, text[]) to brighttime_app;
+
 -- platform.data_protection_key: the hosts' shared key ring, encrypted at rest,
 -- no tenant data. The hosts read and add keys; nothing updates or deletes one.
 alter table platform.data_protection_key enable row level security;

@@ -348,6 +348,22 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
 
     // ---- plumbing ------------------------------------------------------------------------------
 
+    // ---- surveys (D140) ------------------------------------------------------------------------
+
+    /// <summary>The youth surveys open now, each marked when this young person has answered; none for anyone else.</summary>
+    public Task<ApiResult<IReadOnlyList<YouthSurvey>>> YouthSurveysAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<YouthSurvey>>("surveys", signedIn: true, ct);
+
+    public Task<ApiResult<SurveyForm>> YouthSurveyAsync(Guid id, CancellationToken ct = default) =>
+        GetAsync<SurveyForm>($"surveys/{id:D}", signedIn: true, ct);
+
+    /// <summary>
+    /// Answers a youth survey, once. The response doesn't name them: their age band comes from their
+    /// account, and the neighbourhood is theirs to give.
+    /// </summary>
+    public Task<ApiResult> AnswerSurveyAsync(Guid id, Guid? neighbourhood, IReadOnlyDictionary<string, SurveyAnswer> answers, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"surveys/{id:D}/responses", new { neighbourhood, answers }, signedIn: true, ct);
+
     // ---- field collection (D138, D139) ---------------------------------------------------------
 
     /// <summary>The signed-in person's field assignments, open ones first.</summary>

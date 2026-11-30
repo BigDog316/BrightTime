@@ -224,6 +224,10 @@ create table survey (
   status       text not null default 'draft',
   created_by   uuid references identity.app_user(id),
   created_at   timestamptz not null default now(),
+  -- When it was last changed (D140).
+  updated_at   timestamptz not null default now(),
+  constraint ck_survey_text check (length(btrim(title)) between 1 and 200
+    and (intro_md is null or length(intro_md) <= 4000)),
   constraint ck_survey_kind check (survey_kind in
     ('resident_needs','youth_voice','program_feedback','program_quality_self_assessment','outcome_followup')),
   constraint ck_survey_audience check (target_audience in ('resident','youth','guardian','staff','mentor')),
@@ -249,12 +253,20 @@ create table survey_response (
   started_at    timestamptz not null default now(),
   submitted_at  timestamptz,
   constraint ck_survey_response_identity
-    check (respondent_user_id is null or respondent_token_hash is null)
+    check (respondent_user_id is null or respondent_token_hash is null),
+  -- The bands of identity.app_user from 13 up (D140): nobody younger answers a survey.
+  constraint ck_survey_response_age_band check (age_band is null or age_band in ('13_14','15_17','18_24','adult')),
+  constraint ck_survey_response_locale check (locale is null or length(locale) <= 20)
 );
 create index ix_survey_response_survey on survey_response (survey_id, submitted_at);
 create unique index ux_survey_response_once
   on survey_response (survey_id, respondent_user_id)
   where respondent_user_id is not null;
+-- A young person answers a youth survey once (D140), known only by a keyed hash of the survey and
+-- their account: the response doesn't say who.
+create unique index ux_survey_response_token
+  on survey_response (survey_id, respondent_token_hash)
+  where respondent_token_hash is not null;
 
 create table survey_answer (
   response_id   uuid not null references survey_response(id) on delete cascade,
@@ -263,7 +275,8 @@ create table survey_answer (
   value_number  numeric,
   value_bool    boolean,
   value_choices text[],
-  constraint pk_survey_answer primary key (response_id, question_key)
+  constraint pk_survey_answer primary key (response_id, question_key),
+  constraint ck_survey_answer_text check (value_text is null or length(value_text) <= 1000)
 );
 create index ix_survey_answer_key on survey_answer (question_key);
 

@@ -172,6 +172,8 @@ public static class BrightTimeRoles
                 Permissions.Curriculum.Vet,
                 Permissions.Assets.Manage,
                 Permissions.Field.Review,
+                Permissions.Surveys.Author,
+                Permissions.Surveys.ViewResponses,
                 Permissions.Gigs.Post,
                 Permissions.Gigs.Decide,
             ],

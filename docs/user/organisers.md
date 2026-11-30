@@ -347,6 +347,25 @@ Supervisors see their collectors' work at **Field work I supervise**. Collectors
 work** in the app: they take the assignment onto their phone, record places without a signal, and
 send them when they have one.
 
+## Surveys
+
+**Surveys** asks residents what they need and young people what they think. Nobody who answers is
+named, and small numbers are hidden in the results.
+
+- **Start a survey**: **What residents need** is answered on a public page with no account, and
+  **Young people's voice** in the app by 13 to 17-year-olds, once each. Give it a title, and if you
+  like an introduction and a last day.
+- **Add a question**: one choice or any choices (2 to 12 options, one per line), a scale of 1 to
+  5, a few words, or **what gets in the way** (the county's list of barriers, once per survey).
+  Move and take out questions while it's a draft.
+- **Open it** when it's ready: its questions are then fixed. For a resident survey, share the link
+  on its page. **Close it** when it's done; it can open again.
+- **Results** hide any count under the county's threshold (10 unless set), and one more where the
+  hidden one could be worked out by subtracting. The words people wrote show once enough have
+  answered, in alphabetical order. Barriers are counted by neighbourhood and by age.
+
+People are asked not to write names or contact details, and words that include them are refused.
+
 ## Curriculum vetting
 
 **Curriculum vetting** lists the curricula organisations have submitted, the longest waiting

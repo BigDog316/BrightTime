@@ -1,0 +1,188 @@
+@page "/surveys/{SurveyId:guid}"
+@* A resident survey (D140), answered with no account. Nothing on the page asks who you are; the
+   neighbourhood and age band are optional; words are screened for personal information, so the
+   answers stay anonymous. The host limits how often an address answers. Kept out of search
+   engines: the county shares its link. *@
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Surveys
+@using BrightTime.SharedKernel.Primitives
+@inject Surveying Surveys
+@inject NavigationManager Navigation
+
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+</HeadContent>
+
+@if (Sent == "yes")
+{
+    <PageTitle>@T["survey.page.thanks_title"] · BrightTime</PageTitle>
+    <h1>@T["survey.page.thanks_title"]</h1>
+    <p>@T["survey.page.thanks"]</p>
+}
+else if (_form is not { } form)
+{
+    <PageTitle>@T["survey.page.closed_title"] · BrightTime</PageTitle>
+    <h1>@T["survey.page.closed_title"]</h1>
+    <p>@T["survey.page.closed"]</p>
+}
+else
+{
+    <PageTitle>@form.Title · BrightTime</PageTitle>
+    <article aria-labelledby="survey-title">
+        <h1 id="survey-title" dir="auto">@form.Title</h1>
+        @if (form.Intro is { Length: > 0 } intro)
+        {
+            <p class="lead" dir="auto" style="white-space: pre-line">@intro</p>
+        }
+        <p class="hint">@T["survey.page.anonymous"]</p>
+        <p class="hint">@T["survey.page.under_13"]</p>
+        @if (form.ClosesAt is { } closes)
+        {
+            <p class="hint">@T.Format("survey.page.closes", ("date", T.DateShort(closes.AddSeconds(-1))))</p>
+        }
+
+        <form method="post" @formname="survey" @onsubmit="SendAsync" class="editor">
+            <AntiforgeryToken />
+            @if (_problem is not null)
+            {
+                <p class="notice error" role="alert">@_problem</p>
+            }
+
+            @foreach (SurveyQuestion q in form.Questions)
+            {
+                string name = "q-" + q.Key;
+                <fieldset>
+                    <legend dir="auto">@q.Text@(q.Required ? " " + T["survey.page.required_mark"] : "")</legend>
+                    @switch (q.Kind)
+                    {
+                        case SurveyQuestionKinds.OneChoice:
+                            @foreach (SurveyOption o in q.Options)
+                            {
+                                <label class="check"><input type="radio" name="@name" value="@o.Key" checked="@Posted(name, o.Key)" /> <span dir="auto">@o.Text</span></label>
+                            }
+                            break;
+                        case SurveyQuestionKinds.Multiple:
+                            @foreach (SurveyOption o in q.Options)
+                            {
+                                <label class="check"><input type="checkbox" name="@name" value="@o.Key" checked="@Posted(name, o.Key)" /> <span dir="auto">@o.Text</span></label>
+                            }
+                            break;
+                        case SurveyQuestionKinds.Barriers:
+                            <p class="hint">@T["survey.page.barriers_hint"]</p>
+                            @foreach (SurveyOption o in q.Options)
+                            {
+                                <label class="check"><input type="checkbox" name="@name" value="@o.Key" checked="@Posted(name, o.Key)" /> @T["surveys.barrier." + o.Key]</label>
+                            }
+                            break;
+                        case SurveyQuestionKinds.Scale:
+                            <p class="hint">@T["survey.page.scale_hint"]</p>
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                string value = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                <label class="check"><input type="radio" name="@name" value="@value" checked="@Posted(name, value)" /> @T.Number(i)</label>
+                            }
+                            break;
+                        default:
+                            <label class="visually-hidden" for="@name">@q.Text</label>
+                            <p class="hint">@T["survey.page.text_hint"]</p>
+                            <textarea id="@name" name="@name" rows="3" maxlength="@Surveying.MaxAnswerText" dir="auto">@PostedText(name)</textarea>
+                            break;
+                    }
+                </fieldset>
+            }
+
+            <fieldset>
+                <legend>@T["survey.page.about_you"]</legend>
+                <div class="field">
+                    <label for="survey-hood">@T["survey.page.neighbourhood"]</label>
+                    <select id="survey-hood" name="hood">
+                        <option value="">@T["survey.page.prefer_not"]</option>
+                        @foreach (SurveyPlace h in form.Neighbourhoods)
+                        {
+                            <option value="@h.Id" selected="@Posted("hood", h.Id.ToString())">@h.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="survey-band">@T["survey.page.age"]</label>
+                    <select id="survey-band" name="band">
+                        <option value="">@T["survey.page.prefer_not"]</option>
+                        @foreach (string band in SurveyAgeBands.All)
+                        {
+                            <option value="@band" selected="@Posted("band", band)">@T["surveys.band." + band]</option>
+                        }
+                    </select>
+                </div>
+            </fieldset>
+
+            <div class="actions">
+                <button type="submit">@T["survey.page.send"]</button>
+            </div>
+        </form>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid SurveyId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sent")] public string? Sent { get; set; }
+
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private SurveyForm? _form;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sent == "yes")
+        {
+            return;
+        }
+
+        _form = await Surveys.PublicFormAsync(SurveyId);
+    }
+
+    private bool IsPost => HttpContext is { } http && HttpMethods.IsPost(http.Request.Method) && http.Request.HasFormContentType;
+
+    private bool Posted(string name, string value) => IsPost && HttpContext!.Request.Form[name].Contains(value);
+
+    private string PostedText(string name) => IsPost ? HttpContext!.Request.Form[name].ToString() : "";
+
+    private async Task SendAsync()
+    {
+        if (_form is not { } form || HttpContext is not { } http)
+        {
+            return;
+        }
+
+        IFormCollection posted = http.Request.Form;
+        Dictionary<string, AnswerInput> answers = new(StringComparer.Ordinal);
+        foreach (SurveyQuestion q in form.Questions)
+        {
+            string[] values = [.. posted["q-" + q.Key].Select(v => v ?? "").Where(v => v.Length > 0)];
+            if (values.Length == 0)
+            {
+                continue;
+            }
+
+            answers[q.Key] = q.Kind switch
+            {
+                SurveyQuestionKinds.OneChoice => new AnswerInput(values[0], null, null, null),
+                SurveyQuestionKinds.Multiple or SurveyQuestionKinds.Barriers => new AnswerInput(null, values, null, null),
+                SurveyQuestionKinds.Scale => new AnswerInput(null, null, int.TryParse(values[0], out int n) ? n : 0, null),
+                _ => new AnswerInput(null, null, null, values[0]),
+            };
+        }
+
+        Guid? hood = Guid.TryParse(posted["hood"].ToString(), out Guid h) ? h : null;
+        string? band = posted["band"].ToString() is { Length: > 0 } b ? b : null;
+        Result sent = await Surveys.RespondAsResidentAsync(SurveyId, new ResponseInput(hood, band, answers), T.Locale.Code, http.RequestAborted);
+        if (!sent.IsSuccess)
+        {
+            _problem = T.Error(sent.Error!);
+            return;
+        }
+
+        Navigation.NavigateTo($"/surveys/{SurveyId}?sent=yes");
+    }
+}

@@ -810,6 +810,8 @@ public static class LandscapeServices
     {
         services.AddScoped<AssetInventory>();
         services.AddScoped<Field.FieldWork>();
+        services.AddScoped<Surveys.Surveying>();
+        Infrastructure.Screening.ScreeningServices.AddLocalScreening(services);
         return services;
     }
 }

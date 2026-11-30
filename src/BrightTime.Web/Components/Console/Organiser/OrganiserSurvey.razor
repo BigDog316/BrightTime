@@ -1,0 +1,261 @@
+@page "/organiser/surveys/{SurveyId:guid}"
+@using System.Globalization
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Surveys
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.SurveysPolicy)]
+@inherits ConsoleComponent
+
+@*
+    One survey (D140): its kind, title, introduction and closing day; its questions, added, moved
+    and taken out while it's a draft and fixed once it opens; opening and closing it; where people
+    answer it; and its results.
+*@
+<PageTitle>@(_survey?.Title ?? T["surveys.title"]) · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/surveys">@T["surveys.title"]</a></p>
+
+@if (_survey is { } s)
+{
+    bool draft = s.Status == SurveyStatuses.Draft;
+    <h1 dir="auto">@s.Title</h1>
+    <p>
+        @T["surveys.kind." + s.Kind] · @T["surveys.status." + s.Status] · @(s.Responses is { } n ? T.Format("surveys.responses", ("count", n)) : T.Format("surveys.responses_few", ("threshold", s.Threshold)))
+        @if (s.Status != SurveyStatuses.Draft)
+        {
+            @(" · ")<a href="/organiser/surveys/@s.Id/results">@T["surveys.results_link"]</a>
+        }
+    </p>
+
+    @if (Done is { Length: > 0 } && T.Has("surveys.done." + Done))
+    {
+        <p class="notice success" role="status">@T["surveys.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    @if (s.Status == SurveyStatuses.Open)
+    {
+        <section aria-labelledby="where-heading">
+            <h2 id="where-heading">@T["surveys.where"]</h2>
+            @if (s.Audience == SurveyAudiences.Resident)
+            {
+                <p>@T["surveys.where_public"]</p>
+                <p dir="ltr"><a href="@PublicLink">@PublicLink</a></p>
+            }
+            else
+            {
+                <p>@T["surveys.where_app"]</p>
+            }
+        </section>
+    }
+
+    <section aria-labelledby="state-heading">
+        <h2 id="state-heading">@T["surveys.state"]</h2>
+        @foreach (string next in Moves(s.Status))
+        {
+            string to = next;
+            <form method="post" @formname="@("move-" + next)" @onsubmit="() => MoveAsync(to)" class="inline-form">
+                <AntiforgeryToken />
+                <button type="submit" class="@(next == SurveyStatuses.Closed ? "secondary-button" : "")">@T["surveys.move." + next]</button>
+            </form>
+        }
+        <p class="hint">@T["surveys.state_hint"]</p>
+    </section>
+
+    <section aria-labelledby="details-heading">
+        <h2 id="details-heading">@T["surveys.details"]</h2>
+        <form method="post" @formname="save" @onsubmit="SaveAsync" class="editor">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="survey-kind">@T["surveys.field.kind"]</label>
+                @if (draft)
+                {
+                    <select id="survey-kind" name="kind" required>
+                        @foreach (string k in SurveyKinds.All)
+                        {
+                            <option value="@k" selected="@(s.Kind == k)">@T["surveys.kind." + k]</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <input type="hidden" name="kind" value="@s.Kind" />
+                    <p id="survey-kind">@T["surveys.kind." + s.Kind]</p>
+                }
+            </div>
+            <div class="field">
+                <label for="survey-title">@T["surveys.field.title"]</label>
+                <input id="survey-title" name="title" type="text" required maxlength="@Surveying.MaxTitle" value="@s.Title" dir="auto" />
+            </div>
+            <div class="field">
+                <label for="survey-intro">@T["surveys.field.intro"]</label>
+                <p class="hint" id="survey-intro-hint">@T["surveys.field.intro_hint"]</p>
+                <textarea id="survey-intro" name="intro" rows="4" maxlength="@Surveying.MaxIntro" dir="auto" aria-describedby="survey-intro-hint">@s.Intro</textarea>
+            </div>
+            <div class="field">
+                <label for="survey-closes">@T["surveys.field.closes"]</label>
+                <input id="survey-closes" name="closes" type="date" value="@(s.ClosesAt is { } c ? LastDay(c) : "")" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["surveys.save"]</button>
+            </div>
+        </form>
+    </section>
+
+    <section aria-labelledby="questions-heading">
+        <h2 id="questions-heading">@T["surveys.questions"]</h2>
+        @if (s.Questions.Count == 0)
+        {
+            <p>@T["surveys.questions_none"]</p>
+        }
+        else
+        {
+            <ol class="questions">
+                @foreach (SurveyQuestion q in s.Questions)
+                {
+                    string key = q.Key;
+                    <li>
+                        <p><strong dir="auto">@q.Text</strong> (@T["surveys.qkind." + q.Kind]@(q.Required ? ", " + T["surveys.required"] : ""))</p>
+                        @if (q.Kind is SurveyQuestionKinds.OneChoice or SurveyQuestionKinds.Multiple)
+                        {
+                            <ul>
+                                @foreach (SurveyOption o in q.Options)
+                                {
+                                    <li dir="auto">@o.Text</li>
+                                }
+                            </ul>
+                        }
+                        @if (draft)
+                        {
+                            <form method="post" @formname="@("up-" + key)" @onsubmit="() => MoveQuestionAsync(key, true)" class="inline-form">
+                                <AntiforgeryToken />
+                                <button type="submit" class="secondary-button">@T["surveys.question_up"]</button>
+                            </form>
+                            <form method="post" @formname="@("down-" + key)" @onsubmit="() => MoveQuestionAsync(key, false)" class="inline-form">
+                                <AntiforgeryToken />
+                                <button type="submit" class="secondary-button">@T["surveys.question_down"]</button>
+                            </form>
+                            <form method="post" @formname="@("remove-" + key)" @onsubmit="() => RemoveQuestionAsync(key)" class="inline-form">
+                                <AntiforgeryToken />
+                                <button type="submit" class="secondary-button">@T["surveys.question_remove"]</button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ol>
+        }
+
+        @if (draft)
+        {
+            <form method="post" @formname="add" @onsubmit="AddQuestionAsync" class="editor" aria-labelledby="add-heading">
+                <AntiforgeryToken />
+                <h3 id="add-heading">@T["surveys.add"]</h3>
+                <div class="field">
+                    <label for="question-kind">@T["surveys.field.question_kind"]</label>
+                    <select id="question-kind" name="qkind" required>
+                        @foreach (string k in SurveyQuestionKinds.All)
+                        {
+                            <option value="@k">@T["surveys.qkind." + k]</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="question-text">@T["surveys.field.question"]</label>
+                    <input id="question-text" name="text" type="text" required maxlength="@Surveying.MaxQuestionText" dir="auto" />
+                </div>
+                <div class="field">
+                    <label for="question-options">@T["surveys.field.options"]</label>
+                    <p class="hint" id="question-options-hint">@T["surveys.field.options_hint"]</p>
+                    <textarea id="question-options" name="options" rows="4" dir="auto" aria-describedby="question-options-hint"></textarea>
+                </div>
+                <label class="check"><input type="checkbox" name="required" value="true" /> @T["surveys.field.required"]</label>
+                <div class="actions">
+                    <button type="submit">@T["surveys.add_send"]</button>
+                </div>
+            </form>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public Guid SurveyId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private SurveyView? _survey;
+    private string? _problem;
+
+    private string PublicLink => Navigation.ToAbsoluteUri($"/surveys/{SurveyId}").AbsoluteUri;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _survey = await Get<Surveying>().SurveyAsync(SurveyId);
+        if (_survey is null)
+        {
+            Navigation.NotFound();
+        }
+    }
+
+    private static IEnumerable<string> Moves(string status) => status switch
+    {
+        SurveyStatuses.Draft or SurveyStatuses.Closed => [SurveyStatuses.Open],
+        SurveyStatuses.Open => [SurveyStatuses.Closed],
+        _ => [],
+    };
+
+    /// <summary>The last day it's open, in the county's time: it closes at the start of the next.</summary>
+    private string LastDay(DateTimeOffset closes) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(closes, Tenant.TimeZone).DateTime).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>Open through the day chosen: closing at the county's midnight after it.</summary>
+    private DateTimeOffset? Closes(string text)
+    {
+        if (!DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day))
+        {
+            return null;
+        }
+
+        DateTime midnight = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        return new DateTimeOffset(midnight, Tenant.TimeZone.GetUtcOffset(midnight)).ToUniversalTime();
+    }
+
+    private async Task SaveAsync()
+    {
+        Result<Guid> saved = await Get<Surveying>().SaveAsync(SurveyId, new SurveyInput(FormValue("kind"), FormValue("title"), FormValue("intro"), Closes(FormValue("closes"))), Actor);
+        Finish(saved.IsSuccess ? Result.Success() : Result.Failure(saved.Error!), "saved");
+    }
+
+    private async Task AddQuestionAsync()
+    {
+        string[] options = FormValue("options").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Finish(await Get<Surveying>().AddQuestionAsync(SurveyId, new QuestionInput(FormValue("qkind"), FormValue("text"), FormValue("required") == "true", options)), "added");
+    }
+
+    private async Task MoveQuestionAsync(string key, bool up) => Finish(await Get<Surveying>().MoveQuestionAsync(SurveyId, key, up), "reordered");
+
+    private async Task RemoveQuestionAsync(string key) => Finish(await Get<Surveying>().RemoveQuestionAsync(SurveyId, key), "removed");
+
+    private async Task MoveAsync(string status) => Finish(await Get<Surveying>().MoveAsync(SurveyId, status), "moved");
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/surveys/{SurveyId}?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

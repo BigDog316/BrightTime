@@ -227,6 +227,14 @@ far along you are, then others to try.
 - Some programs are open only to people who hold a certain badge, or who have completed a certain
   playlist. The program's page says so before you apply.
 
+## Surveys (app)
+
+Sometimes the county asks young people what they think about things to do where they live. Open
+surveys are under **Surveys** in **Account**, and on **Home** while one is waiting.
+- Answer once. Your answers don't say who you are: only your age group goes with them, and your
+  neighbourhood if you choose it.
+- Don't write names, phone numbers, emails or addresses: answers with them aren't accepted.
+
 ## Field work (app)
 
 If your county asks you to help find the places young people can use, an organiser assigns you to a

@@ -1,0 +1,151 @@
+@page "/surveys/{Id:guid}"
+@* Answering a youth survey (D140), once. The answers don't name the young person: their age band
+   comes from their account, the neighbourhood is theirs to give, and words are screened for
+   personal information. *@
+@inject BrightTimeApi Api
+@inject AppSession Session
+
+<p><a href="surveys">@T["app.surveys.title"]</a></p>
+
+@if (Session.Me is null)
+{
+    <a class="button primary" href="sign-in">@T["account.sign_in.title"]</a>
+}
+else if (_sent)
+{
+    <h1>@T["survey.page.thanks_title"]</h1>
+    <p role="status">@T["survey.page.thanks"]</p>
+}
+else if (_form is not { } form)
+{
+    @if (_problem is null)
+    {
+        <Busy />
+    }
+    else
+    {
+        <ProblemNotice Problem="_problem" Retry="LoadAsync" />
+    }
+}
+else
+{
+    <h1 dir="auto">@form.Title</h1>
+    @if (form.Intro is { Length: > 0 } intro)
+    {
+        <p class="lead" dir="auto" style="white-space: pre-line">@intro</p>
+    }
+    <p class="note">@T["app.surveys.anonymous"]</p>
+
+    @foreach (SurveyQuestion q in form.Questions)
+    {
+        SurveyQuestion question = q;
+        <fieldset @key="q.Key">
+            <legend dir="auto">@q.Text@(q.Required ? " " + T["survey.page.required_mark"] : "")</legend>
+            @switch (q.Kind)
+            {
+                case "single":
+                    @foreach (SurveyOption o in q.Options)
+                    {
+                        string key = o.Key;
+                        <label class="check"><input type="radio" name="@q.Key" checked="@(Choice(question) == key)" @onchange="() => Pick(question, key)" /> <span dir="auto">@o.Text</span></label>
+                    }
+                    break;
+                case "multiple":
+                case "barriers":
+                    @if (q.Kind == "barriers")
+                    {
+                        <p class="note">@T["survey.page.barriers_hint"]</p>
+                    }
+                    @foreach (SurveyOption o in q.Options)
+                    {
+                        string key = o.Key;
+                        <label class="check"><input type="checkbox" checked="@Chosen(question, key)" @onchange="() => Toggle(question, key)" /> <span dir="auto">@(q.Kind == "barriers" ? T["surveys.barrier." + key] : o.Text)</span></label>
+                    }
+                    break;
+                case "scale":
+                    <p class="note">@T["survey.page.scale_hint"]</p>
+                    @for (int i = 1; i <= 5; i++)
+                    {
+                        int point = i;
+                        <label class="check"><input type="radio" name="@q.Key" checked="@(_answers.GetValueOrDefault(q.Key)?.Scale == point)" @onchange="() => Scale(question, point)" /> @T.Number(point)</label>
+                    }
+                    break;
+                default:
+                    <p class="note">@T["survey.page.text_hint"]</p>
+                    <textarea rows="3" maxlength="1000" dir="auto" aria-label="@q.Text" value="@(_answers.GetValueOrDefault(q.Key)?.Text)" @onchange="e => Write(question, e.Value as string)"></textarea>
+                    break;
+            }
+        </fieldset>
+    }
+
+    <label>
+        @T["survey.page.neighbourhood"]
+        <select @bind="_hood">
+            <option value="">@T["survey.page.prefer_not"]</option>
+            @foreach (SurveyPlace h in form.Neighbourhoods)
+            {
+                <option value="@h.Id">@h.Name</option>
+            }
+        </select>
+    </label>
+
+    <ProblemNotice Problem="_problem" />
+    <button type="button" class="primary" @onclick="SendAsync" disabled="@_sending">@T["survey.page.send"]</button>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private SurveyForm? _form;
+    private readonly Dictionary<string, SurveyAnswer> _answers = new(StringComparer.Ordinal);
+    private string _hood = "";
+    private ApiProblem? _problem;
+    private bool _sent;
+    private bool _sending;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (Session.Me is null)
+        {
+            return;
+        }
+
+        _problem = null;
+        ApiResult<SurveyForm> found = await Api.YouthSurveyAsync(Id);
+        _form = found.Value;
+        _problem = found.Problem;
+    }
+
+    private string? Choice(SurveyQuestion q) => _answers.GetValueOrDefault(q.Key)?.Choice;
+
+    private bool Chosen(SurveyQuestion q, string key) => _answers.GetValueOrDefault(q.Key)?.Choices?.Contains(key) == true;
+
+    private void Pick(SurveyQuestion q, string key) => _answers[q.Key] = new SurveyAnswer(key, null, null, null);
+
+    private void Toggle(SurveyQuestion q, string key)
+    {
+        List<string> chosen = [.. _answers.GetValueOrDefault(q.Key)?.Choices ?? []];
+        if (!chosen.Remove(key))
+        {
+            chosen.Add(key);
+        }
+
+        _answers[q.Key] = new SurveyAnswer(null, chosen, null, null);
+    }
+
+    private void Scale(SurveyQuestion q, int point) => _answers[q.Key] = new SurveyAnswer(null, null, point, null);
+
+    private void Write(SurveyQuestion q, string? text) => _answers[q.Key] = new SurveyAnswer(null, null, null, text);
+
+    private async Task SendAsync()
+    {
+        _sending = true;
+        Guid? hood = Guid.TryParse(_hood, out Guid h) ? h : null;
+        ApiResult sent = await Api.AnswerSurveyAsync(Id, hood, _answers);
+        _sending = false;
+        _problem = sent.Problem;
+        _sent = sent.IsSuccess;
+    }
+}

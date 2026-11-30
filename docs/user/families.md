@@ -332,6 +332,12 @@ Present*.
 Staff can't scan the code with the app yet; that comes next. Until then, they mark your child on
 their roster as before.
 
+## Surveys
+
+Your county may ask residents what they need, or what stops them taking part, on a survey page it
+shares. You don't need an account, nothing on the page asks who you are, and your neighbourhood and
+age are optional. If your child is under 13, please answer for them.
+
 ## Your privacy
 
 - BrightTime never keeps a child's home address or exact location.

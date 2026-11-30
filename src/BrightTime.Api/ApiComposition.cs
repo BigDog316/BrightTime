@@ -66,6 +66,9 @@ public static class ApiComposition
     /// <summary>Reports of public pages, by anyone (D128): a few an hour per address.</summary>
     public const string PublicReportLimit = "public-reports";
 
+    /// <summary>Anonymous survey answers (D140): enough an hour per address for a household or a library's computers.</summary>
+    public const string SurveyResponseLimit = "survey-responses";
+
     public const string AuthDataSourceKey = "auth";
 
     public static IServiceCollection AddBrightTimeApi(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
@@ -220,6 +223,7 @@ public static class ApiComposition
         int publicPerMinute = Math.Max(1, configuration.GetValue("Api:PublicRequestsPerMinute", 300));
         int perMinute = Math.Max(1, configuration.GetValue("Auth:SignInAttemptsPerMinute", 10));
         int reportsPerHour = Math.Max(1, configuration.GetValue("Moderation:PublicReportsPerHour", 10));
+        int surveyAnswersPerHour = Math.Max(1, configuration.GetValue("Surveys:ResponsesPerHour", 30));
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -237,6 +241,9 @@ public static class ApiComposition
             o.AddPolicy(PublicReportLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                 ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = reportsPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+            o.AddPolicy(SurveyResponseLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+                ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = surveyAnswersPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
         });
 
         return services;

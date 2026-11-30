@@ -55,6 +55,8 @@ public static class ConsoleServices
 
     /// <summary>The county's field campaigns and the review of what collectors record (D138), for network organisers.</summary>
     public const string FieldPolicy = "console.field";
+    public const string SurveysPolicy = "console.surveys";
+    public const string SurveyResultsPolicy = "console.survey_results";
 
     private const string AuthDataSourceKey = "auth";
 
@@ -110,6 +112,8 @@ public static class ConsoleServices
             .AddPolicy(CurriculumPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Curriculum.Vet)))
             .AddPolicy(AssetsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Assets.Manage)))
             .AddPolicy(FieldPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Field.Review)))
+            .AddPolicy(SurveysPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Surveys.Author)))
+            .AddPolicy(SurveyResultsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Surveys.ViewResponses)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))
@@ -194,6 +198,10 @@ public static class ConsoleServices
         // D128: a report from a public page (the showcase, a shown portfolio) is open to anyone, so
         // it's limited per address too, over an hour.
         int reportsPerHour = Math.Max(1, configuration.GetValue("Moderation:PublicReportsPerHour", 10));
+
+        // D140: a resident's answer to a public survey, by anyone, per address over an hour: enough
+        // for a household or a library's computers.
+        int surveyAnswersPerHour = Math.Max(1, configuration.GetValue("Surveys:ResponsesPerHour", 30));
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -230,6 +238,10 @@ public static class ConsoleServices
                     ? RateLimitPartition.GetFixedWindowLimiter(
                         "report:" + ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
                         _ => new FixedWindowRateLimiterOptions { PermitLimit = reportsPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 })
+                : http.Request.Path.StartsWithSegments("/surveys", StringComparison.OrdinalIgnoreCase)
+                    ? RateLimitPartition.GetFixedWindowLimiter(
+                        "survey:" + ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
+                        _ => new FixedWindowRateLimiterOptions { PermitLimit = surveyAnswersPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter("unlimited"));
         });
 

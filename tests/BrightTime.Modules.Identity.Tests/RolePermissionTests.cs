@@ -136,6 +136,8 @@ public sealed class RolePermissionTests
             (Permissions.Assets.Manage, [BrightTimeRoles.NetworkOrganiser]),
             // Field collection (D138): the county runs campaigns and reviews what's recorded.
             (Permissions.Field.Review, [BrightTimeRoles.NetworkOrganiser]),
+            (Permissions.Surveys.Author, [BrightTimeRoles.NetworkOrganiser]),
+            (Permissions.Surveys.ViewResponses, [BrightTimeRoles.NetworkOrganiser]),
         ];
         foreach ((string permission, string[] roles) in expected)
         {

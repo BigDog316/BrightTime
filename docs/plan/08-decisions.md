@@ -5500,6 +5500,111 @@ Tests:
 
   The walk's seed has no `asset_feature` terms, so the features list didn't show there.
 
+### D140 — Resident and youth surveys, with barriers: answered anonymously, read with small counts hidden (**proposed**)
+
+M7's fourth slice. The schema had surveys, responses, answers and reported barriers, and plan/04
+had `surveys.author`, `.respond` and `.view_responses`. Sam chose on 2026-11-30:
+- county organisers only;
+- choices, a scale, a few words and a barriers question;
+- a public page and the app, both anonymous;
+- results with small counts hidden, and the words people wrote.
+
+- **Writing** (`/organiser/surveys`, the new **Surveys** link; `surveys.author`, network
+  organisers):
+  - **Kinds:** a survey is **what residents need** (answered on a public page) or **young people's
+    voice** (answered in the app). Each has a title, an optional introduction, and an optional last
+    day, after which it closes at the county's midnight.
+  - **Questions:** up to 30, each **one choice** or **any choices** (2 to 12 options, one per line),
+    **a scale of 1 to 5**, **a few words**, or **what gets in the way**. The last is the county's
+    list of barriers (`ck_barrier_kind`: cost, getting there, times, not knowing, safety, language,
+    access, full, paperwork, childcare, trust, something else), at most once per survey. Any
+    question can need an answer.
+  - **States:** questions are added, moved and taken out while it's a draft. Opening needs a
+    question and fixes them; an open survey closes, and a closed one opens again.
+- **Answering:**
+  - **Residents** answer at `/surveys/{id}`, a public page with no account (kept out of search
+    engines; the organiser shares the link from the survey's page). Their neighbourhood and age band
+    (13 to 14, 15 to 17, 18 to 24, 25 or older) are optional. The page asks anyone under 13 to have a
+    parent or carer answer.
+  - **Young people** aged 13 to 17 answer youth surveys in the app (**Surveys**, under **Account**,
+    and a Home card while one waits), once each. Their age band comes from their account, and their
+    neighbourhood is optional. A 12-year-old and an adult are refused (`surveys.not_for_you`).
+  - **Anonymous:** a response never holds an account. A young person's carries a keyed hash of the
+    survey and their account (`IBlindIndexer`, `ux_survey_response_token`), so a second answer is
+    refused (`surveys.answered`) without the response saying who. Nothing about answering is
+    audited, and survey words are screened through `IScreeningService` directly rather than the
+    audited `WritingScreen`. An audit row naming the actor, or a screening row, would record who
+    answered.
+  - **Screened:** words with personal information refuse the response
+    (`screening.personal_information`), so the answers stay anonymous; a screen that errs refuses
+    too.
+  - **One way in:** every response is written by `landscape.submit_survey_response`, a definer
+    function. It checks the survey is open, in its window and for that audience, then writes the
+    response, its answers (`survey_answer`) and each barrier chosen (`reported_barrier`, with the
+    neighbourhood and age band). Responses sit behind the actor guard (T15), and a resident has no
+    session.
+  - **Limited:** anonymous answers are limited to 30 an hour per address, on both the API and the
+    page (`Surveys:ResponsesPerHour`), enough for a household or a library's computers.
+- **Results** (`/organiser/surveys/{id}/results`; `surveys.view_responses`, network organisers):
+  - **Hidden counts:** every count goes through `SmallCells` at the county's `survey` threshold
+    (`analytics.min_cell`, 10 unless set). The total responses are hidden below it. A one-choice
+    or scale question's counts get complementary suppression; a many-choice one's add up to more
+    than its total, so they don't.
+  - **The words people wrote** are listed only once the survey has as many responses as the
+    threshold, in alphabetical order rather than the order they came, without neighbourhood or age.
+  - **Barriers by neighbourhood and by age band:** each barrier's column is suppressed against its
+    own total, and the responses per group against the survey's total, so no hidden cell can be
+    found by subtracting.
+  - The page says how many figures it hid, and why.
+  - The survey list and the survey's own page hide the number of responses below the threshold
+    too ("fewer than 10"). A known total would let a hidden cell be worked out where everyone
+    answered the same question.
+- **API:**
+  - `GET` and `POST /public/surveys/{id}` (and `/responses`) for residents;
+  - `GET /surveys`, `GET /surveys/{id}` and `POST /surveys/{id}/responses` for young people;
+  - `/organiser/surveys`: create, read, save, questions (add, take out, move), status and results.
+  - A survey's form carries the neighbourhoods to choose from, by id and name.
+- **Audited:** `landscape.survey.saved` and `landscape.survey.status`, never a response.
+- **Not in this:**
+  - providers' program-feedback surveys and the other kinds in the schema (quality
+    self-assessment, outcome follow-up);
+  - translations of a survey's own words (it's written in one language, the labels around it in
+    the reader's);
+  - the suppressed barriers view for dashboards (`GET /landscape/barriers`), which comes with the
+    dashboards;
+  - severity on barriers;
+  - exporting responses (with the research export).
+
+Schema:
+- `survey`: the new `updated_at`, and `ck_survey_text`.
+- `survey_response`: `ck_survey_response_age_band`, `ck_survey_response_locale` and
+  `ux_survey_response_token`.
+- `survey_answer`: `ck_survey_answer_text`.
+- `landscape.submit_survey_response`, owned by the migrator, which is granted select on `survey`
+  and insert on the response tables.
+
+Rebuild the compose volume. New permissions `surveys.author` and `surveys.view_responses` (network
+organisers); `surveys.respond` stays unused, since answering needs no permission. 129 catalogue keys
+in six languages, as drafts.
+Tests:
+- `SurveyApiTests`:
+  - writing a survey: opening with no questions, a choice with one option and a second barriers
+    question refused; moving and taking out a question; questions fixed once open;
+  - a resident's refusals: a missing required answer, an option not offered, an email in the
+    words, an unknown neighbourhood and an age band not on the list;
+  - the results below the threshold (total and words hidden, and the count hidden on the survey and
+    in the list), and at it (a count of 1 hidden with
+    its partner, the words in alphabetical order, barriers by neighbourhood);
+  - no response holding an account or a hash, and closed refused;
+  - a young person of 15 answering once (the response with no account, a hash and the band 15_17,
+    and no new audit row naming them), refused a second time; a 12-year-old and an adult refused;
+    the young person kept off the organisers' routes.
+- `SurveyConsoleTests`: the console's pages, the public page refusing an email (keeping what was
+  chosen) then thanking, the results page, a youth survey not on the public page, and a provider's
+  admin refused.
+- `SurveyScreenTests`: the app's list, Home card, survey screen and what it sends.
+- `RolePermissionTests` and `ConsoleRouteMatrixTests` (`SurveyId`).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

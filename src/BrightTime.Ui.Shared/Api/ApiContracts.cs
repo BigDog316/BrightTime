@@ -107,6 +107,27 @@ public sealed record TokenPair(string AccessToken, string TokenType, int Expires
 
 public sealed record MeOrganisation(Guid OrganisationId, string Role);
 
+// ---- surveys (D140) ---------------------------------------------------------------------------
+
+/// <summary>An open youth survey, and whether the signed-in young person has answered it.</summary>
+public sealed record YouthSurvey(Guid Id, string Title, DateTimeOffset? ClosesAt, bool Answered);
+
+/// <summary>One of a question's options; a barriers question's are the barrier kinds, named by the app.</summary>
+public sealed record SurveyOption(string Key, string Text);
+
+/// <summary>A question: <c>single</c>, <c>multiple</c>, <c>scale</c> (1 to 5), <c>text</c> or <c>barriers</c>.</summary>
+public sealed record SurveyQuestion(string Key, string Kind, string Text, bool Required, IReadOnlyList<SurveyOption> Options);
+
+/// <summary>A neighbourhood someone answering may say they live in.</summary>
+public sealed record SurveyPlace(Guid Id, string Name);
+
+/// <summary>An open survey to answer, with the neighbourhoods to choose from.</summary>
+public sealed record SurveyForm(
+    Guid Id, string Kind, string Title, string? Intro, DateTimeOffset? ClosesAt, IReadOnlyList<SurveyQuestion> Questions, IReadOnlyList<SurveyPlace> Neighbourhoods);
+
+/// <summary>One answer: the option chosen, the options chosen, a point on the scale, or words.</summary>
+public sealed record SurveyAnswer(string? Choice, IReadOnlyList<string>? Choices, int? Scale, string? Text);
+
 // ---- field collection (D138, D139) -----------------------------------------------------------
 
 /// <summary>

@@ -85,6 +85,7 @@ v1.MapHoursEndpoints();
 v1.MapCurriculumEndpoints();
 v1.MapAssetEndpoints();
 v1.MapFieldEndpoints();
+v1.MapSurveyEndpoints();
 v1.MapPaymentEndpoints();
 v1.MapReportEndpoints();
 v1.MapPortfolioEndpoints();

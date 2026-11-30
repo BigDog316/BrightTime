@@ -173,6 +173,15 @@ public static class Permissions
         public const string Review = "field.review";
     }
 
+    public static class Surveys
+    {
+        /// <summary>Writing the county's resident and youth surveys, opening and closing them (docs/plan/04, D140): the county's network organisers.</summary>
+        public const string Author = "surveys.author";
+
+        /// <summary>Reading a survey's results, suppressed below the county's threshold (docs/plan/04, D140): the county's network organisers.</summary>
+        public const string ViewResponses = "surveys.view_responses";
+    }
+
     public static class Assets
     {
         /// <summary>Entering, importing, verifying, merging and closing the county's assets, and reviewing their photos (D137): the county's network organisers.</summary>
@@ -317,6 +326,7 @@ public static class Permissions
         Curriculum.Submit, Curriculum.Adopt, Curriculum.Vet,
         Assets.Manage,
         Field.Review,
+        Surveys.Author, Surveys.ViewResponses,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

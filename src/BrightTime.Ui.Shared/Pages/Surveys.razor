@@ -1,0 +1,67 @@
+@page "/surveys"
+@* The county's youth surveys open now (D140), for a young person of 13 to 17, each marked once
+   they've answered. Answers don't say who gave them. *@
+@inject BrightTimeApi Api
+@inject AppSession Session
+
+<h1>@T["app.surveys.title"]</h1>
+
+@if (Session.Me is null)
+{
+    <a class="button primary" href="sign-in">@T["account.sign_in.title"]</a>
+}
+else
+{
+    <p class="lead">@T["app.surveys.intro"]</p>
+    <ProblemNotice Problem="_problem" Retry="LoadAsync" />
+    @if (_surveys is null && _problem is null)
+    {
+        <Busy />
+    }
+    else if (_surveys is { Count: 0 })
+    {
+        <p>@T["app.surveys.none"]</p>
+    }
+    else if (_surveys is not null)
+    {
+        <ul class="cards">
+            @foreach (YouthSurvey s in _surveys)
+            {
+                <li @key="s.Id">
+                    @if (s.Answered)
+                    {
+                        <strong dir="auto">@s.Title</strong><br /><span class="note">@T["app.surveys.answered"]</span>
+                    }
+                    else
+                    {
+                        <a href="surveys/@s.Id"><strong dir="auto">@s.Title</strong></a>
+                        @if (s.ClosesAt is { } closes)
+                        {
+                            <br /><span class="note">@T.Format("app.surveys.closes", ("date", T.DateShort(closes.AddSeconds(-1))))</span>
+                        }
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private IReadOnlyList<YouthSurvey>? _surveys;
+    private ApiProblem? _problem;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (Session.Me is null)
+        {
+            return;
+        }
+
+        _problem = null;
+        ApiResult<IReadOnlyList<YouthSurvey>> found = await Api.YouthSurveysAsync();
+        _surveys = found.Value;
+        _problem = found.Problem;
+    }
+}

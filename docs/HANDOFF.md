@@ -467,6 +467,15 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   account. Enrollment publishes `FamilyNamesChanged` when a member is added, changed or linked;
   on the worker, Learning makes a shown portfolio private if its name now carries one, and tells
   the young person why.
+- **Resident and youth surveys** (D140):
+  - The county's organisers write surveys at **Surveys**: choices, a 1-to-5 scale, a few words,
+    and what gets in the way (the county's barrier list).
+  - Residents answer on a public page with no account; young people of 13 to 17 answer in the app,
+    once each. No response holds an account, nothing about answering is audited, and words with
+    personal information are refused.
+  - Results hide counts under the county's threshold, with complementary suppression, list the
+    words only once enough have answered, and count barriers by neighbourhood and age.
+  - New permissions `surveys.author` and `surveys.view_responses`. Rebuild the compose volume.
 - **Field capture in the app** (D139):
   - **Field work** in the app lists a collector's assignments; one is taken onto the phone, and
     places are recorded without a signal (new, as it is, or closed), with the position taken at
@@ -575,6 +584,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D139 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 on 2026-11-30).
+D140 (resident and youth surveys, with barriers: answered anonymously, read with small counts hidden) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

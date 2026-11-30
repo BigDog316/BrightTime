@@ -252,6 +252,15 @@ The owner alone reads or changes a family profile.
 | `POST /organiser/field/assignments/{id}/return` | `{ note }`: a submitted assignment sent back |
 | `GET /organiser/field/review-queue` | `?campaign=`: observations waiting, the longest waiting first, with `outsideArea` |
 | `POST /organiser/field/observations/{id}/review` | `{ decision, note }`: `accept` changes the inventory (a new place proposed; a confirmation updates and corroborates; a closure closes); `reject` and `followup` need a note |
+| `GET /public/surveys/{id}` | An open resident survey (D140): its `title`, `intro`, `closesAt`, `questions` (`key`, `kind`: `single`, `multiple`, `scale`, `text` or `barriers`, `text`, `required`, `options`) and the `neighbourhoods` to choose from |
+| `POST /public/surveys/{id}/responses` | Anonymous, 30 an hour per address: `{ neighbourhood, ageBand, answers: { key: { choice, choices, scale, text } } }`. Words with personal information are refused (`screening.personal_information`); nothing names who answered |
+| `GET /surveys` | For a young person of 13 to 17: the youth surveys open now, each with `answered` |
+| `GET /surveys/{id}` | An open youth survey, as above |
+| `POST /surveys/{id}/responses` | A young person's answer, once (`surveys.answered`): `{ neighbourhood, answers }`; the age band comes from their account and the response holds no account |
+| `GET /organiser/surveys` | For organisers with `surveys.author`: every survey, with its state and responses. `POST` begins one, `{ kind, title, intro, closesAt }` (`resident_needs` or `youth_voice`); `GET` and `PUT /{id}` read and change one |
+| `POST /organiser/surveys/{id}/questions` | `{ kind, text, required, options }` on a draft; `DELETE /{id}/questions/{key}` and `POST /{id}/questions/{key}/move` (`{ direction }`) too |
+| `POST /organiser/surveys/{id}/status` | `{ status }`: `open` (needs a question, fixes them) or `closed` |
+| `GET /organiser/surveys/{id}/results` | With `surveys.view_responses`: counts suppressed at the county's `survey` threshold, the words once enough have answered, and barriers by neighbourhood and age band, with a `suppression` summary |
 | `GET /gigs` | For mentors with `gigs.apply`: open gigs, best match first, `?skill=&virtual=`; each with `gig`, `match`, and the caller's `applicationId` and `applicationState` |
 | `GET /gigs/{id}` | An open gig, or one the mentor applied for, with their match |
 | `POST /gigs/{id}/apply` | `{ coverNote }`; needs a mentor profile (`gigs.no_profile`); once per gig (`gigs.already_applied`); answers `201` with `id`. A missing clearance or course doesn't stop it |

@@ -34,6 +34,15 @@ else if (_noInterests)
     </div>
 }
 
+@if (_surveysWaiting > 0)
+{
+    @* The county's youth surveys (D140) a young person hasn't answered. *@
+    <div class="notice">
+        <p>@T.Format("app.home.surveys", ("count", _surveysWaiting))</p>
+        <a class="button" href="surveys">@T["app.surveys.title"]</a>
+    </div>
+}
+
 <ProblemNotice Problem="_problem" Retry="LoadAsync" />
 
 @if (_items is null && _problem is null)
@@ -66,6 +75,7 @@ else if (_items is not null)
     private bool _loading;
     private int _fieldOpen;
     private int _fieldWaiting;
+    private int _surveysWaiting;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -88,6 +98,11 @@ else if (_items is not null)
         {
             _fieldOpen = (await Api.FieldAssignmentsAsync()).Value?.Count(a => a.IsOpen) ?? 0;
             _fieldWaiting = (await Field.QueueAsync()).Count;
+        }
+
+        if (Session.Me is { IsYouth: true })
+        {
+            _surveysWaiting = (await Api.YouthSurveysAsync()).Value?.Count(s => !s.Answered) ?? 0;
         }
     }
 

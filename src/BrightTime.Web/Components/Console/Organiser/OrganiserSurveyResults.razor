@@ -1,0 +1,153 @@
+@page "/organiser/surveys/{SurveyId:guid}/results"
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Surveys
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.SurveyResultsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    A survey's results (D140): every count hidden below the county's survey threshold, with a
+    partner hidden where a line has a total; the words people wrote only once enough have answered,
+    without where they live or their age; and the barriers they chose, by neighbourhood and by age.
+    The page says how many figures it hid.
+*@
+<PageTitle>@(_results?.Survey.Title ?? T["surveys.title"]) · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/surveys">@T["surveys.title"]</a></p>
+
+@if (_results is { } r)
+{
+    <h1 dir="auto">@r.Survey.Title</h1>
+    <p>
+        <a href="/organiser/surveys/@r.Survey.Id">@T["surveys.back_to_survey"]</a>
+        · @(r.Responses is { } n ? T.Format("surveys.responses", ("count", n)) : T.Format("surveys.responses_few", ("threshold", r.Threshold)))
+    </p>
+    <p class="hint">@T.Format("surveys.suppression", ("threshold", r.Threshold), ("hidden", r.Suppression.SuppressedCells))</p>
+
+    @foreach (QuestionResult q in r.Questions)
+    {
+        <section aria-labelledby="@("q-" + q.Key)">
+            <h2 id="@("q-" + q.Key)" dir="auto">@q.Text</h2>
+            <p class="hint">@T["surveys.qkind." + q.Kind] · @Count(q.Answered, "surveys.answered_count")</p>
+            @if (q.Kind == SurveyQuestionKinds.Text)
+            {
+                @if (q.TextsHidden)
+                {
+                    <p>@T.Format("surveys.texts_hidden", ("threshold", r.Threshold))</p>
+                }
+                else if (q.Texts.Count > 0)
+                {
+                    <ul class="answers">
+                        @foreach (string said in q.Texts)
+                        {
+                            <li dir="auto">@said</li>
+                        }
+                    </ul>
+                }
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="queue">
+                        <thead>
+                            <tr>
+                                <th scope="col">@T["surveys.col.answer"]</th>
+                                <th scope="col">@T["surveys.col.count"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (OptionCount o in q.Counts)
+                            {
+                                <tr>
+                                    <th scope="row" dir="auto">@Option(q, o)</th>
+                                    <td>@Cell(o.Count)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+
+    @if (r.Questions.Any(q => q.Kind == SurveyQuestionKinds.Barriers))
+    {
+        @BarrierTable("by-hood", T["surveys.barriers_by_hood"], r.ByNeighbourhood, HoodName)
+        @BarrierTable("by-band", T["surveys.barriers_by_band"], r.ByAgeBand, BandName)
+    }
+}
+
+@code {
+    [Parameter] public Guid SurveyId { get; set; }
+
+    private SurveyResults? _results;
+    private IReadOnlyList<NeighbourhoodShape> _hoods = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _results = await Get<Surveying>().ResultsAsync(SurveyId);
+        if (_results is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
+    }
+
+    private string Option(QuestionResult q, OptionCount o) => q.Kind switch
+    {
+        SurveyQuestionKinds.Barriers => T["surveys.barrier." + o.Key],
+        SurveyQuestionKinds.Scale => o.Key,
+        _ => o.Text,
+    };
+
+    /// <summary>A figure, or a mark that it's hidden.</summary>
+    private string Cell(long? count) => count is { } n ? T.Number(n) : T["surveys.hidden"];
+
+    private string Count(long? count, string key) => count is { } n ? T.Format(key, ("count", n)) : T["surveys.hidden"];
+
+    private string HoodName(string group) =>
+        Guid.TryParse(group, out Guid id) ? _hoods.FirstOrDefault(h => h.Id == id)?.Name ?? "" : T["surveys.not_given"];
+
+    private string BandName(string group) => group.Length == 0 ? T["surveys.not_given"] : T["surveys.band." + group];
+
+    private RenderFragment BarrierTable(string id, string heading, IReadOnlyList<BarrierRow> rows, Func<string, string> name) => @<section aria-labelledby="@id">
+        <h2 id="@id">@heading</h2>
+        <div class="table-scroll">
+            <table class="queue">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["surveys.col.group"]</th>
+                        <th scope="col">@T["surveys.col.responses"]</th>
+                        @foreach (string kind in _results!.BarrierKinds)
+                        {
+                            <th scope="col">@T["surveys.barrier." + kind]</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (BarrierRow row in rows)
+                    {
+                        <tr>
+                            <th scope="row" dir="auto">@name(row.Group)</th>
+                            <td>@Cell(row.Responses)</td>
+                            @foreach (long? count in row.Counts)
+                            {
+                                <td>@Cell(count)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>;
+}

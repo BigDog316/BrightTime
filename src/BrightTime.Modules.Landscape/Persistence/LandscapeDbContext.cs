@@ -234,7 +234,106 @@ public sealed class FieldObservationRecord
     public Guid? PhotoMediaId { get; set; }
 }
 
-/// <summary>The Landscape module's context (M7): the asset inventory (D137) and field collection (D138).</summary>
+/// <summary><c>landscape.survey</c> (D140): a survey the county writes, its questions as json.</summary>
+public sealed class SurveyRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public string SurveyKind { get; set; } = "";
+
+    public string Title { get; set; } = "";
+
+    public string? IntroMd { get; set; }
+
+    /// <summary><c>{ "questions": [...] }</c>.</summary>
+    public string Definition { get; set; } = "{\"questions\":[]}";
+
+    public bool IsAnonymous { get; set; } = true;
+
+    public string TargetAudience { get; set; } = "";
+
+    public Guid? OrgId { get; init; }
+
+    public Guid? ListingId { get; init; }
+
+    public DateTimeOffset? OpensAt { get; set; }
+
+    public DateTimeOffset? ClosesAt { get; set; }
+
+    public string Status { get; set; } = "";
+
+    public Guid? CreatedBy { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary><c>landscape.survey_response</c> (D140): one response, never naming who gave it.</summary>
+public sealed class SurveyResponseRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid SurveyId { get; init; }
+
+    public Guid? RespondentUserId { get; init; }
+
+    public byte[]? RespondentTokenHash { get; init; }
+
+    public Guid? NeighbourhoodId { get; init; }
+
+    public string? AgeBand { get; init; }
+
+    public string? Locale { get; init; }
+
+    public string Answers { get; init; } = "{}";
+
+    public DateTimeOffset StartedAt { get; init; }
+
+    public DateTimeOffset? SubmittedAt { get; init; }
+}
+
+/// <summary><c>landscape.survey_answer</c> (D140): one question's answer.</summary>
+public sealed class SurveyAnswerRecord
+{
+    public Guid ResponseId { get; init; }
+
+    public string QuestionKey { get; init; } = "";
+
+    public string? ValueText { get; init; }
+
+    public decimal? ValueNumber { get; init; }
+
+    public bool? ValueBool { get; init; }
+
+    public string[]? ValueChoices { get; init; }
+}
+
+/// <summary><c>landscape.reported_barrier</c> (D140): a barrier a response chose.</summary>
+public sealed class ReportedBarrierRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid? ResponseId { get; init; }
+
+    public Guid? NeighbourhoodId { get; init; }
+
+    public string BarrierKind { get; init; } = "";
+
+    public short? Severity { get; init; }
+
+    public string? AgeBand { get; init; }
+
+    public DateTimeOffset ReportedAt { get; init; }
+}
+
+/// <summary>The Landscape module's context (M7): the asset inventory (D137), field collection (D138) and surveys (D140).</summary>
 public sealed class LandscapeDbContext(DbContextOptions<LandscapeDbContext> options, ITenantContext tenantContext)
     : BrightTimeDbContext(options, tenantContext)
 {
@@ -256,6 +355,14 @@ public sealed class LandscapeDbContext(DbContextOptions<LandscapeDbContext> opti
     public DbSet<FieldAssignmentRecord> FieldAssignments => Set<FieldAssignmentRecord>();
 
     public DbSet<FieldObservationRecord> FieldObservations => Set<FieldObservationRecord>();
+
+    public DbSet<SurveyRecord> Surveys => Set<SurveyRecord>();
+
+    public DbSet<SurveyResponseRecord> SurveyResponses => Set<SurveyResponseRecord>();
+
+    public DbSet<SurveyAnswerRecord> SurveyAnswers => Set<SurveyAnswerRecord>();
+
+    public DbSet<ReportedBarrierRecord> ReportedBarriers => Set<ReportedBarrierRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -319,6 +426,35 @@ public sealed class LandscapeDbContext(DbContextOptions<LandscapeDbContext> opti
             b.Property(x => x.Payload).HasColumnType("jsonb");
             b.Property(x => x.AccuracyM).HasPrecision(7, 2);
             b.HasIndex(x => new { x.DeviceId, x.ClientRecordId }).IsUnique();
+        });
+
+        modelBuilder.Entity<SurveyRecord>(b =>
+        {
+            b.ToTable("survey");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Definition).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SurveyResponseRecord>(b =>
+        {
+            b.ToTable("survey_response");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Answers).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SurveyAnswerRecord>(b =>
+        {
+            b.ToTable("survey_answer");
+            b.HasKey(x => new { x.ResponseId, x.QuestionKey });
+        });
+
+        modelBuilder.Entity<ReportedBarrierRecord>(b =>
+        {
+            b.ToTable("reported_barrier");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
         });
 
         modelBuilder.ApplySnakeCaseNames();

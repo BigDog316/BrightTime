@@ -1,0 +1,115 @@
+@page "/organiser/surveys"
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Surveys
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.SurveysPolicy)]
+@inherits ConsoleComponent
+
+@*
+    The county's surveys (D140): what residents need, answered on a public page with no account,
+    and young people's voice, answered in the app. Each one, its state and how many have answered;
+    a new one begun as a draft.
+*@
+<PageTitle>@T["surveys.title"] · BrightTime</PageTitle>
+
+<h1>@T["surveys.title"]</h1>
+<p class="hint">@T["surveys.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    @if (_rows.Count == 0)
+    {
+        <p>@T["surveys.none"]</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="queue">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["surveys.col.survey"]</th>
+                        <th scope="col">@T["surveys.col.kind"]</th>
+                        <th scope="col">@T["surveys.col.status"]</th>
+                        <th scope="col">@T["surveys.col.responses"]</th>
+                        <th scope="col">@T["surveys.col.closes"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (SurveyRow s in _rows)
+                    {
+                        <tr>
+                            <td><a href="/organiser/surveys/@s.Id" dir="auto">@s.Title</a></td>
+                            <td>@T["surveys.kind." + s.Kind]</td>
+                            <td>@T["surveys.status." + s.Status]</td>
+                            <td>@(s.Responses is { } n ? T.Number(n) : T.Format("surveys.responses_few", ("threshold", s.Threshold)))</td>
+                            <td>@(s.ClosesAt is { } closes ? T.DateShort(closes.AddSeconds(-1)) : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <section aria-labelledby="new-heading">
+        <h2 id="new-heading">@T["surveys.new"]</h2>
+        <form method="post" @formname="create" @onsubmit="CreateAsync" class="editor">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="new-kind">@T["surveys.field.kind"]</label>
+                <select id="new-kind" name="kind" required>
+                    @foreach (string k in SurveyKinds.All)
+                    {
+                        <option value="@k" selected="@(_kind == k)">@T["surveys.kind." + k]</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="new-title">@T["surveys.field.title"]</label>
+                <input id="new-title" name="title" type="text" required maxlength="@Surveying.MaxTitle" value="@_title" dir="auto" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["surveys.create"]</button>
+            </div>
+        </form>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<SurveyRow> _rows = [];
+    private string? _problem;
+    private string? _kind;
+    private string? _title;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _rows = await Get<Surveying>().SurveysAsync();
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        _kind = FormValue("kind");
+        _title = FormValue("title");
+        Result<Guid> made = await Get<Surveying>().SaveAsync(null, new SurveyInput(_kind, _title, null, null), Actor);
+        if (!made.IsSuccess)
+        {
+            _problem = T.Error(made.Error);
+            return;
+        }
+
+        Navigation.NavigateTo($"/organiser/surveys/{made.Value}?done=created");
+    }
+}

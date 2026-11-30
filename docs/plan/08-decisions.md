@@ -5260,7 +5260,7 @@ row. Tests:
 - `RolePermissionTests`, `ModuleBoundaryTests`, `SchemaDriftTests` and `ConsoleRouteMatrixTests`
   (`AssetId`, `PhotoId`).
 
-### D138 — Field collection on the server: campaigns, supervised assignments, offline bundle, idempotent sync and review (**proposed**)
+### D138 — Field collection on the server: campaigns, supervised assignments, offline bundle, idempotent sync and review (**accepted 2026-11-29**)
 
 M7's second slice. The schema had field campaigns, assignments (with `ck_field_assignment_supervisor`,
 T15) and observations (with `ux_field_obs_client_record`), and plan/04 had `field.review` for network

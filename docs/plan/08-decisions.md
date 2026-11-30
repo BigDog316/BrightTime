@@ -5382,7 +5382,7 @@ Tests:
   supervisor pages, and a provider's admin refused.
 - `RolePermissionTests`, `SchemaDriftTests` and `ConsoleRouteMatrixTests` (`CampaignId`).
 
-### D139 — Field capture in the app: assignments offline, places recorded without a signal, sealed, sent once (**proposed**)
+### D139 — Field capture in the app: assignments offline, places recorded without a signal, sealed, sent once (**accepted 2026-11-30**)
 
 M7's third slice, and the app side of D138. The server had the bundle, the idempotent batch and the
 photo route; the app had the sealed store and the offline roster (D52) to build on. Sam chose on

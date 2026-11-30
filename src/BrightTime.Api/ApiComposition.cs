@@ -160,6 +160,7 @@ public static class ApiComposition
         services.AddBrightTimeDbContext<BrightTime.Modules.Landscape.Persistence.LandscapeDbContext>(app,
             BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.SchemaName, BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Landscape.Assets.LandscapeServices.AddLandscape(services);
+        services.AddScoped<ISupplyQueries, SupplyQueries>();
         services.AddScoped<Me.RecordLog>();
         services.AddScoped<Me.Schedule>();
 

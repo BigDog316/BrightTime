@@ -366,6 +366,28 @@ named, and small numbers are hidden in the results.
 
 People are asked not to write names or contact details, and words that include them are refused.
 
+## Supply and need
+
+**Supply and need** shows where the county has fewest places for young people. For each
+neighbourhood it counts the programs with a meeting in the next 90 days, against how many young
+people live there.
+
+- **Load population figures** first, under **Population figures**: a CSV with each
+  neighbourhood's code, an age band (`5_9`, `10_14`, `15_17`, or `5_17` for all of them), the
+  population, and the margin of error if you have it. Say which year it's for and where it comes
+  from (the American Community Survey's 5-year figures, the census, or your own estimate).
+  - If you leave out 5 to 17, it's added up from the other three.
+  - If any row is wrong, nothing is loaded, and you're told which lines to fix.
+  - Loading a year again replaces that year's figures for the neighbourhoods in the file.
+- **Read the table** by age and category. The neighbourhoods with fewest seats per 1,000 come first.
+  - A program counts in every age band its ages overlap, and in each neighbourhood it has a site
+    in, with its seats split evenly across its sites.
+  - Programs that don't list how many places they have count as programs but not seats.
+  - The middle price is the middle of the programs' lowest prices, with free ones counting as
+    nothing.
+- It's worked out each night. **Work it out now** does it straight away, after you've approved a
+  batch of listings for example.
+
 ## Curriculum vetting
 
 **Curriculum vetting** lists the curricula organisations have submitted, the longest waiting

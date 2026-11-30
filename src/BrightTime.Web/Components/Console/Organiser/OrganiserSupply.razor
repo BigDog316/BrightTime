@@ -1,0 +1,175 @@
+@page "/organiser/supply"
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Supply
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.SupplyPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Supply against need (D141): for each neighbourhood, how many young people of an age live there
+    (from the census figures the county loads), the programs running there in the next 90 days, their
+    seats, seats per 1,000, the free ones and the middle price. Fewest seats per 1,000 first. Worked
+    out each night, or now on request.
+*@
+<PageTitle>@T["supply.title"] · BrightTime</PageTitle>
+
+<h1>@T["supply.title"]</h1>
+<p class="hint">@T.Format("supply.intro", ("days", SupplyAndNeed.WindowDays))</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is { Length: > 0 } && T.Has("supply.done." + Done))
+    {
+        <p class="notice success" role="status">@T["supply.done." + Done]</p>
+    }
+    @if (CanLoad)
+    {
+        <p><a href="/organiser/census">@T["supply.census_link"]</a></p>
+    }
+
+    <form method="get" class="filters" aria-label="@T["supply.filter"]">
+        <div class="field">
+            <label for="filter-band">@T["supply.field.age_band"]</label>
+            <select id="filter-band" name="band">
+                @foreach (string b in SupplyAgeBands.All)
+                {
+                    <option value="@b" selected="@(_view?.AgeBand == b)">@T["supply.band." + b]</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="filter-category">@T["supply.field.category"]</label>
+            <select id="filter-category" name="category">
+                <option value="">@T["supply.all_categories"]</option>
+                @foreach (SupplyCategory c in _view?.Categories ?? [])
+                {
+                    <option value="@c.Id" selected="@(Category == c.Id)">@c.Name</option>
+                }
+            </select>
+        </div>
+        <button type="submit">@T["supply.filter_apply"]</button>
+    </form>
+
+    @if (_view is { } v)
+    {
+        @if (v.AsOf is null)
+        {
+            <p>@T["supply.never"]</p>
+        }
+        else
+        {
+            <p>@T.Format("supply.as_of", ("when", v.ComputedAt is { } at ? T.DateTime(at) : T.DateShort(v.AsOf.Value)))</p>
+            @if (v.Rows.Count == 0)
+            {
+                <p>@T["supply.none"]</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="queue">
+                        <caption>@T.Format("supply.caption", ("band", T["supply.band." + v.AgeBand]), ("category", CategoryName(v)))</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">@T["supply.col.neighbourhood"]</th>
+                                <th scope="col">@T["supply.col.population"]</th>
+                                <th scope="col">@T["supply.col.programs"]</th>
+                                <th scope="col">@T["supply.col.seats"]</th>
+                                <th scope="col">@T["supply.col.per_1000"]</th>
+                                <th scope="col">@T["supply.col.free"]</th>
+                                <th scope="col">@T["supply.col.median_cost"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (SupplyRow r in v.Rows)
+                            {
+                                <tr>
+                                    <th scope="row" dir="auto">@r.Name</th>
+                                    <td>@Population(r.Population, r.MarginOfError)</td>
+                                    <td>@T.Number(r.Programs)</td>
+                                    <td>@T.Number(r.Seats)</td>
+                                    <td>@(r.SeatsPer1000 is { } p ? T.Number(p) : T["supply.no_figure"])</td>
+                                    <td>@T.Number(r.FreeSeats)</td>
+                                    <td>@(r.MedianCostCents is { } m ? (m == 0 ? T["supply.free"] : T.Money(m)) : "")</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th scope="row">@T["supply.county"]</th>
+                                <td>@(v.Totals.Population is { } pop ? T.Number(pop) : T["supply.no_figure"])</td>
+                                <td></td>
+                                <td>@T.Number(v.Totals.Seats)</td>
+                                <td>@(v.Totals.SeatsPer1000 is { } tp ? T.Number(tp) : T["supply.no_figure"])</td>
+                                <td>@T.Number(v.Totals.FreeSeats)</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <p class="hint">@T["supply.notes"]</p>
+                @if (v.Rows.Any(r => r.Population is null))
+                {
+                    <p class="hint">@T["supply.missing_population"]</p>
+                }
+            }
+        }
+
+        <form method="post" @formname="compute" @onsubmit="ComputeAsync" class="inline-form">
+            <AntiforgeryToken />
+            <button type="submit" class="secondary-button">@T["supply.compute"]</button>
+        </form>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "band")] public string? Band { get; set; }
+
+    [SupplyParameterFromQuery(Name = "category")] public Guid? Category { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private SupplyView? _view;
+
+    private bool CanLoad => User.HasPermission(Permissions.Census.Load);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            return;
+        }
+
+        Result<SupplyView> found = await Get<SupplyAndNeed>().SupplyAsync(Band, Category, T.Locale.Code);
+        if (!found.IsSuccess)
+        {
+            // A band that isn't one: show all of school age rather than nothing.
+            found = await Get<SupplyAndNeed>().SupplyAsync(null, Category, T.Locale.Code);
+        }
+
+        _view = found.IsSuccess ? found.Value : null;
+    }
+
+    private string CategoryName(SupplyView v) =>
+        v.Category is { } id && v.Categories.FirstOrDefault(c => c.Id == id) is { } c ? c.Name : T["supply.all_categories"];
+
+    private string Population(int? population, int? margin) => population switch
+    {
+        null => T["supply.no_figure"],
+        { } p when margin is { } m => T.Format("supply.population_margin", ("population", p), ("margin", m)),
+        { } p => T.Number(p),
+    };
+
+    private async Task ComputeAsync()
+    {
+        await Get<SupplyAndNeed>().ComputeAsync();
+        string query = $"?band={Uri.EscapeDataString(_view?.AgeBand ?? SupplyAgeBands.SchoolAge)}" + (Category is { } c ? $"&category={c}" : "");
+        Navigation.NavigateTo($"/organiser/supply{query}&done=computed");
+    }
+}

@@ -33,7 +33,8 @@ public sealed class ModuleBoundaryTests
         // A curriculum is adopted for one of the organisation's listings (D134), as forms are.
         ["Workforce"] = ["Platform", "Identity", "Directory", "Opportunities"],
         // M7 (D137): the county's assets, in its neighbourhoods; who runs one is Directory's.
-        ["Landscape"] = ["Platform", "Identity", "Directory"],
+        // Supply against need (D141) counts the programs running, which are Opportunities' (as plan/01 had it).
+        ["Landscape"] = ["Platform", "Identity", "Directory", "Opportunities"],
     };
 
     private static IEnumerable<Assembly> ModuleAssemblies =>

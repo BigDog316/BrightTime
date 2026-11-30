@@ -174,6 +174,8 @@ public static class BrightTimeRoles
                 Permissions.Field.Review,
                 Permissions.Surveys.Author,
                 Permissions.Surveys.ViewResponses,
+                Permissions.Census.Load,
+                Permissions.Dashboards.Ecosystem,
                 Permissions.Gigs.Post,
                 Permissions.Gigs.Decide,
             ],

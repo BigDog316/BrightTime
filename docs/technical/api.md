@@ -261,6 +261,10 @@ The owner alone reads or changes a family profile.
 | `POST /organiser/surveys/{id}/questions` | `{ kind, text, required, options }` on a draft; `DELETE /{id}/questions/{key}` and `POST /{id}/questions/{key}/move` (`{ direction }`) too |
 | `POST /organiser/surveys/{id}/status` | `{ status }`: `open` (needs a question, fixes them) or `closed` |
 | `GET /organiser/surveys/{id}/results` | With `surveys.view_responses`: counts suppressed at the county's `survey` threshold, the words once enough have answered, and barriers by neighbourhood and age band, with a `suppression` summary |
+| `GET /organiser/census` | With `census.load` (D141): the years of population figures loaded, by source, with how many neighbourhoods each covers |
+| `POST /organiser/census?year=&source=` | A CSV body (`neighbourhood`, `age_band` of `5_9`, `10_14`, `15_17` or `5_17`, `population`, `margin_of_error`), up to 1 MB and 5,000 rows; `source` is `acs5`, `decennial` or `local_estimate`. All or nothing: `{ neighbourhoods, rows, problems: [{ line, code }] }`. Replaces that year's figures for the neighbourhoods in it, then works supply out again |
+| `GET /landscape/supply?ageBand=&category=` | With `dashboard.ecosystem`: the latest supply against need for a band (`5_17` unless given) and a category (all unless given): `asOf`, `computedAt`, `rows` (each neighbourhood's `population`, `marginOfError`, `vintage`, `programs`, `seats`, `freeSeats`, `seatsPer1000`, `medianCostCents`), the `categories` to filter by, and the county's `totals` |
+| `POST /landscape/supply/compute` | With `dashboard.ecosystem`: works supply against need out now, `{ rows }` |
 | `GET /gigs` | For mentors with `gigs.apply`: open gigs, best match first, `?skill=&virtual=`; each with `gig`, `match`, and the caller's `applicationId` and `applicationState` |
 | `GET /gigs/{id}` | An open gig, or one the mentor applied for, with their match |
 | `POST /gigs/{id}/apply` | `{ coverNote }`; needs a mentor profile (`gigs.no_profile`); once per gig (`gigs.already_applied`); answers `201` with `id`. A missing clearance or course doesn't stop it |

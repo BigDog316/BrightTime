@@ -173,6 +173,7 @@ rather than merely unassigned — and the data model cannot express it
 | `surveys.author` | — | — | — | — | ◐ org | ◐ org | — | ● | — | — | — | — | — |
 | `surveys.respond` | ● | ● | — | ● | ● | ● | ● | ● | ● | — | — | ● | — |
 | `surveys.view_responses` | — | — | — | — | — | ◐ org △ | — | ● △ | — | △ | △ | — | — |
+| `census.load` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
 
 ### Dashboards, reporting, platform
 

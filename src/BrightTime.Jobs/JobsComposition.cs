@@ -169,6 +169,13 @@ public static class JobsComposition
         BrightTime.Modules.Workforce.Training.WorkforceNoticeJobs.AddWorkforceNoticeJobs(services);
         services.AddJobHandler<TrainingMailHandler>();
 
+        // Supply against need (D141): at two each morning in the county's time, the programs running
+        // in the next 90 days are counted against the census in each neighbourhood.
+        services.AddBrightTimeDbContext<BrightTime.Modules.Landscape.Persistence.LandscapeDbContext>(connection,
+            BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.SchemaName, BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.MigrationsHistoryTable);
+        services.AddScoped<ISupplyQueries, SupplyQueries>();
+        BrightTime.Modules.Landscape.Supply.SupplyJobs.AddSupplyJobs(services);
+
         return services;
     }
 }

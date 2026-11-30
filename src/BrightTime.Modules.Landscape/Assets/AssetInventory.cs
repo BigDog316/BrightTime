@@ -811,6 +811,8 @@ public static class LandscapeServices
         services.AddScoped<AssetInventory>();
         services.AddScoped<Field.FieldWork>();
         services.AddScoped<Surveys.Surveying>();
+        // Supply against need (D141) counts programs through Opportunities' ISupplyQueries, which the host registers.
+        services.AddScoped<Supply.SupplyAndNeed>();
         Infrastructure.Screening.ScreeningServices.AddLocalScreening(services);
         return services;
     }

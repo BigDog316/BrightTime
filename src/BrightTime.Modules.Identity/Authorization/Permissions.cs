@@ -182,6 +182,18 @@ public static class Permissions
         public const string ViewResponses = "surveys.view_responses";
     }
 
+    public static class Census
+    {
+        /// <summary>Loading how many young people live in each neighbourhood, by age band, from the census or a local estimate (D141): the county's network organisers.</summary>
+        public const string Load = "census.load";
+    }
+
+    public static class Dashboards
+    {
+        /// <summary>The county's view of its own landscape: supply against need by neighbourhood (docs/plan/04, D141), and later the ecosystem dashboards: the county's network organisers.</summary>
+        public const string Ecosystem = "dashboard.ecosystem";
+    }
+
     public static class Assets
     {
         /// <summary>Entering, importing, verifying, merging and closing the county's assets, and reviewing their photos (D137): the county's network organisers.</summary>
@@ -327,6 +339,7 @@ public static class Permissions
         Assets.Manage,
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
+        Census.Load, Dashboards.Ecosystem,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

@@ -309,9 +309,14 @@ create table census_denominator (
   margin_of_error  int,
   source           text not null,
   loaded_at        timestamptz not null default now(),
+  loaded_by        uuid references identity.app_user(id),
   constraint pk_census_denominator primary key (tenant_id, neighbourhood_id, vintage_year, age_band),
   constraint ck_census_population check (population >= 0),
-  constraint ck_census_source check (source in ('acs5','decennial','pep','nces','state_ed','local_estimate'))
+  constraint ck_census_source check (source in ('acs5','decennial','pep','nces','state_ed','local_estimate')),
+  -- D141: the census's own school-age bands, so no band is estimated; 5_17 is their sum.
+  constraint ck_census_age_band check (age_band in ('5_9','10_14','15_17','5_17')),
+  constraint ck_census_moe check (margin_of_error is null or margin_of_error >= 0),
+  constraint ck_census_vintage check (vintage_year between 1990 and 2100)
 );
 
 create table transit_feed (
@@ -376,7 +381,10 @@ create table supply_metric (
   youth_population int,
   seats_per_1000   numeric(10,2),
   median_cost_cents int,
-  transit_reachable_seat_count int
+  transit_reachable_seat_count int,
+  computed_at      timestamptz not null default now(),
+  constraint ck_supply_age_band check (age_band in ('5_9','10_14','15_17','5_17')),
+  constraint ck_supply_counts check (program_count >= 0 and seat_count >= 0 and free_seat_count between 0 and seat_count)
 );
 -- PRIMARY KEY cannot carry an expression, and "all categories" rows need a
 -- NULL category, so natural uniqueness is an index.

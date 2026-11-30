@@ -41,9 +41,18 @@ public sealed record NeighbourhoodShape(
     double CentroidLongitude,
     double CentroidLatitude);
 
+/// <summary>A current neighbourhood by code and name, whether or not its boundary is drawn (D141).</summary>
+public sealed record NeighbourhoodEntry(Guid Id, string Code, string Name);
+
 /// <summary>Place-name lookups for other modules.</summary>
 public interface IGeographyQueries
 {
+    /// <summary>
+    /// Every current neighbourhood (the smallest kind of area), named in <paramref name="locale"/>
+    /// and ordered by name: census figures need a neighbourhood's code, not its outline.
+    /// </summary>
+    Task<IReadOnlyList<NeighbourhoodEntry>> GetNeighbourhoodListAsync(string locale, CancellationToken cancellationToken = default);
+
     /// <summary>The tenant's neighbourhoods (the smallest areas, not towns or the county), named in <paramref name="locale"/>.</summary>
     Task<IReadOnlyList<NeighbourhoodShape>> GetNeighbourhoodsAsync(
         string locale,
@@ -62,6 +71,9 @@ public interface IGeographyQueries
 /// <summary>Sample data has no map: no neighbourhood shapes, no names beyond the listings' own.</summary>
 public sealed class NoGeography : IGeographyQueries
 {
+    public Task<IReadOnlyList<NeighbourhoodEntry>> GetNeighbourhoodListAsync(string locale, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<NeighbourhoodEntry>>([]);
+
     public Task<IReadOnlyList<NeighbourhoodShape>> GetNeighbourhoodsAsync(string locale, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<NeighbourhoodShape>>([]);
 

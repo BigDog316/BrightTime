@@ -71,6 +71,7 @@ public static class RegistrationServices
         services.AddBrightTimeDbContext<BrightTime.Modules.Landscape.Persistence.LandscapeDbContext>(connection,
             BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.SchemaName, BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Landscape.Assets.LandscapeServices.AddLandscape(services);
+        services.AddScoped<BrightTime.Modules.Opportunities.Contracts.ISupplyQueries, BrightTime.Modules.Opportunities.Details.SupplyQueries>();
         return services;
     }
 }

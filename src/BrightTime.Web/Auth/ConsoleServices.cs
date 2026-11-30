@@ -57,6 +57,8 @@ public static class ConsoleServices
     public const string FieldPolicy = "console.field";
     public const string SurveysPolicy = "console.surveys";
     public const string SurveyResultsPolicy = "console.survey_results";
+    public const string SupplyPolicy = "console.supply";
+    public const string CensusPolicy = "console.census";
 
     private const string AuthDataSourceKey = "auth";
 
@@ -114,6 +116,8 @@ public static class ConsoleServices
             .AddPolicy(FieldPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Field.Review)))
             .AddPolicy(SurveysPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Surveys.Author)))
             .AddPolicy(SurveyResultsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Surveys.ViewResponses)))
+            .AddPolicy(SupplyPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Dashboards.Ecosystem)))
+            .AddPolicy(CensusPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Census.Load)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))

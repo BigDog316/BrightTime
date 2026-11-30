@@ -1,0 +1,161 @@
+@page "/organiser/census"
+@using BrightTime.Modules.Landscape.Assets
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Supply
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.CensusPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Population figures (D141): how many young people live in each neighbourhood, by the census's
+    school-age bands, loaded from a CSV for a year and a source. A load replaces that year's figures
+    for the neighbourhoods in it, all or nothing, then supply against need is worked out again.
+*@
+<PageTitle>@T["census.title"] · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/supply">@T["supply.title"]</a></p>
+<h1>@T["census.title"]</h1>
+<p class="hint">@T["census.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+    @if (_loaded is { } r)
+    {
+        @if (r.Problems.Count == 0)
+        {
+            <p class="notice success" role="status">@T.Format("census.loaded", ("neighbourhoods", r.Neighbourhoods), ("rows", r.Rows))</p>
+        }
+        else
+        {
+            <div class="notice error" role="alert">
+                <p>@T.Format("census.refused", ("count", r.Problems.Count))</p>
+                <ul>
+                    @foreach (ImportProblem p in r.Problems.Take(50))
+                    {
+                        <li>@T.Format("census.line", ("line", p.Line)): @(T.Has("error." + p.Code) ? T["error." + p.Code] : p.Code)</li>
+                    }
+                </ul>
+            </div>
+        }
+    }
+
+    <section aria-labelledby="loaded-heading">
+        <h2 id="loaded-heading">@T["census.loaded_heading"]</h2>
+        @if (_vintages.Count == 0)
+        {
+            <p>@T["census.none"]</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="queue">
+                    <thead>
+                        <tr>
+                            <th scope="col">@T["census.col.year"]</th>
+                            <th scope="col">@T["census.col.source"]</th>
+                            <th scope="col">@T["census.col.neighbourhoods"]</th>
+                            <th scope="col">@T["census.col.loaded"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (CensusVintage c in _vintages)
+                        {
+                            <tr>
+                                <td>@c.Year.ToString(System.Globalization.CultureInfo.InvariantCulture)</td>
+                                <td>@T["census.source." + c.Source]</td>
+                                <td>@T.Number(c.Neighbourhoods)</td>
+                                <td>@T.DateShort(c.LoadedAt)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section aria-labelledby="load-heading">
+        <h2 id="load-heading">@T["census.load_heading"]</h2>
+        <p class="hint" id="load-hint">@T["census.load_hint"]</p>
+        <pre class="example" dir="ltr">neighbourhood,age_band,population,margin_of_error
+hood-downtown,5_9,412,61
+hood-downtown,10_14,398,58
+hood-downtown,15_17,240,44</pre>
+        <form method="post" enctype="multipart/form-data" @formname="load" @onsubmit="LoadAsync" class="editor">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="census-year">@T["census.field.year"]</label>
+                <input id="census-year" name="year" type="number" min="1990" max="@ThisYear" required value="@(_year ?? ThisYear - 2)" inputmode="numeric" />
+            </div>
+            <div class="field">
+                <label for="census-source">@T["census.field.source"]</label>
+                <select id="census-source" name="source" required>
+                    @foreach (string s in CensusSources.Loadable)
+                    {
+                        <option value="@s" selected="@(_source == s)">@T["census.source." + s]</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="census-file">@T["census.field.file"]</label>
+                <input id="census-file" name="file" type="file" accept=".csv,text/csv" required aria-describedby="load-hint" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["census.load"]</button>
+            </div>
+        </form>
+    </section>
+}
+
+@code {
+    /// <summary>A neighbourhood-by-band CSV is small: 1 MB holds far more rows than a load takes.</summary>
+    private const long MaxBytes = 1024 * 1024;
+
+    private IReadOnlyList<CensusVintage> _vintages = [];
+    private CensusLoaded? _loaded;
+    private string? _problem;
+    private int? _year;
+    private string? _source;
+
+    private int ThisYear => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Tenant.TimeZone).Year;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _vintages = await Get<SupplyAndNeed>().CensusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _year = int.TryParse(FormValue("year"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int y) ? y : null;
+        _source = FormValue("source");
+        IFormFile? file = HttpContext.Request.Form.Files["file"];
+        if (file is null || file.Length is 0 or > MaxBytes)
+        {
+            _problem = T["census.too_big"];
+            return;
+        }
+
+        using StreamReader reader = new(file.OpenReadStream(), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        Result<CensusLoaded> loaded = await Get<SupplyAndNeed>().LoadCensusAsync(await reader.ReadToEndAsync(), _year, _source, Actor);
+        if (!loaded.IsSuccess)
+        {
+            _problem = T.Error(loaded.Error);
+            return;
+        }
+
+        _loaded = loaded.Value;
+        _vintages = await Get<SupplyAndNeed>().CensusAsync();
+    }
+}

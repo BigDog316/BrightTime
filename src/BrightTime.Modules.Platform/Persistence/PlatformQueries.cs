@@ -143,6 +143,20 @@ public sealed class PlatformQueries(PlatformDbContext db) : ITaxonomyQueries, IG
             return found.Count == 0 ? null : found[0];
         }, cancellationToken);
 
+    public Task<IReadOnlyList<NeighbourhoodEntry>> GetNeighbourhoodListAsync(string locale, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<NeighbourhoodEntry>>(async ct =>
+            await db.Database.SqlQuery<NeighbourhoodEntry>(
+                    $"""
+                     select n.id as "Id", n.code::text as "Code",
+                            coalesce((select nm.name from platform.neighbourhood_name nm where nm.neighbourhood_id = n.id and nm.locale = {locale}),
+                                     (select nm.name from platform.neighbourhood_name nm where nm.neighbourhood_id = n.id and nm.locale = 'en'),
+                                     n.code::text) as "Name"
+                       from platform.neighbourhood n
+                      where n.kind = 'neighbourhood' and (n.effective_to is null or n.effective_to >= current_date)
+                      order by 3, 2
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+
     public Task<IReadOnlyList<NeighbourhoodShape>> GetNeighbourhoodsAsync(string locale, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<IReadOnlyList<NeighbourhoodShape>>(async ct =>
         {

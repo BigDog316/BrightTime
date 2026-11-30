@@ -5605,6 +5605,97 @@ Tests:
 - `SurveyScreenTests`: the app's list, Home card, survey screen and what it sends.
 - `RolePermissionTests` and `ConsoleRouteMatrixTests` (`SurveyId`).
 
+### D141 — Supply against need: census populations by neighbourhood, programs and seats per 1,000 (**proposed**)
+
+M7's fifth slice. The schema had `census_denominator` and `supply_metric`, and plan/05 had
+`GET /landscape/supply`. Transit reach and the desert score come next. Sam chose on 2026-11-30:
+- a CSV by neighbourhood rather than ACS tracts split by area;
+- the census's own school-age bands;
+- published in-person programs meeting in the next 90 days;
+- a console table, worked out nightly.
+
+- **Need** (`/organiser/census`, **Population figures**, linked from the supply page; the new
+  `census.load`, network organisers):
+  - **The file:** a CSV with `neighbourhood` (its code), `age_band`, `population`, and
+    `margin_of_error` if there is one, for a year (1990 to this year) and a source (ACS 5-year,
+    decennial census or local estimate).
+  - **Bands:** `5_9`, `10_14`, `15_17` and `5_17`, which are the census's own, so no band is
+    estimated. When the file doesn't give 5 to 17, it's the sum of the other three. Its margin is
+    the root of the sum of their squares (the Census Bureau's approximation), or none when a part
+    has none.
+  - **All or nothing:** a load replaces that year's figures for the neighbourhoods in the file. If
+    any row is wrong (an unknown code, a band not on the list, a population or margin that isn't
+    a whole number, a neighbourhood and band twice), nothing is loaded, and each line is named.
+  - The latest year a neighbourhood has is the one used. Loading is audited
+    (`landscape.census.loaded`, with the year, source and counts), and then supply is worked out
+    again.
+  - Splitting ACS tracts across neighbourhoods is done before upload; the seed's county has no real
+    tracts.
+- **Supply** (`supply_metric`, worked out at 02:00 in the county's time by the worker, booked when
+  it starts, or on request):
+  - **What counts:** published in-person (or hybrid) programs, live now, with a meeting that isn't
+    cancelled in the next 90 days, at an active site in the neighbourhood. They come from
+    Opportunities' new `ISupplyQueries`, so Landscape now uses Opportunities' contracts, as
+    plan/01's module graph always had it.
+  - **Bands:** a program counts in every band its ages overlap; one with no ages counts in all.
+  - **Seats:** listed capacity, split evenly across a program's sites. A program that lists none
+    counts as a program but not seats.
+  - **Free seats:** those of programs free to attend (free, or paying a stipend).
+  - **Middle price:** the median of the programs' lowest prices, free ones counting as nothing, and
+    ones with no price left out.
+  - **Rows:** one for every current neighbourhood and band, including those with no programs, and
+    one per category with programs there. A program's category is its primary category, or that
+    category's parent if it has one.
+  - **Seats per 1,000:** worked out against the latest population. None without a population.
+  - **One at a time:** a run replaces the county's rows for its today, under a per-county advisory
+    lock, so the nightly job and the button can't collide.
+  - Programs aren't people, and the census is public, so nothing here is suppressed.
+- **Reading it** (`/organiser/supply`, the new **Supply and need** link; `dashboard.ecosystem`,
+  network organisers):
+  - By band and category, each neighbourhood's young people (± the census margin), programs,
+    seats, seats per 1,000, free seats and middle price.
+  - The fewest seats per 1,000 come first. Neighbourhoods with no population figure come last, with
+    a pointer to load them.
+  - The county's totals, a **Work it out now** button, and when it was last worked out.
+- **API:**
+  - `GET /landscape/supply?ageBand=&category=` and `POST /landscape/supply/compute`
+    (`dashboard.ecosystem`);
+  - `GET /organiser/census` (years loaded) and `POST /organiser/census?year=&source=` with the CSV
+    as the body (`census.load`).
+- **Geography:** `IGeographyQueries.GetNeighbourhoodListAsync` lists every current neighbourhood by
+  code and name, with or without a drawn outline.
+- **Not in this:**
+  - transit reach (`transit_reachable_seat_count` stays empty until the GTFS import and travel
+    times);
+  - the desert score;
+  - maps (with the dashboards);
+  - `asOf` on the API: rows are kept by day, but only the latest is read;
+  - the civic viewer's access;
+  - loading ACS tracts directly.
+
+Schema:
+- `census_denominator`: `loaded_by`, `ck_census_age_band`, `ck_census_moe` and `ck_census_vintage`.
+- `supply_metric`: `computed_at`, `ck_supply_age_band` and `ck_supply_counts`.
+
+Rebuild the compose volume. New permissions `census.load` and `dashboard.ecosystem` (network
+organisers). 66 catalogue keys in six languages, as drafts.
+Tests:
+- `SupplyApiTests`, with two neighbourhoods and six programs of the test's own:
+  - a file with five bad lines loads nothing and names them;
+  - a year before 1990, an unknown source and a header without the columns are refused;
+  - a good file loads, and 5 to 17 and its margin are worked out;
+  - programs, seats (one program's split across two neighbourhoods), free seats, seats per 1,000
+    and the middle price are counted in each band, and by category;
+  - a program past the window, an online one and a draft aren't counted;
+  - loading a year again replaces only the neighbourhoods in it;
+  - a band not on the list is refused, working it out on request, and the load audited;
+  - an adult without the permissions is refused.
+- `SupplyMathTests`: overlap, median, seats per 1,000, rows for every neighbourhood and band, and
+  the nightly time.
+- `SupplyConsoleTests`: a bad file refused with its line, a good one loaded, the supply page by
+  band, working it out again, and a provider's admin refused.
+- `RolePermissionTests` and `ModuleBoundaryTests` (Landscape may use Opportunities).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

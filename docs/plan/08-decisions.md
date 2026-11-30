@@ -5605,7 +5605,7 @@ Tests:
 - `SurveyScreenTests`: the app's list, Home card, survey screen and what it sends.
 - `RolePermissionTests` and `ConsoleRouteMatrixTests` (`SurveyId`).
 
-### D141 — Supply against need: census populations by neighbourhood, programs and seats per 1,000 (**proposed**)
+### D141 — Supply against need: census populations by neighbourhood, programs and seats per 1,000 (**accepted 2026-11-30**)
 
 M7's fifth slice. The schema had `census_denominator` and `supply_metric`, and plan/05 had
 `GET /landscape/supply`. Transit reach and the desert score come next. Sam chose on 2026-11-30:

@@ -176,6 +176,12 @@ public static class JobsComposition
         services.AddScoped<ISupplyQueries, SupplyQueries>();
         BrightTime.Modules.Landscape.Supply.SupplyJobs.AddSupplyJobs(services);
 
+        // The analytics rollup (D144): at half past one each morning, attendance, seats and waitlists
+        // are read through the modules' contracts and stored as pseudonymous facts for the dashboards.
+        services.AddBrightTimeDbContext<BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext>(connection,
+            BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.SchemaName, BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.MigrationsHistoryTable);
+        BrightTime.Rollup.RollupServices.AddRollupJobs(services);
+
         return services;
     }
 }

@@ -28,6 +28,16 @@ public sealed record FamilyContact(Guid OwnerUserId, Guid OrgId, Guid ListingId)
 /// </summary>
 public sealed record EnrolmentFacts(Guid EnrollmentId, Guid FamilyMemberId, Guid ListingId, Guid OrgId, string Status, DateTimeOffset EnrolledAt, DateTimeOffset? EndedAt, AgeBand AgeBand, Guid? YouthUserId = null);
 
+/// <summary>
+/// The young person behind an enrolment, as the analytics rollup needs them (D144): the household
+/// member (turned into a pseudonym before anything is stored) and their month of birth (turned into
+/// an age band). Nothing else about them.
+/// </summary>
+public sealed record EnrolmentPerson(Guid EnrollmentId, Guid FamilyMemberId, DateOnly? BirthMonth);
+
+/// <summary>A listing's built-in seats now (D144): their capacity, how many are filled, and who is waiting.</summary>
+public sealed record ListingSeats(Guid ListingId, int Capacity, int Filled, IReadOnlyList<EnrolmentPerson> Waitlisted);
+
 /// <summary>Enrolments, for the modules that hang records off them (attendance first).</summary>
 /// <summary>What a young person's account has achieved, as eligibility asks it (D67).</summary>
 /// <param name="BadgeClasses">The badge classes they hold an unrevoked badge of.</param>
@@ -74,6 +84,12 @@ public interface IEnrolmentQueries
 
     /// <summary>What reports count about these enrolments, with each young person's age band on <paramref name="asOf"/> (D57).</summary>
     Task<IReadOnlyList<EnrolmentFacts>> FactsAsync(IReadOnlyCollection<Guid> enrollmentIds, DateOnly asOf, CancellationToken cancellationToken = default);
+
+    /// <summary>The household member and month of birth behind each of these enrolments (D144).</summary>
+    Task<IReadOnlyList<EnrolmentPerson>> PeopleAsync(IReadOnlyCollection<Guid> enrollmentIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Every listing with built-in seats: capacity and filled summed over its seat pools, and the active waitlist (D144).</summary>
+    Task<IReadOnlyList<ListingSeats>> SeatsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The family names the young person with this account is known by (D65, D80): those of the

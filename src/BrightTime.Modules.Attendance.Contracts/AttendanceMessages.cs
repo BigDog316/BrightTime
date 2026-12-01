@@ -14,9 +14,15 @@ public sealed record AttendanceChanged(Guid EnrollmentId) : IModuleMessage
 /// <summary>One meeting's current record for an enrolment: no notes, no device, nothing but what was recorded.</summary>
 public sealed record AttendanceFact(DateTimeOffset OccurrenceStartsAt, string State, short? MinutesAttended);
 
+/// <summary>One meeting's current record, as the analytics rollup counts it (D144): whose enrolment, which listing and organisation, and what was recorded.</summary>
+public sealed record AttendanceDay(Guid EnrollmentId, Guid ListingId, Guid OrgId, DateTimeOffset OccurrenceStartsAt, string State, short? MinutesAttended);
+
 /// <summary>Attendance for the modules that build on it (the learner's participation first).</summary>
 public interface IAttendanceQueries
 {
     /// <summary>The enrolment's current records (corrections applied), earliest first.</summary>
     Task<IReadOnlyList<AttendanceFact>> ForEnrollmentAsync(Guid enrollmentId, CancellationToken cancellationToken = default);
+
+    /// <summary>Every current record (corrections applied) of a meeting starting in [<paramref name="from"/>, <paramref name="to"/>), for the nightly rollup (D144).</summary>
+    Task<IReadOnlyList<AttendanceDay>> BetweenAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default);
 }

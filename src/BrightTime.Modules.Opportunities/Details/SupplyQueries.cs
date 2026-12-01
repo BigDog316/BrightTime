@@ -50,4 +50,28 @@ public sealed class SupplyQueries(OpportunitiesDbContext db) : ISupplyQueries
                       order by r.id, s.site_id
                      """)
                 .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+
+    public Task<IReadOnlyList<ListingFacts>> ListingFactsAsync(IReadOnlyCollection<Guid> listingIds, DateTimeOffset at, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(listingIds);
+        Guid[] ids = [.. listingIds.Distinct()];
+        return db.InTransactionAsync<IReadOnlyList<ListingFacts>>(async ct =>
+            await db.Database.SqlQuery<ListingFacts>(
+                    $"""
+                     select l.id as "ListingId", l.org_id as "OrgId",
+                            (select s.neighbourhood_id from opportunity.listing_site ls join directory.site s on s.id = ls.site_id
+                              where ls.listing_id = l.id and s.is_active and s.neighbourhood_id is not null order by s.id limit 1) as "NeighbourhoodId",
+                            (select case when p.vocabulary = 'category' then p.id else t.id end
+                               from opportunity.listing_term lt
+                               join platform.taxonomy_term t on t.id = lt.term_id and t.vocabulary = 'category'
+                               left join platform.taxonomy_term p on p.id = t.parent_id
+                              where lt.listing_id = l.id
+                              order by lt.is_primary desc, t.sort_order, t.code limit 1) as "CategoryId",
+                            l.modality as "Modality",
+                            (l.status = 'published' and (l.publish_at is null or l.publish_at <= {at}) and (l.expires_at is null or l.expires_at > {at})) as "Live"
+                       from opportunity.listing l
+                      where l.id = any({ids})
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+    }
 }

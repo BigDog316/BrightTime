@@ -1373,3 +1373,31 @@ button.secondary-button {
     cursor: pointer;
     font-weight: 600;
 }
+
+/* The ecosystem dashboard (D144): headline figures, and a bar beside each count of young people. */
+.figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 2rem;
+    margin: 1rem 0;
+}
+
+.figures dt {
+    color: var(--bt-muted);
+    font-size: 0.9rem;
+}
+
+.figures dd {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 600;
+}
+
+svg.bar {
+    vertical-align: middle;
+    margin-inline-end: 0.4rem;
+}
+
+svg.bar rect {
+    fill: var(--bt-accent);
+}

@@ -1,4 +1,5 @@
 using BrightTime.Api;
+using BrightTime.Api.Analytics;
 using BrightTime.Api.Applications;
 using BrightTime.Api.Attendance;
 using BrightTime.Api.Auth;
@@ -87,6 +88,7 @@ v1.MapAssetEndpoints();
 v1.MapFieldEndpoints();
 v1.MapSurveyEndpoints();
 v1.MapSupplyEndpoints();
+v1.MapDashboardEndpoints();
 v1.MapPaymentEndpoints();
 v1.MapReportEndpoints();
 v1.MapPortfolioEndpoints();

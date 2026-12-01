@@ -5870,6 +5870,94 @@ Tests:
 - `SupplyConsoleTests`: the page explains a neighbourhood's score.
 - `ReadonlyRoleTests`.
 
+### D144 — The analytics rollup, and the ecosystem dashboard (**proposed**)
+
+M7's eighth slice, and the Analytics module's start. The schema had the analytics fact tables,
+`analytics.suppress` and two suppressed views, but nothing filled them. Sam chose on 2026-12-01:
+- the ecosystem dashboard for organisers first;
+- participation, seats and demand as the facts;
+- tables with inline bars;
+- the last 30, 90 or 365 days, broken down one way.
+
+Two calls changed the plan, both Sam's:
+- **The rollup sits outside the modules.** plan/01 says Analytics may use only Platform and Identity
+  and "reads events, not other modules' tables", but the facts belong to Attendance, Enrollment and
+  Opportunities and no events carry them.
+  - So the Analytics module (`BrightTime.Modules.Analytics`) owns the analytics schema,
+    pseudonyms and the suppressed reads, using only Platform and Identity.
+  - A rollup outside the modules (`BrightTime.Rollup`, as provider reports sit in
+    `BrightTime.Reporting`) reads facts through each module's contracts and hands them to Analytics.
+  - The module graph is kept as written, and no module reads another's tables.
+- **Unmet demand is waitlists and unfilled seats.** The finder logs nothing to
+  `opportunity.search_event`, and logging searches is its own privacy decision.
+
+- **New contracts:**
+  - `IAttendanceQueries.BetweenAsync`: current records of meetings in a window;
+  - `IEnrolmentQueries.PeopleAsync` (the household member and month of birth behind each
+    enrolment) and `.SeatsAsync` (built-in seats and the active waitlist per listing);
+  - `ISupplyQueries.ListingFactsAsync`: a listing's organisation, first site's neighbourhood,
+    category, modality, and whether it's live.
+- **The rollup** (`analytics.rollup`, 01:30 in the county's time on the worker, booked when it starts,
+  or **Work it out now**):
+  - **Window:** the last 14 days again each night, so corrections are taken in; the first run looks
+    back 400.
+  - **Participation:** one line per young person, listing and county day. Present is present,
+    late or left early; absent is absent or excused. An `unknown` record isn't counted.
+    `participation_daily` holds counts by organisation, listing, neighbourhood, category, age band
+    and modality, with the listing's meetings that day.
+  - **Pseudonyms:** `participation_youth_day` holds a keyed pseudonym per young person (`IBlindIndexer`
+    over the household member, so stable night to night and irreversible without the county's key).
+    Nothing else about a young person is stored but an age band.
+  - **Age bands:** the census's (5 to 9, 10 to 14, 15 to 17), so participation sits beside
+    population; then other ages, and not known.
+  - **Seats and demand, today's:** `seat_utilisation_daily` (now with `category_term_id`) holds
+    capacity, filled and waiting for each live listing with built-in seats. `demand_gap_daily` holds
+    who is waiting (distinct) and unfilled seats, once per neighbourhood, category and age band and
+    once for the county, so each distinct count is exact.
+  - Each write replaces the days it covers.
+- **The dashboard** (`/organiser/dashboard`, the new **Ecosystem dashboard** link;
+  `dashboard.ecosystem`):
+  - **Headline figures and a table** by neighbourhood (where programs are), age band or category:
+    young people served (distinct over the whole period), attendances, meetings held, seats filled
+    of capacity, unfilled seats and waiting. Each count of young people has a server-drawn bar; no
+    chart library or JavaScript.
+  - **Suppression:** every count of people goes through `SmallCells` at the county's threshold for
+    its family (participation, attendance, demand), with complementary suppression against the
+    county's total. This happens inside the module, so raw counts never reach the page or the API.
+  - **Unfilled seats** are shown only where filled seats are.
+  - **No seats by age band:** seats aren't broken down by age.
+  - The page says how many figures it hid.
+  - `GET /landscape/dashboard?days=&by=` and `POST /landscape/dashboard/refresh` give the same.
+  - The readonly role's grants are unchanged (`ReadonlyRoleTests`).
+- **Known limits:**
+  - A young person in two households (say, separated parents each with a profile) is two
+    pseudonyms.
+  - A listing at several sites counts in its first site's neighbourhood.
+  - Corrections older than 14 days wait for a full re-run.
+- **Not in this:**
+  - the provider, youth, guardian and civic dashboards, which build on these facts;
+  - retention cohorts and badge metrics;
+  - zero-result searches;
+  - trends over time;
+  - maps;
+  - the research export.
+
+Schema: `seat_utilisation_daily`: `category_term_id` and `computed_at`. New projects
+`BrightTime.Modules.Analytics`, `.Contracts` and `BrightTime.Rollup`; `ModuleBoundaryTests` has
+Analytics on Platform and Identity. Rebuild the compose volume. 37 catalogue keys in six languages,
+as drafts.
+Tests:
+- `DashboardApiTests`:
+  - twelve young people at a program in one neighbourhood of the test's own, and three in another;
+  - the facts hold pseudonyms, not ids, and the same ones on a second run;
+  - present counts, and seats filled, waiting and unfilled;
+  - the dashboard hides the three and shows the totals; by age band there are no seats;
+  - a period or breakdown not on the list is refused, and so is an adult.
+- `RollupTests`: age bands from the month of birth, one line per person, listing and county day
+  across midnight UTC, present and absent states, and the nightly time.
+- `DashboardConsoleTests`: working it out, reading it two ways, the fallback period, and a
+  provider's admin refused.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

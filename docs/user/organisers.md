@@ -366,6 +366,19 @@ named, and small numbers are hidden in the results.
 
 People are asked not to write names or contact details, and words that include them are refused.
 
+## Ecosystem dashboard
+
+**Ecosystem dashboard** shows what's happening across the county's programs. You see how many young
+people came, how often, how many meetings were held, and today's seats and waitlists.
+
+- Choose the last 30, 90 or 365 days, and break it down by neighbourhood, age band or category.
+- Each young person counts once however often they came. Attendances count every visit.
+- Seats and waitlists are today's, for programs that take sign-ups on BrightTime.
+- Any count of people under the county's threshold (10 unless set) shows as "fewer than 10". One
+  more is hidden where the hidden one could be worked out from the total, and the page says how many
+  it hid.
+- It's worked out each night. **Work it out now** does it straight away.
+
 ## Supply and need
 
 **Supply and need** shows where the county has fewest places for young people. For each

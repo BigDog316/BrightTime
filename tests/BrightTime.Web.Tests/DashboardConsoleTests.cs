@@ -1,0 +1,55 @@
+using System.Net;
+using BrightTime.Seed.Kettle;
+
+namespace BrightTime.Web.Tests;
+
+/// <summary>
+/// The ecosystem dashboard in the console (D144). The county's organiser works it out, then reads
+/// it by neighbourhood and by age band, with what was hidden said; a period not on the list falls
+/// back to the last 30 days. A provider's admin can't reach it.
+/// </summary>
+[Collection(ConsoleDatabase.Name)]
+public sealed class DashboardConsoleTests(ConsoleFixture db)
+{
+    private const string Organiser = KettleAccounts.OrganiserEmail;
+
+    private void RequireDatabase() =>
+        Assert.SkipUnless(db.IsAvailable, "Set BRIGHTTIME_TEST_CONNECTION to a PostgreSQL 18 + PostGIS superuser connection.");
+
+    private static string Shown(string html) => WebUtility.HtmlDecode(html).Replace("⁨", "", StringComparison.Ordinal).Replace("⁩", "", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task An_organiser_works_out_the_dashboard_and_reads_it_by_neighbourhood_and_age()
+    {
+        RequireDatabase();
+        using Browser organiser = db.NewBrowser();
+        await organiser.SignInAsync(Organiser);
+        (await organiser.GetAsync("/organiser/dashboard")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        organiser.Html.ShouldNotContain("dashboard.");
+
+        (await organiser.PostAsync("/organiser/dashboard", "refresh")).Headers.Location!.PathAndQuery
+            .ShouldBe("/organiser/dashboard?days=30&by=neighbourhood&done=refreshed");
+        await organiser.GetAsync("/organiser/dashboard?days=30&by=neighbourhood&done=refreshed");
+        string page = Shown(organiser.Html);
+        page.ShouldContain("The dashboard has been worked out again.");
+        page.ShouldContain("Young people served");
+        page.ShouldContain("Figures hidden:");
+        page.ShouldContain("Worked out ");
+
+        (await organiser.GetAsync("/organiser/dashboard?days=90&by=age_band")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        organiser.Html.ShouldNotContain("dashboard.");
+        string byAge = Shown(organiser.Html);
+        byAge.ShouldMatch("value=\"age_band\" selected");
+        byAge.ShouldMatch("value=\"90\" selected");
+
+        // Not a period on the list: the last 30 days.
+        await organiser.GetAsync("/organiser/dashboard?days=7");
+        Shown(organiser.Html).ShouldMatch("value=\"30\" selected");
+
+        using Browser provider = db.NewBrowser();
+        await provider.SignInAsync($"admin@{db.Data.Organisations.First(o => o.Status == "approved").Slug}.example.org");
+        HttpResponseMessage denied = await provider.GetAsync("/organiser/dashboard");
+        denied.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        denied.Headers.Location!.ToString().ShouldContain("/access-denied");
+    }
+}

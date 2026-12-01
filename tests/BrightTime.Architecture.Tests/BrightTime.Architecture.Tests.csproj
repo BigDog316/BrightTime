@@ -32,6 +32,8 @@
     <ProjectReference Include="../../src/BrightTime.Modules.Workforce.Contracts/BrightTime.Modules.Workforce.Contracts.csproj" />
     <ProjectReference Include="../../src/BrightTime.Modules.Landscape/BrightTime.Modules.Landscape.csproj" />
     <ProjectReference Include="../../src/BrightTime.Modules.Landscape.Contracts/BrightTime.Modules.Landscape.Contracts.csproj" />
+    <ProjectReference Include="../../src/BrightTime.Modules.Analytics/BrightTime.Modules.Analytics.csproj" />
+    <ProjectReference Include="../../src/BrightTime.Modules.Analytics.Contracts/BrightTime.Modules.Analytics.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,170 @@
+@page "/organiser/dashboard"
+@using BrightTime.Modules.Analytics.Contracts
+@using BrightTime.Modules.Analytics.Dashboards
+@using BrightTime.Rollup
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.SupplyPolicy)]
+@inherits ConsoleComponent
+
+@*
+    The ecosystem dashboard (D144): young people served, attendances and meetings over a period,
+    and today's seats and waitlists, broken down by neighbourhood, age band or category. Read from
+    the nightly rollup; every count of people under the county's threshold is hidden, and the page
+    says how many were.
+*@
+<PageTitle>@T["dashboard.title"] · BrightTime</PageTitle>
+
+<h1>@T["dashboard.title"]</h1>
+<p class="hint">@T["dashboard.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else if (_view is { } v)
+{
+    @if (Done is "refreshed")
+    {
+        <p class="notice success" role="status">@T["dashboard.refreshed"]</p>
+    }
+
+    <form method="get" class="filters" aria-label="@T["supply.filter"]">
+        <div class="field">
+            <label for="filter-days">@T["dashboard.field.period"]</label>
+            <select id="filter-days" name="days">
+                @foreach (int d in EcosystemDashboard.Periods)
+                {
+                    <option value="@d" selected="@(v.Days == d)">@T.Format("dashboard.period", ("days", d))</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="filter-by">@T["dashboard.field.by"]</label>
+            <select id="filter-by" name="by">
+                @foreach (string b in AnalyticsDimensions.All)
+                {
+                    <option value="@b" selected="@(v.By == b)">@T["dashboard.by." + b]</option>
+                }
+            </select>
+        </div>
+        <button type="submit">@T["supply.filter_apply"]</button>
+    </form>
+
+    <p>@(v.RolledUpAt is { } at ? T.Format("dashboard.as_of", ("when", T.DateTime(at)), ("from", T.DateShort(v.From)), ("to", T.DateShort(v.To))) : T["dashboard.never"])</p>
+
+    <dl class="figures">
+        <div><dt>@T["dashboard.col.youth"]</dt><dd>@Count(v.Totals.YouthServed, v.ParticipationThreshold)</dd></div>
+        <div><dt>@T["dashboard.col.present"]</dt><dd>@Count(v.Totals.Present, v.ParticipationThreshold)</dd></div>
+        <div><dt>@T["dashboard.col.sessions"]</dt><dd>@T.Number(v.Totals.Sessions)</dd></div>
+        @if (v.Totals.Capacity is { } cap)
+        {
+            <div><dt>@T["dashboard.col.seats"]</dt><dd>@Seats(v.Totals.Filled, cap, v.ParticipationThreshold)</dd></div>
+        }
+        <div><dt>@T["dashboard.col.waiting"]</dt><dd>@Count(v.Totals.Waitlisted, v.DemandThreshold)</dd></div>
+    </dl>
+
+    @if (v.Rows.Count == 0)
+    {
+        <p>@T["dashboard.none"]</p>
+    }
+    else
+    {
+        long most = Math.Max(1, v.Rows.Max(r => r.YouthServed ?? 0));
+        <div class="table-scroll">
+            <table class="queue">
+                <caption>@T.Format("dashboard.caption", ("by", T["dashboard.by." + v.By]), ("days", v.Days))</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@T["dashboard.by." + v.By]</th>
+                        <th scope="col">@T["dashboard.col.youth"]</th>
+                        <th scope="col">@T["dashboard.col.present"]</th>
+                        <th scope="col">@T["dashboard.col.sessions"]</th>
+                        @if (v.By != AnalyticsDimensions.AgeBand)
+                        {
+                            <th scope="col">@T["dashboard.col.seats"]</th>
+                            <th scope="col">@T["dashboard.col.unfilled"]</th>
+                        }
+                        <th scope="col">@T["dashboard.col.waiting"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (DashboardRow r in v.Rows)
+                    {
+                        <tr>
+                            <th scope="row" dir="auto">@Name(v.By, r)</th>
+                            <td>
+                                @if (r.YouthServed is { } y && y > 0)
+                                {
+                                    <svg class="bar" width="80" height="10" viewBox="0 0 80 10" aria-hidden="true" focusable="false"><rect width="@(Math.Max(1, (int)(80 * y / most)))" height="10"></rect></svg>
+                                }
+                                @Count(r.YouthServed, v.ParticipationThreshold)
+                            </td>
+                            <td>@Count(r.Present, v.ParticipationThreshold)</td>
+                            <td>@T.Number(r.Sessions)</td>
+                            @if (v.By != AnalyticsDimensions.AgeBand)
+                            {
+                                <td>@Seats(r.Filled, r.Capacity ?? 0, v.ParticipationThreshold)</td>
+                                <td>@(r.Unfilled is { } u ? T.Number(u) : T["dashboard.hidden"])</td>
+                            }
+                            <td>@Count(r.Waitlisted, v.DemandThreshold)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <p class="hint">@T.Format("dashboard.suppression", ("hidden", v.Suppression.SuppressedCells), ("threshold", v.ParticipationThreshold))</p>
+    <p class="hint">@T["dashboard.notes"]</p>
+
+    <form method="post" @formname="refresh" @onsubmit="RefreshAsync" class="inline-form">
+        <AntiforgeryToken />
+        <button type="submit" class="secondary-button">@T["dashboard.refresh"]</button>
+    </form>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "days")] public int? Days { get; set; }
+
+    [SupplyParameterFromQuery(Name = "by")] public string? By { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private DashboardView? _view;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            return;
+        }
+
+        Result<DashboardView> found = await Get<EcosystemDashboard>().ReadAsync(Days, By, T.Locale.Code);
+        if (!found.IsSuccess)
+        {
+            found = await Get<EcosystemDashboard>().ReadAsync(null, null, T.Locale.Code);
+        }
+
+        _view = found.IsSuccess ? found.Value : null;
+    }
+
+    private string Count(long? value, int threshold) => value is { } n ? T.Number(n) : T.Format("dashboard.fewer", ("threshold", threshold));
+
+    private string Seats(long? filled, long capacity, int threshold) =>
+        filled is { } f ? T.Format("dashboard.seats", ("filled", f), ("capacity", capacity)) : T.Format("dashboard.seats_hidden", ("threshold", threshold), ("capacity", capacity));
+
+    private string Name(string by, DashboardRow r) => by switch
+    {
+        AnalyticsDimensions.AgeBand => T["dashboard.band." + r.Key],
+        _ when r.Key.Length == 0 => T["dashboard.unknown." + by],
+        _ => r.Name,
+    };
+
+    private async Task RefreshAsync()
+    {
+        await Get<AnalyticsRollup>().RunAsync();
+        Navigation.NavigateTo($"/organiser/dashboard?days={_view?.Days ?? 30}&by={Uri.EscapeDataString(_view?.By ?? AnalyticsDimensions.Neighbourhood)}&done=refreshed");
+    }
+}

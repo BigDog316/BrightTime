@@ -72,6 +72,11 @@ public static class RegistrationServices
             BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.SchemaName, BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Landscape.Assets.LandscapeServices.AddLandscape(services);
         services.AddScoped<BrightTime.Modules.Opportunities.Contracts.ISupplyQueries, BrightTime.Modules.Opportunities.Details.SupplyQueries>();
+
+        // Analytics (D144): the ecosystem dashboard, and the rollup for working it out on request.
+        services.AddBrightTimeDbContext<BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext>(connection,
+            BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.SchemaName, BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.MigrationsHistoryTable);
+        BrightTime.Rollup.RollupServices.AddAnalyticsRollup(services);
         return services;
     }
 }

@@ -68,6 +68,33 @@ public sealed class EnrolmentQueries(EnrollmentDbContext db, IFieldCipher cipher
         }, cancellationToken);
     }
 
+    public Task<IReadOnlyList<EnrolmentPerson>> PeopleAsync(IReadOnlyCollection<Guid> enrollmentIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(enrollmentIds);
+        Guid[] ids = [.. enrollmentIds.Distinct()];
+        return db.InTransactionAsync<IReadOnlyList<EnrolmentPerson>>(async ct =>
+            [.. await (from e in db.Enrollments.AsNoTracking()
+                       join m in db.FamilyMembers on e.FamilyMemberId equals m.Id
+                       where ids.Contains(e.Id)
+                       select new EnrolmentPerson(e.Id, e.FamilyMemberId, m.BirthMonth)).ToListAsync(ct).ConfigureAwait(false)], cancellationToken);
+    }
+
+    public Task<IReadOnlyList<ListingSeats>> SeatsAsync(CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<ListingSeats>>(async ct =>
+        {
+            var pools = await db.SeatPools.AsNoTracking()
+                .GroupBy(p => p.ListingId)
+                .Select(g => new { ListingId = g.Key, Capacity = g.Sum(p => p.Capacity), Filled = g.Sum(p => p.SeatsTaken) })
+                .ToListAsync(ct).ConfigureAwait(false);
+            Guid[] listings = [.. pools.Select(p => p.ListingId)];
+            var waiting = await (from e in db.Enrollments.AsNoTracking()
+                                 join m in db.FamilyMembers on e.FamilyMemberId equals m.Id
+                                 where e.SeatKind == "waitlist" && e.Status == "active" && listings.Contains(e.ListingId)
+                                 select new { e.ListingId, Person = new EnrolmentPerson(e.Id, e.FamilyMemberId, m.BirthMonth) }).ToListAsync(ct).ConfigureAwait(false);
+            ILookup<Guid, EnrolmentPerson> byListing = waiting.ToLookup(w => w.ListingId, w => w.Person);
+            return [.. pools.Select(p => new ListingSeats(p.ListingId, p.Capacity, p.Filled, [.. byListing[p.ListingId]]))];
+        }, cancellationToken);
+
     public Task<IReadOnlyList<string>> SurnamesOfAsync(Guid youthUserId, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<IReadOnlyList<string>>(async ct =>
         {

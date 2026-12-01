@@ -161,6 +161,9 @@ public static class ApiComposition
             BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.SchemaName, BrightTime.Modules.Landscape.Persistence.LandscapeDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Landscape.Assets.LandscapeServices.AddLandscape(services);
         services.AddScoped<ISupplyQueries, SupplyQueries>();
+        services.AddBrightTimeDbContext<BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext>(app,
+            BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.SchemaName, BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.MigrationsHistoryTable);
+        BrightTime.Rollup.RollupServices.AddAnalyticsRollup(services);
         services.AddScoped<Me.RecordLog>();
         services.AddScoped<Me.Schedule>();
 

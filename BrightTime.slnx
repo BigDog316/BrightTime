@@ -10,6 +10,8 @@
     <Project Path="src/BrightTime.Modules.Community/BrightTime.Modules.Community.csproj" />
     <Project Path="src/BrightTime.Modules.Directory.Contracts/BrightTime.Modules.Directory.Contracts.csproj" />
     <Project Path="src/BrightTime.Modules.Directory/BrightTime.Modules.Directory.csproj" />
+    <Project Path="src/BrightTime.Modules.Analytics.Contracts/BrightTime.Modules.Analytics.Contracts.csproj" />
+    <Project Path="src/BrightTime.Modules.Analytics/BrightTime.Modules.Analytics.csproj" />
     <Project Path="src/BrightTime.Modules.Attendance.Contracts/BrightTime.Modules.Attendance.Contracts.csproj" />
     <Project Path="src/BrightTime.Modules.Attendance/BrightTime.Modules.Attendance.csproj" />
     <Project Path="src/BrightTime.Modules.Enrollment.Contracts/BrightTime.Modules.Enrollment.Contracts.csproj" />
@@ -29,6 +31,7 @@
     <Project Path="src/BrightTime.Modules.Landscape.Contracts/BrightTime.Modules.Landscape.Contracts.csproj" />
     <Project Path="src/BrightTime.Modules.Landscape/BrightTime.Modules.Landscape.csproj" />
     <Project Path="src/BrightTime.Reporting/BrightTime.Reporting.csproj" />
+    <Project Path="src/BrightTime.Rollup/BrightTime.Rollup.csproj" />
     <Project Path="src/BrightTime.Seed/BrightTime.Seed.csproj" />
     <Project Path="src/BrightTime.SharedKernel/BrightTime.SharedKernel.csproj" />
     <Project Path="src/BrightTime.Ui.Design/BrightTime.Ui.Design.csproj" />

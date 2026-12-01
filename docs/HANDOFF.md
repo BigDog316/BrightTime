@@ -467,6 +467,15 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   account. Enrollment publishes `FamilyNamesChanged` when a member is added, changed or linked;
   on the worker, Learning makes a shown portfolio private if its name now carries one, and tells
   the young person why.
+- **The analytics rollup and the ecosystem dashboard** (D144):
+  - Each night at 01:30, `BrightTime.Rollup` reads attendance, enrolments, seats and listings through
+    the modules' contracts. The new Analytics module stores them as pseudonymous facts:
+    participation by day, today's seats and waitlists.
+  - **Ecosystem dashboard** shows young people served, attendances, meetings, seats and waiting for
+    the last 30, 90 or 365 days. It's broken down by neighbourhood, age band or category, with small
+    counts hidden and complementary suppression.
+  - The rollup lives outside the modules so Analytics keeps to Platform and Identity (plan/01).
+    Rebuild the compose volume.
 - **The opportunity desert score** (D143):
   - Each neighbourhood gets 0 to 100 per age band, from five drivers with published weights. Seats
     per 1,000 (30), seats within reach (30), the free share (20), age bands with none (10) and
@@ -609,6 +618,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D143 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30).
+D144 (the analytics rollup, and the ecosystem dashboard) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

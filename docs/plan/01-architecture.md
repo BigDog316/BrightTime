@@ -152,7 +152,7 @@ the module boundary; prose in a README is not.
 | Community | Platform, Identity, Directory, Opportunities, Learning |
 | Workforce | Platform, Identity, Directory, Opportunities, Learning |
 | Landscape | Platform, Identity, Directory, Opportunities |
-| Analytics | Platform, Identity (pseudonym only) — reads **events**, not other modules' tables |
+| Analytics | Platform, Identity (pseudonym only). Its facts come in from `BrightTime.Rollup`, outside the modules, which reads other modules' **contracts**, never their tables (D144) |
 | Notifications | Platform, Identity |
 | Integrations | Platform, Identity, Directory, Opportunities, Enrollment, Analytics |
 

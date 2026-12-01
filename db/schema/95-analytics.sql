@@ -64,9 +64,12 @@ create table seat_utilisation_daily (
   listing_id    uuid not null,
   org_id        uuid not null,
   neighbourhood_id uuid,
+  -- D144: the listing's category, so seats break down as participation does.
+  category_term_id uuid,
   capacity      int not null,
   seats_filled  int not null,
   waitlist_depth int not null default 0,
+  computed_at   timestamptz not null default now(),
   fill_rate     numeric(5,4) generated always as
                   (case when capacity > 0 then seats_filled::numeric / capacity else null end) stored,
   constraint pk_seat_utilisation primary key (tenant_id, as_of_date, listing_id)

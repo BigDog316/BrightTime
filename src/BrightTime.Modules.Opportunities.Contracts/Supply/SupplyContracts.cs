@@ -11,6 +11,13 @@ public sealed record SupplyProgram(
     Guid ListingId, Guid SiteId, Guid? NeighbourhoodId, double? Longitude, double? Latitude,
     int? AgeMin, int? AgeMax, decimal? Seats, bool IsFree, int? LowestCostCents, Guid? CategoryId);
 
+/// <summary>
+/// A listing as the analytics rollup slices by it (D144): its organisation, its neighbourhood (its
+/// first active site's), its category (as <see cref="SupplyProgram"/>), how it's run, and whether it
+/// was published and live at the moment asked about.
+/// </summary>
+public sealed record ListingFacts(Guid ListingId, Guid OrgId, Guid? NeighbourhoodId, Guid? CategoryId, string Modality, bool Live);
+
 /// <summary>What the county offers young people, as the landscape counts it against need.</summary>
 public interface ISupplyQueries
 {
@@ -20,4 +27,7 @@ public interface ISupplyQueries
     /// active site.
     /// </summary>
     Task<IReadOnlyList<SupplyProgram>> RunningAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default);
+
+    /// <summary>These listings' facts, live or not at <paramref name="at"/> (D144).</summary>
+    Task<IReadOnlyList<ListingFacts>> ListingFactsAsync(IReadOnlyCollection<Guid> listingIds, DateTimeOffset at, CancellationToken cancellationToken = default);
 }

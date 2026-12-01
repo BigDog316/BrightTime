@@ -98,6 +98,7 @@ and never the other way:
 | Community | Platform, Identity, Directory, Opportunities, Enrollment, Learning |
 | Workforce | Platform, Identity, Directory, Opportunities |
 | Landscape | Platform, Identity, Directory, Opportunities |
+| Analytics | Platform, Identity (the facts come in from `BrightTime.Rollup`, outside the modules, D144) |
 
 `ModuleBoundaryTests` in `BrightTime.Architecture.Tests` fails the build on any other reference,
 and on a module referencing another module's implementation rather than its contracts.

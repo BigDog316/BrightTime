@@ -35,6 +35,8 @@ public sealed class ModuleBoundaryTests
         // M7 (D137): the county's assets, in its neighbourhoods; who runs one is Directory's.
         // Supply against need (D141) counts the programs running, which are Opportunities' (as plan/01 had it).
         ["Landscape"] = ["Platform", "Identity", "Directory", "Opportunities"],
+        // D144: the rollups and suppressed reads; the facts come in from the rollup outside the modules.
+        ["Analytics"] = ["Platform", "Identity"],
     };
 
     private static IEnumerable<Assembly> ModuleAssemblies =>

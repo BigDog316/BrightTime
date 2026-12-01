@@ -1,0 +1,146 @@
+@page "/research"
+@using System.Globalization
+@using BrightTime.Modules.Analytics.Research
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.ResearchPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Research data (D146): ask for a de-identified, k-anonymous extract with a purpose, a period and
+    k; follow it through the county's decision; download it while it's available.
+*@
+<PageTitle>@T["research.title"] · BrightTime</PageTitle>
+
+<h1>@T["research.title"]</h1>
+<p class="hint">@T["research.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is "requested")
+    {
+        <p class="notice success" role="status">@T["research.done.requested"]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+    else if (Problem is { Length: > 0 } p && T.Has("error." + p))
+    {
+        <p class="notice error" role="alert">@T["error." + p]</p>
+    }
+
+    <section aria-labelledby="mine-heading">
+        <h2 id="mine-heading">@T["research.mine"]</h2>
+        @if (_exports.Count == 0)
+        {
+            <p>@T["research.none"]</p>
+        }
+        else
+        {
+            <ul class="research-list">
+                @foreach (ResearchExportView e in _exports)
+                {
+                    <li>
+                        <p><strong>@T["research.state." + e.State]</strong> · @T.Format("research.period", ("from", T.DateShort(e.From)), ("to", T.DateShort(e.To.AddDays(-1)))) · k = @e.K</p>
+                        <p dir="auto">@e.Purpose</p>
+                        @if (e.State == "available")
+                        {
+                            <p>
+                                <a href="/research/exports/@e.Id/download">@T["research.download"]</a>
+                                · @T.Format("research.rows", ("rows", e.Rows ?? 0), ("dropped", e.Dropped ?? 0))
+                                @if (e.ExpiresAt is { } until)
+                                {
+                                    @(" · ")@T.Format("research.until", ("day", T.DateShort(until)))
+                                }
+                            </p>
+                        }
+                        @if (e.State == "rejected" && e.DecisionNote is { } note)
+                        {
+                            <p>@T["research.reason"] <span dir="auto">@note</span></p>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section aria-labelledby="ask-heading">
+        <h2 id="ask-heading">@T["research.ask"]</h2>
+        <form method="post" @formname="ask" @onsubmit="AskAsync" class="editor">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="research-purpose">@T["research.field.purpose"]</label>
+                <p class="hint" id="research-purpose-hint">@T.Format("research.field.purpose_hint", ("min", ResearchExports.MinPurpose))</p>
+                <textarea id="research-purpose" name="purpose" rows="4" required minlength="@ResearchExports.MinPurpose" maxlength="@ResearchExports.MaxPurpose" dir="auto" aria-describedby="research-purpose-hint">@_purpose</textarea>
+            </div>
+            <div class="field">
+                <label for="research-from">@T["research.field.from"]</label>
+                <input id="research-from" name="from" type="date" required value="@(_from ?? Day(Today.AddDays(-365)))" />
+            </div>
+            <div class="field">
+                <label for="research-to">@T["research.field.to"]</label>
+                <input id="research-to" name="to" type="date" required value="@(_to ?? Day(Today))" />
+            </div>
+            <div class="field">
+                <label for="research-k">@T["research.field.k"]</label>
+                <p class="hint" id="research-k-hint">@T.Format("research.field.k_hint", ("min", ResearchExports.MinK), ("max", ResearchExports.MaxK))</p>
+                <input id="research-k" name="k" type="number" min="@ResearchExports.MinK" max="@ResearchExports.MaxK" value="@(_k ?? "10")" required aria-describedby="research-k-hint" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["research.send"]</button>
+            </div>
+        </form>
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    [SupplyParameterFromQuery(Name = "problem")] public string? Problem { get; set; }
+
+    private IReadOnlyList<ResearchExportView> _exports = [];
+    private string? _problem;
+    private string? _purpose;
+    private string? _from;
+    private string? _to;
+    private string? _k;
+
+    private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Tenant.TimeZone).DateTime);
+
+    private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _exports = await Get<ResearchExports>().MineAsync(Actor);
+        }
+    }
+
+    private async Task AskAsync()
+    {
+        _purpose = FormValue("purpose");
+        _from = FormValue("from");
+        _to = FormValue("to");
+        _k = FormValue("k");
+        DateOnly? from = DateOnly.TryParseExact(_from, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly f) ? f : null;
+
+        // The page asks for the last day included; the request runs to the day after it.
+        DateOnly? to = DateOnly.TryParseExact(_to, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly t) ? t.AddDays(1) : null;
+        int? k = int.TryParse(_k, NumberStyles.None, CultureInfo.InvariantCulture, out int kk) ? kk : null;
+        Result<Guid> made = await Get<ResearchExports>().RequestAsync(new ResearchRequest(_purpose, from, to, k), Actor);
+        if (!made.IsSuccess)
+        {
+            _problem = T.Error(made.Error);
+            return;
+        }
+
+        Navigation.NavigateTo("/research?done=requested");
+    }
+}

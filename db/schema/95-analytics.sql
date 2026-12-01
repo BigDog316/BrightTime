@@ -53,6 +53,9 @@ create table participation_youth_day (
   neighbourhood_id uuid,
   category_term_id uuid,
   age_band      text not null,
+  -- D146: the times they were there that day, and for how long. Only days they were there are kept.
+  present_count int not null default 0,
+  attendance_minutes int not null default 0,
   constraint pk_participation_youth_day
     primary key (tenant_id, activity_date, youth_key, listing_id)
 ) partition by range (activity_date);
@@ -217,6 +220,16 @@ create table research_export (
   created_at    timestamptz not null default now(),
   expires_at    timestamptz,
   revoked_at    timestamptz,
+  -- D146: who decided, when, and why (a rejection needs a reason); the finished extract itself,
+  -- a zip of the CSV and its README, kept here while it's available and cleared when it isn't.
+  decided_by    uuid references identity.app_user(id),
+  decided_at    timestamptz,
+  decision_note text,
+  artifact      bytea,
+  generated_at  timestamptz,
+  constraint ck_research_k_max check (k_anonymity <= 50),
+  constraint ck_research_artifact check ((artifact is not null) = (state = 'available')),
+  constraint ck_research_rejected check (state <> 'rejected' or (decision_note is not null and decided_by is not null)),
   constraint ck_research_state check (state in
     ('requested','approved','generating','available','expired','revoked','rejected')),
   constraint ck_research_k check (k_anonymity >= 5),

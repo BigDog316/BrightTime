@@ -26,9 +26,11 @@ public sealed class AnalyticsFacts(AnalyticsDbContext db, ITenantContext tenant,
             .Select(g => (g.Key, Youth: g.Select(r => r.PersonId).Distinct().Count(), Sessions: g.Max(r => r.Sessions),
                 Minutes: g.Sum(r => (long)r.Minutes), Present: g.Sum(r => r.Present), Absent: g.Sum(r => r.Absent)))
             .ToList();
+        // Served means there (D146): a day a young person was only absent isn't on the roster.
         var youth = rows
             .GroupBy(r => (r.Day, r.PersonId, r.ListingId))
-            .Select(g => g.First())
+            .Select(g => (First: g.First(), Present: g.Sum(r => r.Present), Minutes: g.Sum(r => r.Minutes)))
+            .Where(y => y.Present > 0)
             .ToList();
 
         Guid tenantId = tenant.TenantId.Value;
@@ -46,13 +48,15 @@ public sealed class AnalyticsFacts(AnalyticsDbContext db, ITenantContext tenant,
         int[] present = [.. daily.Select(d => d.Present)];
         int[] absent = [.. daily.Select(d => d.Absent)];
 
-        DateOnly[] yDay = [.. youth.Select(y => y.Day)];
-        byte[][] yKey = [.. youth.Select(y => keys[y.PersonId])];
-        Guid[] yListing = [.. youth.Select(y => y.ListingId)];
-        Guid[] yOrg = [.. youth.Select(y => y.OrgId)];
-        Guid?[] yHood = [.. youth.Select(y => y.NeighbourhoodId)];
-        Guid?[] yCategory = [.. youth.Select(y => y.CategoryId)];
-        string[] yBand = [.. youth.Select(y => y.AgeBand)];
+        DateOnly[] yDay = [.. youth.Select(y => y.First.Day)];
+        byte[][] yKey = [.. youth.Select(y => keys[y.First.PersonId])];
+        Guid[] yListing = [.. youth.Select(y => y.First.ListingId)];
+        Guid[] yOrg = [.. youth.Select(y => y.First.OrgId)];
+        Guid?[] yHood = [.. youth.Select(y => y.First.NeighbourhoodId)];
+        Guid?[] yCategory = [.. youth.Select(y => y.First.CategoryId)];
+        string[] yBand = [.. youth.Select(y => y.First.AgeBand)];
+        int[] yPresent = [.. youth.Select(y => y.Present)];
+        int[] yMinutes = [.. youth.Select(y => y.Minutes)];
 
         await db.InTransactionAsync(async ct =>
         {
@@ -69,10 +73,12 @@ public sealed class AnalyticsFacts(AnalyticsDbContext db, ITenantContext tenant,
                  """, ct).ConfigureAwait(false);
             await db.Database.ExecuteSqlAsync(
                 $"""
-                 insert into analytics.participation_youth_day (tenant_id, activity_date, youth_key, org_id, listing_id, neighbourhood_id, category_term_id, age_band)
-                 select {tenantId}, y.day, y.youth_key, y.org, y.listing, y.hood, y.category, y.band
-                   from unnest({yDay}::date[], {yKey}::bytea[], {yOrg}::uuid[], {yListing}::uuid[], {yHood}::uuid[], {yCategory}::uuid[], {yBand}::text[])
-                        as y(day, youth_key, org, listing, hood, category, band)
+                 insert into analytics.participation_youth_day (tenant_id, activity_date, youth_key, org_id, listing_id, neighbourhood_id, category_term_id, age_band,
+                                                                present_count, attendance_minutes)
+                 select {tenantId}, y.day, y.youth_key, y.org, y.listing, y.hood, y.category, y.band, y.present, y.minutes
+                   from unnest({yDay}::date[], {yKey}::bytea[], {yOrg}::uuid[], {yListing}::uuid[], {yHood}::uuid[], {yCategory}::uuid[], {yBand}::text[],
+                               {yPresent}::int[], {yMinutes}::int[])
+                        as y(day, youth_key, org, listing, hood, category, band, present, minutes)
                  """, ct).ConfigureAwait(false);
             return 0;
         }, cancellationToken).ConfigureAwait(false);

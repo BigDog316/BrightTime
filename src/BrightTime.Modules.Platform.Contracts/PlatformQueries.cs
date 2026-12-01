@@ -41,8 +41,11 @@ public sealed record NeighbourhoodShape(
     double CentroidLongitude,
     double CentroidLatitude);
 
-/// <summary>A current neighbourhood by code and name, whether or not its boundary is drawn (D141).</summary>
-public sealed record NeighbourhoodEntry(Guid Id, string Code, string Name);
+/// <summary>
+/// A current neighbourhood by code and name, whether or not its boundary is drawn (D141), and the
+/// code of the area it sits in (its town), if any (D146).
+/// </summary>
+public sealed record NeighbourhoodEntry(Guid Id, string Code, string Name, string? ParentCode = null);
 
 /// <summary>Place-name lookups for other modules.</summary>
 public interface IGeographyQueries

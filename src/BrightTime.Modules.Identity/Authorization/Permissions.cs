@@ -194,6 +194,15 @@ public static class Permissions
         public const string Load = "transit.load";
     }
 
+    public static class Research
+    {
+        /// <summary>Asking for a de-identified, k-anonymous research extract, with a purpose (docs/plan/04, D146): researchers and the county's network organisers.</summary>
+        public const string Request = "research_export.request";
+
+        /// <summary>Approving (with a data-use agreement), refusing or revoking someone else's research extract (docs/plan/04, D146): the county's network organisers.</summary>
+        public const string Approve = "research_export.approve";
+    }
+
     public static class Dashboards
     {
         /// <summary>The county's view of its own landscape: supply against need by neighbourhood (docs/plan/04, D141), and later the ecosystem dashboards: the county's network organisers.</summary>
@@ -349,6 +358,7 @@ public static class Permissions
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
         Census.Load, Transit.Load, Dashboards.Ecosystem, Dashboards.Provider,
+        Research.Request, Research.Approve,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

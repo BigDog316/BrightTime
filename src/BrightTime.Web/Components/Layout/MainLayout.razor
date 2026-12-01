@@ -76,6 +76,17 @@
             @if (user.HasPermission(Permissions.Dashboards.Ecosystem))
             {
                 <a href="/organiser/dashboard">@T["site.nav.dashboard"]</a>
+            }
+            @if (user.HasPermission(Permissions.Research.Approve))
+            {
+                <a href="/organiser/research">@T["site.nav.research_approval"]</a>
+            }
+            @if (user.HasPermission(Permissions.Research.Request))
+            {
+                <a href="/research">@T["site.nav.research"]</a>
+            }
+            @if (user.HasPermission(Permissions.Dashboards.Ecosystem))
+            {
                 <a href="/organiser/supply">@T["site.nav.supply"]</a>
                 <a href="/organiser/deserts">@T["site.nav.deserts"]</a>
             }

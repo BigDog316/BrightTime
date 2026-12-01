@@ -112,6 +112,7 @@ app.MapGet(BrightTime.Web.Components.Console.Provider.ImportPage.TemplatePath, (
     "brighttime-listings.csv"));
 app.MapBrightTimeSignIn();
 app.MapReportDownloads();
+app.MapResearchDownloads();
 if (app.Services.GetRequiredService<ConsoleAvailability>().CanSignIn)
 {
     app.MapBrightTimePasskeys();

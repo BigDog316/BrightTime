@@ -60,6 +60,8 @@ public static class ConsoleServices
     public const string SupplyPolicy = "console.supply";
     public const string CensusPolicy = "console.census";
     public const string TransitPolicy = "console.transit";
+    public const string ResearchPolicy = "console.research";
+    public const string ResearchApprovalPolicy = "console.research_approval";
 
     private const string AuthDataSourceKey = "auth";
 
@@ -120,6 +122,8 @@ public static class ConsoleServices
             .AddPolicy(SupplyPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Dashboards.Ecosystem)))
             .AddPolicy(CensusPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Census.Load)))
             .AddPolicy(TransitPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Transit.Load)))
+            .AddPolicy(ResearchPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Research.Request)))
+            .AddPolicy(ResearchApprovalPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Research.Approve)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))

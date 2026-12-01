@@ -150,7 +150,8 @@ public sealed class PlatformQueries(PlatformDbContext db) : ITaxonomyQueries, IG
                      select n.id as "Id", n.code::text as "Code",
                             coalesce((select nm.name from platform.neighbourhood_name nm where nm.neighbourhood_id = n.id and nm.locale = {locale}),
                                      (select nm.name from platform.neighbourhood_name nm where nm.neighbourhood_id = n.id and nm.locale = 'en'),
-                                     n.code::text) as "Name"
+                                     n.code::text) as "Name",
+                            (select p.code::text from platform.neighbourhood p where p.id = n.parent_id) as "ParentCode"
                        from platform.neighbourhood n
                       where n.kind = 'neighbourhood' and (n.effective_to is null or n.effective_to >= current_date)
                       order by 3, 2

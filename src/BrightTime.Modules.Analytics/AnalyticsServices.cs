@@ -9,6 +9,7 @@ public static class AnalyticsServices
     {
         services.AddScoped<Facts.AnalyticsFacts>();
         services.AddScoped<Dashboards.EcosystemDashboard>();
+        services.AddScoped<Research.ResearchExports>();
         return services;
     }
 }

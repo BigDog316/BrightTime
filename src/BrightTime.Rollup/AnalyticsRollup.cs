@@ -121,7 +121,7 @@ public sealed class AnalyticsRollup(
 }
 
 /// <summary>The nightly rollup, at half past one in the county's time; then the next is booked.</summary>
-public sealed class RollupJobHandler(AnalyticsDbContext db, TenantContext tenant, IClock clock, AnalyticsRollup rollup) : IJobHandler
+public sealed class RollupJobHandler(AnalyticsDbContext db, TenantContext tenant, IClock clock, AnalyticsRollup rollup, BrightTime.Modules.Analytics.Research.ResearchExports research) : IJobHandler
 {
     public static string JobType => "analytics.rollup";
 
@@ -141,6 +141,9 @@ public sealed class RollupJobHandler(AnalyticsDbContext db, TenantContext tenant
         }, cancellationToken).ConfigureAwait(false);
         tenant.SetTenant(tenant.TenantId, zone, tenant.Locale);
         await rollup.RunAsync(cancellationToken).ConfigureAwait(false);
+
+        // Research extracts past their 30 days (D146): expired, their files deleted.
+        await research.ExpireAsync(cancellationToken).ConfigureAwait(false);
         await db.InTransactionAsync(ct => db.EnqueueJobAsync(new JobRequest
         {
             JobType = JobType,

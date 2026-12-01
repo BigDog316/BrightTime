@@ -379,6 +379,23 @@ people came, how often, how many meetings were held, and today's seats and waitl
   it hid.
 - It's worked out each night. **Work it out now** does it straight away.
 
+## Research requests
+
+Researchers (and you) can ask for de-identified data about young people's participation at
+**Research data**. **Research requests** is where the county decides.
+
+- Each request says what the data is for, the period, and k: the smallest group of young people any
+  combination of age, area and category may hold.
+- **Approve** with the reference of the data-use agreement that covers it, which makes the extract
+  straight away. You can't approve your own request. **Refuse** with a reason the requester will
+  read.
+- The extract is a spreadsheet with one row per young person, area and category, under a code made
+  for that export alone. Neighbourhoods are widened to towns or the county, and ages and categories
+  merged, until every group holds at least k people. A few rows in groups that are still too small
+  are left out, and the README says how many.
+- Only the person who asked can download it, for 30 days. **Withdraw** deletes it sooner. Every
+  request, decision and download is in the audit log.
+
 ## Supply and need
 
 **Supply and need** shows where the county has fewest places for young people. For each

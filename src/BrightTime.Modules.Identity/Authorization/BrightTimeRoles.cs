@@ -179,6 +179,8 @@ public static class BrightTimeRoles
                 Permissions.Census.Load,
                 Permissions.Transit.Load,
                 Permissions.Dashboards.Ecosystem,
+                Permissions.Research.Request,
+                Permissions.Research.Approve,
                 Permissions.Gigs.Post,
                 Permissions.Gigs.Decide,
             ],
@@ -187,7 +189,7 @@ public static class BrightTimeRoles
 
             [CivicViewer] = [.. PublicBrowse],
 
-            [Researcher] = [.. PublicBrowse],
+            [Researcher] = [.. PublicBrowse, Permissions.Research.Request],
 
             [FieldCollector] = [.. PublicBrowse, Permissions.Listings.Save],
 

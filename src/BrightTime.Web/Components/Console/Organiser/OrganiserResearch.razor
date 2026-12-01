@@ -1,0 +1,122 @@
+@page "/organiser/research"
+@using BrightTime.Modules.Analytics.Research
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.ResearchApprovalPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Research requests (D146): every research export the county has been asked for, waiting ones
+    first. Another organiser approves one with the data-use agreement's reference (which makes the
+    extract) or refuses it with a reason; an available one can be revoked, deleting its file.
+*@
+<PageTitle>@T["research.approval.title"] · BrightTime</PageTitle>
+
+<h1>@T["research.approval.title"]</h1>
+<p class="hint">@T["research.approval.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is { Length: > 0 } && T.Has("research.approval.done." + Done))
+    {
+        <p class="notice success" role="status">@T["research.approval.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    @if (_exports.Count == 0)
+    {
+        <p>@T["research.approval.none"]</p>
+    }
+    @foreach (ResearchExportView e in _exports)
+    {
+        Guid id = e.Id;
+        <article class="research-request" aria-labelledby="@($"r-{id}")">
+            <h2 id="@($"r-{id}")">@T["research.state." + e.State] · @T.Format("research.period", ("from", T.DateShort(e.From)), ("to", T.DateShort(e.To.AddDays(-1)))) · k = @e.K</h2>
+            <p>@T.Format("research.approval.asked", ("who", e.RequestedBy ?? ""), ("day", T.DateShort(e.CreatedAt)))</p>
+            <p dir="auto">@e.Purpose</p>
+            @if (e.DuaReference is { } dua)
+            {
+                <p>@T["research.approval.dua"] <span dir="auto">@dua</span></p>
+            }
+            @if (e.Rows is { } rows)
+            {
+                <p>@T.Format("research.rows", ("rows", rows), ("dropped", e.Dropped ?? 0)) · @T.Format("research.level", ("level", e.Level ?? 0))</p>
+            }
+            @if (e.DecisionNote is { } note)
+            {
+                <p>@T["research.reason"] <span dir="auto">@note</span></p>
+            }
+
+            @if (e.State == "requested" && e.Mine)
+            {
+                <p class="hint">@T["research.approval.own"]</p>
+            }
+            else if (e.State == "requested")
+            {
+                <form method="post" @formname="@("approve-" + id)" @onsubmit="() => ApproveAsync(id)" class="inline-form">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="@($"dua-{id}")">@T["research.approval.field.dua"]</label>
+                        <input id="@($"dua-{id}")" name="dua" type="text" maxlength="200" required dir="auto" />
+                    </div>
+                    <button type="submit">@T["research.approval.approve"]</button>
+                </form>
+                <form method="post" @formname="@("reject-" + id)" @onsubmit="() => RejectAsync(id)" class="inline-form">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="@($"note-{id}")">@T["research.approval.field.note"]</label>
+                        <input id="@($"note-{id}")" name="note" type="text" maxlength="@ResearchExports.MaxNote" required dir="auto" />
+                    </div>
+                    <button type="submit" class="secondary-button">@T["research.approval.reject"]</button>
+                </form>
+            }
+            else if (e.State == "available")
+            {
+                <form method="post" @formname="@("revoke-" + id)" @onsubmit="() => RevokeAsync(id)" class="inline-form">
+                    <AntiforgeryToken />
+                    <button type="submit" class="secondary-button">@T["research.approval.revoke"]</button>
+                </form>
+            }
+        </article>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<ResearchExportView> _exports = [];
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _exports = await Get<ResearchExports>().AllAsync(Actor);
+        }
+    }
+
+    private async Task ApproveAsync(Guid id) => Finish(await Get<ResearchExports>().ApproveAsync(id, FormValue("dua"), Actor), "approved");
+
+    private async Task RejectAsync(Guid id) => Finish(await Get<ResearchExports>().RejectAsync(id, FormValue("note"), Actor), "rejected");
+
+    private async Task RevokeAsync(Guid id) => Finish(await Get<ResearchExports>().RevokeAsync(id), "revoked");
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/research?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

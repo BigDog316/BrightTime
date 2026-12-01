@@ -82,17 +82,18 @@ public sealed class DashboardApiTests(ApiFixture api)
             ("slug1", "dash-" + listings[0].ToString("N")), ("slug2", "dash-" + listings[1].ToString("N")), ("pool", pool));
 
         // Fifteen young people, aged 7 and 12 by turns: twelve at the first program, three at the
-        // second, each there yesterday; and two more waiting for the first.
+        // second, each there yesterday; two more waiting for the first; and one at the first who
+        // was absent, so wasn't served (D146).
         List<Guid> members = [];
         DateTimeOffset yesterday = DateTimeOffset.UtcNow.AddDays(-1);
-        for (int i = 0; i < 17; i++)
+        for (int i = 0; i < 18; i++)
         {
             Guid member = Guid.NewGuid();
             Guid enrolment = Guid.NewGuid();
             members.Add(member);
             DateOnly born = DateOnly.FromDateTime(DateTime.UtcNow).AddYears(i % 2 == 0 ? -7 : -12).AddMonths(-2);
-            bool waiting = i >= 15;
-            Guid listing = i < 12 || waiting ? listings[0] : listings[1];
+            bool waiting = i is 15 or 16;
+            Guid listing = i < 12 || i >= 15 ? listings[0] : listings[1];
             await api.ExecuteAsync(
                 """
                 insert into enrollment.family_member (id, tenant_id, family_profile_id, member_role, first_name_enc, last_name_enc, date_of_birth_enc, birth_month)
@@ -107,9 +108,9 @@ public sealed class DashboardApiTests(ApiFixture api)
                 await api.ExecuteAsync(
                     """
                     insert into attendance.attendance_record (id, tenant_id, org_id, listing_id, enrollment_id, occurrence_starts_at, state, minutes_attended)
-                    values (gen_random_uuid(), @t, @o, @l, @e, @at, 'present', 60)
+                    values (gen_random_uuid(), @t, @o, @l, @e, @at, @state, 60)
                     """,
-                    ("t", tenant), ("o", org), ("l", listing), ("e", enrolment), ("at", yesterday));
+                    ("t", tenant), ("o", org), ("l", listing), ("e", enrolment), ("at", yesterday), ("state", i == 17 ? "absent" : "present"));
             }
         }
 
@@ -126,6 +127,9 @@ public sealed class DashboardApiTests(ApiFixture api)
             await JsonAsync(await organiser.PostAsync(new Uri("api/v1/landscape/dashboard/refresh", UriKind.Relative), null, Ct));
             (await api.ScalarAsync<byte[]>("select min(youth_key) from analytics.participation_youth_day where neighbourhood_id = @h", ("h", hoods[0]))).ShouldBe(firstKey);
             (await api.ScalarAsync<long>("select sum(present_count) from analytics.participation_daily where neighbourhood_id = @h", ("h", hoods[0]))).ShouldBe(12);
+            (await api.ScalarAsync<long>("select sum(absent_count) from analytics.participation_daily where neighbourhood_id = @h", ("h", hoods[0]))).ShouldBe(1);
+            (await api.ScalarAsync<long>("select sum(present_count) from analytics.participation_youth_day where neighbourhood_id = @h", ("h", hoods[0]))).ShouldBe(12);
+            (await api.ScalarAsync<long>("select sum(attendance_minutes) from analytics.participation_youth_day where neighbourhood_id = @h", ("h", hoods[0]))).ShouldBe(720);
 
             // Seats and the waitlist, today.
             (await api.ScalarAsync<int>("select seats_filled from analytics.seat_utilisation_daily where listing_id = @l order by as_of_date desc limit 1", ("l", listings[0]))).ShouldBe(12);

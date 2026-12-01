@@ -6006,6 +6006,94 @@ Tests:
   - another organisation's page refused.
 - `RolePermissionTests`.
 
+### D146 — Research exports: approved, k-anonymous, re-keyed, expiring (**proposed**)
+
+M7's tenth slice: plan/09's "research export pipeline with approval, k-anonymity and DUA", on the
+schema's `research_export`. Sam chose on 2026-12-01:
+- de-identified microdata, k-anonymous;
+- requests from researchers and organisers, approved by another organiser;
+- new pseudonyms for every export;
+- a CSV for 30 days, for its requester only.
+
+- **Asking** (`/research`, **Research data**; the new `research_export.request`, researchers and
+  network organisers):
+  - a purpose of 40 to 2,000 characters (`ck_research_purpose`);
+  - a period of up to 730 days ending by today;
+  - k from 5 to 50 (default 10).
+- **Deciding** (`/organiser/research`, **Research requests**; `research_export.approve`, network
+  organisers):
+  - **Approving** needs the data-use agreement's reference. It's never your own request
+    (`research.own`), so one person can't ask, approve and download. Approving makes the extract
+    at once.
+  - **Refusing** needs a reason, which the requester reads.
+  - **Withdrawing** an available extract deletes its file.
+  - Each step is audited (`analytics.research_export.requested`, `.approved`, `.rejected`,
+    `.revoked`, `.downloaded`, `.expired`).
+- **The extract** (`ResearchExtract`), from the pseudonymous facts:
+  - **Rows:** one per young person, area and category over the period: days attended, minutes and
+    programs, with the age band of their latest day. No organisation or listing.
+  - **Quasi-identifiers:** age band, area and category, generalised by levels until no more than 5%
+    of rows sit in a group of fewer than k people:
+    0. as recorded;
+    1. neighbourhood to its town;
+    2. town to the county;
+    3. the school-age bands to 5 to 17;
+    4. category to any.
+  - **Small groups:** rows still in groups under k are dropped and counted. Groups are counted in
+    people, not rows.
+  - **Pseudonyms** are an HMAC of the county pseudonym under a random key made for that export and
+    thrown away. Two exports can't be joined, and nobody, the platform included, can turn one back.
+    Rows go out in pseudonym order.
+  - **The file** is a zip of `research.csv` and a `README.txt` (purpose, data-use agreement,
+    period, k, the level and what it generalised, rows, people and rows dropped, the expiry). It's
+    kept on the row (`research_export.artifact`; the media store takes only images) and cleared
+    when the export is withdrawn or expires.
+- **Downloading:** only its requester (`/research/exports/{id}/download` in the console, and the
+  API's), for 30 days. Each download is audited, never cached. The nightly rollup expires those past
+  their time.
+- **Fixed from D144:** the young-person-day roster held days a young person was only absent, so
+  "young people served" counted people who didn't come. It now holds only days they were there,
+  with their attendances and minutes (`participation_youth_day.present_count`,
+  `.attendance_minutes`).
+- **Geography:** `NeighbourhoodEntry.ParentCode`, the town a neighbourhood sits in.
+- **API:**
+  - `GET` and `POST /research/exports`, and `GET /research/exports/{id}/download`;
+  - `GET /organiser/research/exports`, and `POST /{id}/approve`, `/reject` and `/revoke`.
+- **Not in this:**
+  - l-diversity or differential privacy;
+  - exports of surveys, seats or other facts;
+  - more than one approver;
+  - delivery outside the platform;
+  - the youth, guardian and civic dashboards.
+
+Schema:
+- `research_export`: `decided_by`, `decided_at`, `decision_note`, `artifact`, `generated_at`;
+  `ck_research_k_max`, `ck_research_artifact` and `ck_research_rejected`.
+- `participation_youth_day`: `present_count`, `attendance_minutes`.
+
+Rebuild the compose volume. New permissions `research_export.request` (researchers and network
+organisers) and `research_export.approve` (network organisers). 52 catalogue keys in six languages,
+as drafts.
+Tests:
+- `ResearchExtractTests`:
+  - nothing generalised when every group is big enough;
+  - a small neighbourhood generalised to its town;
+  - a single row dropped rather than generalising everyone;
+  - groups counted in people, and a person's latest band;
+  - new pseudonyms for every key, and the CSV.
+- `ResearchApiTests`:
+  - refusals;
+  - an organiser can't approve their own;
+  - another approves the researcher's, and the extract is made with both neighbourhoods
+    generalised and none dropped;
+  - only the researcher downloads the zip, and the download is audited;
+  - approving twice is refused; withdrawn, it's gone;
+  - refused with a reason the requester reads.
+- `DashboardApiTests`: someone only absent isn't served.
+- `ResearchConsoleTests`: ask, approve, download, withdraw, and a provider's admin refused.
+- `RolePermissionTests`: a researcher's only permission beyond browsing is asking for an export
+  (the read-only rule for researchers predates this).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

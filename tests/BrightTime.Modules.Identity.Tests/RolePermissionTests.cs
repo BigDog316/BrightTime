@@ -142,6 +142,8 @@ public sealed class RolePermissionTests
             (Permissions.Transit.Load, [BrightTimeRoles.NetworkOrganiser]),
             (Permissions.Dashboards.Ecosystem, [BrightTimeRoles.NetworkOrganiser]),
             (Permissions.Dashboards.Provider, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin]),
+            (Permissions.Research.Request, [BrightTimeRoles.NetworkOrganiser, BrightTimeRoles.Researcher]),
+            (Permissions.Research.Approve, [BrightTimeRoles.NetworkOrganiser]),
         ];
         foreach ((string permission, string[] roles) in expected)
         {
@@ -167,7 +169,10 @@ public sealed class RolePermissionTests
         ];
 
         BrightTimeRoles.DefaultPermissions[BrightTimeRoles.CivicViewer].ShouldBe(readOnly, ignoreOrder: true);
-        BrightTimeRoles.DefaultPermissions[BrightTimeRoles.Researcher].ShouldBe(readOnly, ignoreOrder: true);
+
+        // A researcher may also ask for a research export (D146), which changes no one's data and
+        // goes nowhere until a network organiser approves it.
+        BrightTimeRoles.DefaultPermissions[BrightTimeRoles.Researcher].ShouldBe([.. readOnly, Permissions.Research.Request], ignoreOrder: true);
     }
 
     [Fact]

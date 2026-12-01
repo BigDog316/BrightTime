@@ -260,26 +260,50 @@ public sealed class SupplyMathTests
     }
 
     [Fact]
-    public void Every_neighbourhood_and_band_gets_a_row_and_categories_only_where_programs_are()
+    public void Every_neighbourhood_and_band_gets_a_row_with_the_seats_within_reach()
     {
         Guid hood = Guid.NewGuid();
-        Guid empty = Guid.NewGuid();
+        Guid other = Guid.NewGuid();
+        Guid centreless = Guid.NewGuid();
         Guid category = Guid.NewGuid();
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid();
+        Guid s1 = Guid.NewGuid(), s2 = Guid.NewGuid(), s3 = Guid.NewGuid(), s4 = Guid.NewGuid();
         SupplyProgram[] programs =
         [
-            new(Guid.NewGuid(), hood, 8, 12, 7.5m, true, 0, category),
-            new(Guid.NewGuid(), hood, 8, 12, 7.5m, false, 2000, null),
-            new(Guid.NewGuid(), hood, 15, 17, null, false, null, null),
+            new(a, s1, hood, null, null, 8, 12, 7.5m, true, 0, category),
+            new(b, s2, hood, null, null, 8, 12, 7.5m, false, 2000, null),
+            new(c, s3, hood, null, null, 15, 17, null, false, null, null),
+            // b's other site, in the other neighbourhood: its price counts once wherever it is.
+            new(b, s4, other, null, null, 8, 12, 7.5m, false, 2000, null),
         ];
-        IReadOnlyList<SupplyMetric> rows = SupplyMath.Rows([hood, empty], programs, [new CensusFigure(hood, "5_9", 300, 20, 2024)]);
+        Dictionary<(Guid, Guid), int> quickest = new()
+        {
+            [(hood, s1)] = 10,
+            [(hood, s2)] = 46,
+            [(hood, s4)] = 45,
+            [(other, s4)] = 5,
+        };
+        IReadOnlyList<SupplyMetric> rows = SupplyMath.Rows(
+            [hood, other, centreless], programs, [new CensusFigure(hood, "5_9", 300, 20, 2024)], quickest, new HashSet<Guid> { hood, other });
 
-        rows.Count(r => r.CategoryId is null).ShouldBe(8);
+        rows.Count(r => r.CategoryId is null).ShouldBe(12);
         SupplyMetric young = rows.Single(r => r.NeighbourhoodId == hood && r.AgeBand == "5_9" && r.CategoryId is null);
         (young.Programs, young.Seats, young.FreeSeats, young.Population, young.SeatsPer1000, young.MedianCostCents).ShouldBe((2, 15, 8, 300, 50m, 1000));
+
+        // Within reach: s1 at 10 minutes and s4 at exactly 45, not s2 at 46.
+        (young.ReachableSeats, young.ReachablePer1000).ShouldBe((15, 50m));
         SupplyMetric older = rows.Single(r => r.NeighbourhoodId == hood && r.AgeBand == "15_17" && r.CategoryId is null);
-        (older.Programs, older.Seats, older.Population, older.SeatsPer1000, older.MedianCostCents).ShouldBe((1, 0, null, null, null));
-        rows.Where(r => r.CategoryId == category).Select(r => r.AgeBand).ShouldBe(["5_17", "5_9", "10_14"], ignoreOrder: true);
-        rows.Where(r => r.NeighbourhoodId == empty).ShouldAllBe(r => r.Programs == 0 && r.CategoryId == null);
+        (older.Programs, older.Seats, older.Population, older.SeatsPer1000, older.MedianCostCents, older.ReachableSeats).ShouldBe((1, 0, null, null, null, 0));
+        SupplyMetric elsewhere = rows.Single(r => r.NeighbourhoodId == other && r.AgeBand == "5_9" && r.CategoryId is null);
+        (elsewhere.Programs, elsewhere.Seats, elsewhere.MedianCostCents, elsewhere.ReachableSeats, elsewhere.ReachablePer1000).ShouldBe((1, 8, 2000, 8, null));
+
+        // Categories where there are programs, or programs within reach; none from the other neighbourhood.
+        rows.Where(r => r.CategoryId == category && r.NeighbourhoodId == hood).Select(r => r.AgeBand).ShouldBe(["5_17", "5_9", "10_14"], ignoreOrder: true);
+        rows.Single(r => r.CategoryId == category && r.NeighbourhoodId == hood && r.AgeBand == "5_9").ReachableSeats.ShouldBe(8);
+        rows.ShouldNotContain(r => r.CategoryId == category && r.NeighbourhoodId != hood);
+
+        // With no centre, what's within reach is unknown rather than none.
+        rows.Where(r => r.NeighbourhoodId == centreless).ShouldAllBe(r => r.Programs == 0 && r.ReachableSeats == null && r.CategoryId == null);
     }
 
     [Fact]

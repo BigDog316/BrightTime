@@ -188,6 +188,12 @@ public static class Permissions
         public const string Load = "census.load";
     }
 
+    public static class Transit
+    {
+        /// <summary>Loading and removing the county's transit timetables (GTFS), which travel times are worked out from (D142): the county's network organisers.</summary>
+        public const string Load = "transit.load";
+    }
+
     public static class Dashboards
     {
         /// <summary>The county's view of its own landscape: supply against need by neighbourhood (docs/plan/04, D141), and later the ecosystem dashboards: the county's network organisers.</summary>
@@ -339,7 +345,7 @@ public static class Permissions
         Assets.Manage,
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
-        Census.Load, Dashboards.Ecosystem,
+        Census.Load, Transit.Load, Dashboards.Ecosystem,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

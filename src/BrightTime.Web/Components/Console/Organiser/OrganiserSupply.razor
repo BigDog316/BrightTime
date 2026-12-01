@@ -29,9 +29,22 @@ else
     {
         <p class="notice success" role="status">@T["supply.done." + Done]</p>
     }
-    @if (CanLoad)
+    @if (CanLoad || CanLoadTransit)
     {
-        <p><a href="/organiser/census">@T["supply.census_link"]</a></p>
+        <p>
+            @if (CanLoad)
+            {
+                <a href="/organiser/census">@T["supply.census_link"]</a>
+            }
+            @if (CanLoad && CanLoadTransit)
+            {
+                @(" · ")
+            }
+            @if (CanLoadTransit)
+            {
+                <a href="/organiser/transit">@T["supply.transit_link"]</a>
+            }
+        </p>
     }
 
     <form method="get" class="filters" aria-label="@T["supply.filter"]">
@@ -84,6 +97,8 @@ else
                                 <th scope="col">@T["supply.col.per_1000"]</th>
                                 <th scope="col">@T["supply.col.free"]</th>
                                 <th scope="col">@T["supply.col.median_cost"]</th>
+                                <th scope="col">@T["supply.col.reachable"]</th>
+                                <th scope="col">@T["supply.col.reachable_per_1000"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -97,6 +112,8 @@ else
                                     <td>@(r.SeatsPer1000 is { } p ? T.Number(p) : T["supply.no_figure"])</td>
                                     <td>@T.Number(r.FreeSeats)</td>
                                     <td>@(r.MedianCostCents is { } m ? (m == 0 ? T["supply.free"] : T.Money(m)) : "")</td>
+                                    <td>@(r.ReachableSeats is { } rs ? T.Number(rs) : T["supply.no_figure"])</td>
+                                    <td>@(r.ReachablePer1000 is { } rp ? T.Number(rp) : T["supply.no_figure"])</td>
                                 </tr>
                             }
                         </tbody>
@@ -109,11 +126,14 @@ else
                                 <td>@(v.Totals.SeatsPer1000 is { } tp ? T.Number(tp) : T["supply.no_figure"])</td>
                                 <td>@T.Number(v.Totals.FreeSeats)</td>
                                 <td></td>
+                                <td></td>
+                                <td></td>
                             </tr>
                         </tfoot>
                     </table>
                 </div>
                 <p class="hint">@T["supply.notes"]</p>
+                <p class="hint">@T.Format("supply.reach_notes", ("minutes", BrightTime.Modules.Landscape.Transit.TravelTimes.ReachMinutes))</p>
                 @if (v.Rows.Any(r => r.Population is null))
                 {
                     <p class="hint">@T["supply.missing_population"]</p>
@@ -138,6 +158,8 @@ else
     private SupplyView? _view;
 
     private bool CanLoad => User.HasPermission(Permissions.Census.Load);
+
+    private bool CanLoadTransit => User.HasPermission(Permissions.Transit.Load);
 
     protected override async Task OnInitializedAsync()
     {

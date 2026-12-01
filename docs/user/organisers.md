@@ -387,6 +387,15 @@ people live there.
     nothing.
 - It's worked out each night. **Work it out now** does it straight away, after you've approved a
   batch of listings for example.
+- **Seats within reach** counts the places a young person could get to from the middle of the
+  neighbourhood in 45 minutes or less, on foot or by bus, leaving between 3 and 4 pm on a weekday,
+  wherever in the county they are.
+  - Until you load a timetable, only walking counts.
+  - Load each bus or rail agency's GTFS timetable (the zip it publishes for journey planners) under
+    **Transit timetables**. Loading an agency again replaces its timetable. Load a new one when a
+    timetable shows as expired.
+  - **Travel times from a neighbourhood**, on the same page, lists the program sites by how long
+    they take, on foot and by bus with the number of changes.
 
 ## Curriculum vetting
 

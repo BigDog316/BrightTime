@@ -21,7 +21,8 @@ public sealed class SupplyQueries(OpportunitiesDbContext db) : ISupplyQueries
                                          and o.starts_at >= {from} and o.starts_at < {to})
                      ),
                      sites as (
-                       select ls.listing_id, s.neighbourhood_id,
+                       select ls.listing_id, s.id as site_id, s.neighbourhood_id,
+                              st_x(s.location::geometry) as longitude, st_y(s.location::geometry) as latitude,
                               count(*) over (partition by ls.listing_id) as site_count
                          from opportunity.listing_site ls
                          join directory.site s on s.id = ls.site_id and s.is_active
@@ -36,19 +37,17 @@ public sealed class SupplyQueries(OpportunitiesDbContext db) : ISupplyQueries
                         where lt.listing_id in (select id from running)
                         order by lt.listing_id, lt.is_primary desc, t.sort_order, t.code
                      )
-                     select r.id as "ListingId", s.neighbourhood_id as "NeighbourhoodId",
+                     select r.id as "ListingId", s.site_id as "SiteId", s.neighbourhood_id as "NeighbourhoodId",
+                            s.longitude as "Longitude", s.latitude as "Latitude",
                             r.age_min::int as "AgeMin", r.age_max::int as "AgeMax",
-                            case when r.capacity_total is null then null
-                                 else sum(r.capacity_total::numeric / s.site_count) end as "Seats",
+                            r.capacity_total::numeric / s.site_count as "Seats",
                             (r.is_free or r.cost_model = 'stipend_paid') as "IsFree",
                             case when r.is_free or r.cost_model = 'stipend_paid' then 0 else r.cost_cents_min end as "LowestCostCents",
                             c.category_id as "CategoryId"
                        from running r
                        join sites s on s.listing_id = r.id
                        left join category c on c.listing_id = r.id
-                      where s.neighbourhood_id is not null
-                      group by r.id, s.neighbourhood_id, r.age_min, r.age_max, r.capacity_total, r.is_free, r.cost_model, r.cost_cents_min, c.category_id
-                      order by r.id, s.neighbourhood_id
+                      order by r.id, s.site_id
                      """)
                 .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
 }

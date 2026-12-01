@@ -1,13 +1,15 @@
 namespace BrightTime.Modules.Opportunities.Contracts;
 
 /// <summary>
-/// One running program in one neighbourhood (D141): its ages (null for no bound), its seats there
-/// (its listed capacity split evenly across its sites, null when it lists none), whether it's free to
-/// attend (free, or paying a stipend), its lowest price (0 when free, null when not given), and its category (its primary category's
-/// parent if it has one, or the category itself).
+/// One running program at one of its sites (D141, D142): the site's neighbourhood and location
+/// (null when it's placed only at its neighbourhood), the program's ages (null for no bound), its
+/// seats there (its listed capacity split evenly across its sites, null when it lists none),
+/// whether it's free to attend (free, or paying a stipend), its lowest price (0 when free, null when
+/// not given), and its category (its primary category's parent if it has one, or the category itself).
 /// </summary>
 public sealed record SupplyProgram(
-    Guid ListingId, Guid NeighbourhoodId, int? AgeMin, int? AgeMax, decimal? Seats, bool IsFree, int? LowestCostCents, Guid? CategoryId);
+    Guid ListingId, Guid SiteId, Guid? NeighbourhoodId, double? Longitude, double? Latitude,
+    int? AgeMin, int? AgeMax, decimal? Seats, bool IsFree, int? LowestCostCents, Guid? CategoryId);
 
 /// <summary>What the county offers young people, as the landscape counts it against need.</summary>
 public interface ISupplyQueries
@@ -15,7 +17,7 @@ public interface ISupplyQueries
     /// <summary>
     /// Published in-person (or hybrid) programs live at <paramref name="from"/> with a meeting that
     /// isn't cancelled starting in [<paramref name="from"/>, <paramref name="to"/>), one row per
-    /// neighbourhood they have a site in.
+    /// active site.
     /// </summary>
     Task<IReadOnlyList<SupplyProgram>> RunningAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default);
 }

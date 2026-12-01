@@ -4,6 +4,7 @@ using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Landscape.Assets;
 using BrightTime.Modules.Landscape.Contracts;
 using BrightTime.Modules.Landscape.Persistence;
+using BrightTime.Modules.Landscape.Transit;
 using BrightTime.Modules.Opportunities.Contracts;
 using BrightTime.Modules.Platform.Contracts;
 using BrightTime.SharedKernel.Ids;
@@ -22,11 +23,14 @@ public sealed record CensusVintage(int Year, string Source, int Neighbourhoods, 
 /// <summary>
 /// One neighbourhood's supply against need, for one age band (and category, or all): its young
 /// people (with the census's margin of error, and the year), the programs running there, their
-/// seats, the free ones, seats per 1,000, and the middle of their lowest prices.
+/// seats, the free ones, seats per 1,000, and the middle of their lowest prices; and the seats
+/// reachable from its centre within 45 minutes on foot or by transit, wherever they are (D142),
+/// null when it has no centre.
 /// </summary>
 public sealed record SupplyRow(
     Guid NeighbourhoodId, string Name, int? Population, int? MarginOfError, int? Vintage,
-    int Programs, int Seats, int FreeSeats, decimal? SeatsPer1000, int? MedianCostCents);
+    int Programs, int Seats, int FreeSeats, decimal? SeatsPer1000, int? MedianCostCents,
+    int? ReachableSeats, decimal? ReachablePer1000);
 
 /// <summary>A category with programs running somewhere, to filter by.</summary>
 public sealed record SupplyCategory(Guid Id, string Name);
@@ -42,7 +46,7 @@ public sealed record SupplyView(
 /// <summary>One computed <c>supply_metric</c> row.</summary>
 public sealed record SupplyMetric(
     Guid NeighbourhoodId, string AgeBand, Guid? CategoryId, int Programs, int Seats, int FreeSeats,
-    int? Population, decimal? SeatsPer1000, int? MedianCostCents);
+    int? Population, decimal? SeatsPer1000, int? MedianCostCents, int? ReachableSeats, decimal? ReachablePer1000);
 
 /// <summary>A neighbourhood's population in one band, from its latest year.</summary>
 public sealed record CensusFigure(Guid NeighbourhoodId, string AgeBand, int Population, int? MarginOfError, int Vintage);
@@ -269,14 +273,30 @@ public sealed class SupplyAndNeed(
         DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, tenant.TimeZone).DateTime);
         IReadOnlyList<SupplyProgram> programs = await supply.RunningAsync(now, now.AddDays(WindowDays), cancellationToken).ConfigureAwait(false);
         IReadOnlyList<NeighbourhoodEntry> hoods = await geography.GetNeighbourhoodListAsync("en", cancellationToken).ConfigureAwait(false);
+
+        // Travel (D142): from each neighbourhood's centre to each program site, a site placed only at
+        // its neighbourhood taken to be at that centre; by transit over every timetable loaded.
+        Dictionary<Guid, TravelPlace> centres = (await geography.GetNeighbourhoodsAsync("en", cancellationToken).ConfigureAwait(false))
+            .ToDictionary(n => n.Id, n => new TravelPlace(n.Id, n.CentroidLongitude, n.CentroidLatitude));
+        List<TravelPlace> sites = [.. programs.GroupBy(p => p.SiteId).Select(g => g.First())
+            .Select(p => p.Longitude is { } lon && p.Latitude is { } lat ? new TravelPlace(p.SiteId, lon, lat)
+                : p.NeighbourhoodId is { } h && centres.TryGetValue(h, out TravelPlace? c) ? c with { Id = p.SiteId } : null)
+            .OfType<TravelPlace>()];
+        List<byte[]> timetables = await db.InTransactionAsync(ct =>
+            db.Database.SqlQuery<byte[]>($"select timetable as \"Value\" from landscape.transit_feed where timetable is not null order by id").ToListAsync(ct), cancellationToken).ConfigureAwait(false);
+        TransitNetwork? network = timetables.Count == 0 ? null : TransitNetwork.Build(timetables.Select(TransitTimetable.FromBytes));
+        IReadOnlyList<TravelTime> travel = TravelTimes.Compute(network, [.. centres.Values], sites);
+        Dictionary<(Guid Origin, Guid Site), int> quickest = TravelTimes.Quickest(travel);
+
         Guid tenantId = tenant.TenantId.Value;
         DateTimeOffset computed = clock.StoredNow();
         return await db.InTransactionAsync(async ct =>
         {
             // One working-out at a time per county: the nightly job and an organiser's button can meet.
             await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock(hashtextextended('landscape.supply:' || {tenantId}::text, 0))", ct).ConfigureAwait(false);
+            await SaveTravelAsync(tenantId, travel, computed, ct).ConfigureAwait(false);
             List<CensusFigure> figures = await FiguresAsync(ct).ConfigureAwait(false);
-            IReadOnlyList<SupplyMetric> rows = SupplyMath.Rows(hoods.Select(h => h.Id), programs, figures);
+            IReadOnlyList<SupplyMetric> rows = SupplyMath.Rows(hoods.Select(h => h.Id), programs, figures, quickest, centres.Keys.ToHashSet());
 
             await db.Database.ExecuteSqlAsync($"delete from landscape.supply_metric where as_of_date = {today}", ct).ConfigureAwait(false);
             Guid[] hood = [.. rows.Select(r => r.NeighbourhoodId)];
@@ -288,17 +308,40 @@ public sealed class SupplyAndNeed(
             int?[] population = [.. rows.Select(r => r.Population)];
             decimal?[] per1000 = [.. rows.Select(r => r.SeatsPer1000)];
             int?[] median = [.. rows.Select(r => r.MedianCostCents)];
+            int?[] reachable = [.. rows.Select(r => r.ReachableSeats)];
+            decimal?[] reachablePer1000 = [.. rows.Select(r => r.ReachablePer1000)];
             await db.Database.ExecuteSqlAsync(
                 $"""
                  insert into landscape.supply_metric (tenant_id, neighbourhood_id, as_of_date, age_band, category_term_id, program_count, seat_count,
-                                                      free_seat_count, youth_population, seats_per_1000, median_cost_cents, computed_at)
-                 select {tenantId}, r.hood, {today}, r.band, r.category, r.programs, r.seats, r.free, r.population, r.per1000, r.median, {computed}
+                                                      free_seat_count, youth_population, seats_per_1000, median_cost_cents,
+                                                      transit_reachable_seat_count, reachable_per_1000, computed_at)
+                 select {tenantId}, r.hood, {today}, r.band, r.category, r.programs, r.seats, r.free, r.population, r.per1000, r.median,
+                        r.reachable, r.reachable_per1000, {computed}
                    from unnest({hood}::uuid[], {band}::text[], {category}::uuid[], {count}::int[], {seats}::int[], {free}::int[],
-                               {population}::int[], {per1000}::numeric[], {median}::int[])
-                        as r(hood, band, category, programs, seats, free, population, per1000, median)
+                               {population}::int[], {per1000}::numeric[], {median}::int[], {reachable}::int[], {reachablePer1000}::numeric[])
+                        as r(hood, band, category, programs, seats, free, population, per1000, median, reachable, reachable_per1000)
                  """, ct).ConfigureAwait(false);
             return rows.Count;
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Replaces the neighbourhoods' afternoon travel times with these.</summary>
+    private async Task SaveTravelAsync(Guid tenantId, IReadOnlyList<TravelTime> travel, DateTimeOffset computed, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync(
+            $"delete from landscape.travel_time where origin_kind = 'neighbourhood' and departure_band = {TravelTimes.Band}", ct).ConfigureAwait(false);
+        Guid[] origin = [.. travel.Select(t => t.OriginId)];
+        Guid[] site = [.. travel.Select(t => t.SiteId)];
+        string[] mode = [.. travel.Select(t => t.Mode)];
+        short[] minutes = [.. travel.Select(t => (short)t.Minutes)];
+        short?[] transfers = [.. travel.Select(t => t.Transfers is { } n ? (short?)n : null)];
+        await db.Database.ExecuteSqlAsync(
+            $"""
+             insert into landscape.travel_time (tenant_id, origin_kind, origin_id, site_id, mode, minutes, transfers, departure_band, computed_at)
+             select {tenantId}, 'neighbourhood', t.origin, t.site, t.mode, t.minutes, t.transfers, {TravelTimes.Band}, {computed}
+               from unnest({origin}::uuid[], {site}::uuid[], {mode}::text[], {minutes}::smallint[], {transfers}::smallint[])
+                    as t(origin, site, mode, minutes, transfers)
+             """, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -332,7 +375,8 @@ public sealed class SupplyAndNeed(
                         $"""
                          select neighbourhood_id as "NeighbourhoodId", age_band as "AgeBand", category_term_id as "CategoryId",
                                 program_count as "Programs", seat_count as "Seats", free_seat_count as "FreeSeats",
-                                youth_population as "Population", seats_per_1000 as "SeatsPer1000", median_cost_cents as "MedianCostCents"
+                                youth_population as "Population", seats_per_1000 as "SeatsPer1000", median_cost_cents as "MedianCostCents",
+                                transit_reachable_seat_count as "ReachableSeats", reachable_per_1000 as "ReachablePer1000"
                            from landscape.supply_metric
                           where as_of_date = {day} and age_band = {band}
                             and category_term_id is not distinct from {category}::uuid
@@ -353,7 +397,7 @@ public sealed class SupplyAndNeed(
             {
                 CensusFigure? f = census.GetValueOrDefault(m.NeighbourhoodId);
                 return new SupplyRow(m.NeighbourhoodId, names[m.NeighbourhoodId], m.Population, f?.MarginOfError, f?.Vintage,
-                    m.Programs, m.Seats, m.FreeSeats, m.SeatsPer1000, m.MedianCostCents);
+                    m.Programs, m.Seats, m.FreeSeats, m.SeatsPer1000, m.MedianCostCents, m.ReachableSeats, m.ReachablePer1000);
             })
             .OrderBy(r => r.SeatsPer1000 is null).ThenBy(r => r.SeatsPer1000).ThenBy(r => r.Name, StringComparer.CurrentCulture)];
 
@@ -398,26 +442,38 @@ public static class SupplyMath
 
     /// <summary>
     /// A row for every neighbourhood and band, with all categories, and one for each category that has
-    /// programs there in that band.
+    /// programs there, or reachable from there, in that band. <paramref name="programs"/> is one row
+    /// per program and site; <paramref name="quickest"/> is the quickest minutes from a
+    /// neighbourhood's centre to a site, and <paramref name="centres"/> the neighbourhoods that have
+    /// one (D142): the others' reachable seats are unknown, not none.
     /// </summary>
-    public static IReadOnlyList<SupplyMetric> Rows(IEnumerable<Guid> neighbourhoods, IReadOnlyList<SupplyProgram> programs, IReadOnlyList<CensusFigure> figures)
+    public static IReadOnlyList<SupplyMetric> Rows(
+        IEnumerable<Guid> neighbourhoods, IReadOnlyList<SupplyProgram> programs, IReadOnlyList<CensusFigure> figures,
+        IReadOnlyDictionary<(Guid Origin, Guid Site), int> quickest, IReadOnlySet<Guid> centres)
     {
         ArgumentNullException.ThrowIfNull(neighbourhoods);
         ArgumentNullException.ThrowIfNull(programs);
         ArgumentNullException.ThrowIfNull(figures);
+        ArgumentNullException.ThrowIfNull(quickest);
+        ArgumentNullException.ThrowIfNull(centres);
         Dictionary<(Guid, string), int> population = figures.ToDictionary(f => (f.NeighbourhoodId, f.AgeBand), f => f.Population);
-        ILookup<Guid, SupplyProgram> byHood = programs.ToLookup(p => p.NeighbourhoodId);
         List<SupplyMetric> rows = [];
         foreach (Guid hood in neighbourhoods.Distinct())
         {
+            bool hasCentre = centres.Contains(hood);
             foreach (string band in SupplyAgeBands.All)
             {
-                List<SupplyProgram> here = [.. byHood[hood].Where(p => Overlaps(p.AgeMin, p.AgeMax, band))];
+                List<SupplyProgram> forBand = [.. programs.Where(p => Overlaps(p.AgeMin, p.AgeMax, band))];
+                List<SupplyProgram> here = [.. forBand.Where(p => p.NeighbourhoodId == hood)];
+                List<SupplyProgram> reached = hasCentre
+                    ? [.. forBand.Where(p => quickest.TryGetValue((hood, p.SiteId), out int m) && m <= Transit.TravelTimes.ReachMinutes)]
+                    : [];
                 int? people = population.TryGetValue((hood, band), out int n) ? n : null;
-                rows.Add(Row(hood, band, null, here, people));
-                foreach (IGrouping<Guid, SupplyProgram> group in here.Where(p => p.CategoryId is not null).GroupBy(p => p.CategoryId!.Value))
+                rows.Add(Row(hood, band, null, here, hasCentre ? reached : null, people));
+                foreach (Guid category in here.Concat(reached).Where(p => p.CategoryId is not null).Select(p => p.CategoryId!.Value).Distinct())
                 {
-                    rows.Add(Row(hood, band, group.Key, [.. group], people));
+                    rows.Add(Row(hood, band, category, [.. here.Where(p => p.CategoryId == category)],
+                        hasCentre ? [.. reached.Where(p => p.CategoryId == category)] : null, people));
                 }
             }
         }
@@ -425,12 +481,16 @@ public static class SupplyMath
         return rows;
     }
 
-    private static SupplyMetric Row(Guid hood, string band, Guid? category, List<SupplyProgram> programs, int? people)
+    private static SupplyMetric Row(Guid hood, string band, Guid? category, List<SupplyProgram> here, List<SupplyProgram>? reached, int? people)
     {
-        int seats = Whole(programs.Sum(p => p.Seats ?? 0m));
-        int free = Whole(programs.Where(p => p.IsFree).Sum(p => p.Seats ?? 0m));
-        int? median = Median(programs.Where(p => p.LowestCostCents is not null).Select(p => p.LowestCostCents!.Value));
-        return new SupplyMetric(hood, band, category, programs.Select(p => p.ListingId).Distinct().Count(), seats, free, people, Per1000(seats, people), median);
+        int seats = Whole(here.Sum(p => p.Seats ?? 0m));
+        int free = Whole(here.Where(p => p.IsFree).Sum(p => p.Seats ?? 0m));
+
+        // Prices are a program's, not a site's: each program once.
+        int? median = Median(here.GroupBy(p => p.ListingId).Select(g => g.First().LowestCostCents).OfType<int>());
+        int? reachable = reached is null ? null : Whole(reached.Sum(p => p.Seats ?? 0m));
+        return new SupplyMetric(hood, band, category, here.Select(p => p.ListingId).Distinct().Count(), seats, free, people, Per1000(seats, people), median,
+            reachable, reachable is { } r ? Per1000(r, people) : null);
     }
 
     private static int Whole(decimal value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);

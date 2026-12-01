@@ -323,12 +323,23 @@ create table transit_feed (
   id          uuid primary key,
   tenant_id   uuid not null references platform.tenant(id) on delete cascade,
   agency_name text not null,
-  feed_url    text not null,
+  -- Where the agency publishes it; an uploaded feed (D142) has none.
+  feed_url    text,
   feed_sha256 bytea,
   valid_from  date,
   valid_to    date,
   loaded_at   timestamptz,
-  constraint ux_transit_feed unique (tenant_id, agency_name, feed_url)
+  loaded_by   uuid references identity.app_user(id),
+  -- D142: the weekday whose service the timetable holds, and the trips running on it in the
+  -- afternoon, gzipped (stops by position and coordinates, then each trip's stop times), so
+  -- travel times can be worked out again each night without the original zip.
+  service_date date,
+  timetable   bytea,
+  stop_count  int,
+  trip_count  int,
+  constraint ux_transit_feed unique (tenant_id, agency_name),
+  constraint ck_transit_feed_dates check (valid_to is null or valid_from is null or valid_to >= valid_from),
+  constraint ck_transit_feed_timetable check ((timetable is null) = (service_date is null))
 );
 
 create table transit_stop (
@@ -382,6 +393,7 @@ create table supply_metric (
   seats_per_1000   numeric(10,2),
   median_cost_cents int,
   transit_reachable_seat_count int,
+  reachable_per_1000 numeric(10,2),
   computed_at      timestamptz not null default now(),
   constraint ck_supply_age_band check (age_band in ('5_9','10_14','15_17','5_17')),
   constraint ck_supply_counts check (program_count >= 0 and seat_count >= 0 and free_seat_count between 0 and seat_count)
@@ -404,6 +416,9 @@ create table opportunity_desert (
   constraint pk_opportunity_desert primary key (tenant_id, neighbourhood_id, as_of_date, age_band),
   constraint ck_desert_score check (score between 0 and 100)
 );
+
+comment on column supply_metric.transit_reachable_seat_count is
+  'D142: seats at sites reached from the neighbourhood''s centre within 45 minutes on foot or by transit, leaving between 3 and 4 pm on a weekday, wherever the sites are. Null when the neighbourhood has no centre.';
 
 comment on column opportunity_desert.drivers is
   'The factor contributions that produced the score (supply per 1000, transit reach, cost coverage, age-band gaps, reported barriers). Published alongside the score so the number is arguable rather than oracular.';

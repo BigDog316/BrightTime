@@ -3,6 +3,7 @@ using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Identity.Authorization;
 using BrightTime.Modules.Identity.SignIn;
 using BrightTime.Modules.Landscape.Supply;
+using BrightTime.Modules.Landscape.Transit;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
 
@@ -32,8 +33,69 @@ public static class SupplyEndpoints
         RouteGroupBuilder census = api.MapGroup("/organiser/census").RequireAuthorization();
         census.MapGet("", CensusAsync).Produces<IReadOnlyList<CensusVintage>>();
         census.MapPost("", LoadAsync).Accepts<string>("text/csv").Produces<CensusLoaded>();
+
+        // Transit (D142): timetables loaded by the county's organisers, travel times read with supply.
+        supply.MapGet("/travel-time", TravelTimeAsync).Produces<IReadOnlyList<TravelRow>>();
+        RouteGroupBuilder transit = api.MapGroup("/organiser/transit").RequireAuthorization();
+        transit.MapGet("", FeedsAsync).Produces<IReadOnlyList<TransitFeedRow>>();
+        transit.MapPost("", LoadFeedAsync).Accepts<byte[]>("application/zip").Produces<TransitFeedLoaded>();
+        transit.MapDelete("/{feedId:guid}", RemoveFeedAsync).Produces(StatusCodes.Status204NoContent);
         return api;
     }
+
+    private static async Task<IResult> TravelTimeAsync(Guid? origin, string? mode, ClaimsPrincipal user, TransitFeeds transit, CancellationToken ct)
+    {
+        if (Viewer(user) is { } refused)
+        {
+            return refused;
+        }
+
+        if (origin is not { } hood)
+        {
+            return ApiProblems.From(Error.Validation("transit.origin", "Name the neighbourhood to travel from."));
+        }
+
+        Result<IReadOnlyList<TravelRow>> found = await transit.TravelFromAsync(hood, mode, ct).ConfigureAwait(false);
+        return found.IsSuccess ? Results.Ok(found.Value) : ApiProblems.From(found.Error);
+    }
+
+    private static async Task<IResult> FeedsAsync(ClaimsPrincipal user, TransitFeeds transit, CancellationToken ct) =>
+        TransitLoader(user) ?? Results.Ok(await transit.FeedsAsync(ct).ConfigureAwait(false));
+
+    /// <summary>A GTFS zip in the body.</summary>
+    private static async Task<IResult> LoadFeedAsync(HttpRequest request, ClaimsPrincipal user, TransitFeeds transit, CancellationToken ct)
+    {
+        if (TransitLoader(user) is { } refused)
+        {
+            return refused;
+        }
+
+        if (request.ContentLength is > TransitFeeds.MaxZipBytes)
+        {
+            return ApiProblems.From(Error.Validation("transit.too_big", "Upload a zip of up to 25 MB."));
+        }
+
+        using MemoryStream body = new();
+        await request.Body.CopyToAsync(body, ct).ConfigureAwait(false);
+        Result<TransitFeedLoaded> loaded = await transit.LoadAsync(body.ToArray(), Actor(user), ct).ConfigureAwait(false);
+        return loaded.IsSuccess ? Results.Ok(loaded.Value) : ApiProblems.From(loaded.Error);
+    }
+
+    private static async Task<IResult> RemoveFeedAsync(Guid feedId, ClaimsPrincipal user, TransitFeeds transit, CancellationToken ct)
+    {
+        if (TransitLoader(user) is { } refused)
+        {
+            return refused;
+        }
+
+        Result removed = await transit.RemoveAsync(feedId, ct).ConfigureAwait(false);
+        return removed.IsSuccess ? Results.NoContent() : ApiProblems.From(removed.Error!);
+    }
+
+    private static IResult? TransitLoader(ClaimsPrincipal user) =>
+        user.HasPermission(Permissions.Transit.Load)
+            ? null
+            : ApiProblems.From(Error.Forbidden("transit.forbidden", "The county's organisers load transit timetables."));
 
     private static async Task<IResult> SupplyAsync(string? ageBand, Guid? category, ClaimsPrincipal user, ITenantContext tenant, SupplyAndNeed supply, CancellationToken ct)
     {

@@ -1,0 +1,227 @@
+@page "/organiser/transit"
+@using BrightTime.Modules.Landscape.Transit
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.TransitPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Transit (D142): the county's bus timetables, uploaded as GTFS zips, one per agency; the
+    afternoon of the busiest coming weekday is kept for working out travel times. Below, how long
+    each program site takes from a neighbourhood's centre, on foot and by transit.
+*@
+<PageTitle>@T["transit.title"] · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/supply">@T["supply.title"]</a></p>
+<h1>@T["transit.title"]</h1>
+<p class="hint">@T.Format("transit.intro", ("minutes", TravelTimes.ReachMinutes))</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is { Length: > 0 } && T.Has("transit.done." + Done))
+    {
+        <p class="notice success" role="status">@T["transit.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+    @if (_loaded is { } l)
+    {
+        <p class="notice success" role="status">@T.Format("transit.loaded", ("agency", l.Agency), ("stops", l.Stops), ("trips", l.Trips), ("day", T.DateShort(l.ServiceDate)))</p>
+    }
+
+    <section aria-labelledby="feeds-heading">
+        <h2 id="feeds-heading">@T["transit.feeds"]</h2>
+        @if (_feeds.Count == 0)
+        {
+            <p>@T["transit.none"]</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="queue">
+                    <thead>
+                        <tr>
+                            <th scope="col">@T["transit.col.agency"]</th>
+                            <th scope="col">@T["transit.col.stops"]</th>
+                            <th scope="col">@T["transit.col.trips"]</th>
+                            <th scope="col">@T["transit.col.day"]</th>
+                            <th scope="col">@T["transit.col.valid_to"]</th>
+                            <th scope="col">@T["transit.col.loaded"]</th>
+                            <th scope="col"><span class="visually-hidden">@T["transit.col.actions"]</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (TransitFeedRow f in _feeds)
+                        {
+                            Guid id = f.Id;
+                            <tr>
+                                <th scope="row" dir="auto">@f.Agency</th>
+                                <td>@(f.Stops is { } s ? T.Number(s) : "")</td>
+                                <td>@(f.Trips is { } t ? T.Number(t) : T["transit.no_timetable"])</td>
+                                <td>@(f.ServiceDate is { } d ? T.DateShort(d) : "")</td>
+                                <td>
+                                    @if (f.ValidTo is { } v)
+                                    {
+                                        @T.DateShort(v)
+                                        @if (v < Today)
+                                        {
+                                            <strong> · @T["transit.expired"]</strong>
+                                        }
+                                    }
+                                </td>
+                                <td>@(f.LoadedAt is { } at ? T.DateShort(at) : "")</td>
+                                <td>
+                                    <form method="post" @formname="@("remove-" + id)" @onsubmit="() => RemoveAsync(id)" class="inline-form">
+                                        <AntiforgeryToken />
+                                        <button type="submit" class="secondary-button">@T["transit.remove"]</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section aria-labelledby="upload-heading">
+        <h2 id="upload-heading">@T["transit.upload_heading"]</h2>
+        <p class="hint" id="upload-hint">@T["transit.upload_hint"]</p>
+        <form method="post" enctype="multipart/form-data" @formname="upload" @onsubmit="UploadAsync" class="editor">
+            <AntiforgeryToken />
+            <div class="field">
+                <label for="transit-file">@T["transit.field.file"]</label>
+                <input id="transit-file" name="file" type="file" accept=".zip,application/zip" required aria-describedby="upload-hint" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["transit.upload"]</button>
+            </div>
+        </form>
+    </section>
+
+    <section aria-labelledby="travel-heading">
+        <h2 id="travel-heading">@T["transit.travel_heading"]</h2>
+        <form method="get" class="filters" aria-label="@T["transit.travel_heading"]">
+            <div class="field">
+                <label for="travel-from">@T["transit.field.from"]</label>
+                <select id="travel-from" name="from">
+                    <option value="">@T["transit.choose"]</option>
+                    @foreach (NeighbourhoodShape h in _hoods)
+                    {
+                        <option value="@h.Id" selected="@(From == h.Id)">@h.Name</option>
+                    }
+                </select>
+            </div>
+            <button type="submit">@T["transit.show"]</button>
+        </form>
+        @if (From is not null)
+        {
+            @if (_travel.Count == 0)
+            {
+                <p>@T["transit.no_travel"]</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="queue">
+                        <thead>
+                            <tr>
+                                <th scope="col">@T["transit.col.site"]</th>
+                                <th scope="col">@T["transit.col.walk"]</th>
+                                <th scope="col">@T["transit.col.transit"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ((string site, TravelRow? walk, TravelRow? ride) in _travel)
+                            {
+                                <tr>
+                                    <th scope="row" dir="auto">@site</th>
+                                    <td>@(walk is { } w ? T.Format("transit.minutes", ("minutes", w.Minutes)) : "")</td>
+                                    <td>@(ride is { } r ? T.Format("transit.minutes_changes", ("minutes", r.Minutes), ("changes", r.Transfers ?? 0)) : "")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="hint">@T["transit.travel_notes"]</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "from")] public Guid? From { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<TransitFeedRow> _feeds = [];
+    private IReadOnlyList<NeighbourhoodShape> _hoods = [];
+    private List<(string Site, TravelRow? Walk, TravelRow? Ride)> _travel = [];
+    private TransitFeedLoaded? _loaded;
+    private string? _problem;
+
+    private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Tenant.TimeZone).DateTime);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            return;
+        }
+
+        _feeds = await Get<TransitFeeds>().FeedsAsync();
+        _hoods = await Get<IGeographyQueries>().GetNeighbourhoodsAsync(T.Locale.Code);
+        if (From is { } hood && (await Get<TransitFeeds>().TravelFromAsync(hood, null)) is { IsSuccess: true } found)
+        {
+            // One line per site, on foot and by transit side by side, the quicker first.
+            _travel = [.. found.Value.GroupBy(t => t.SiteId)
+                .Select(g => (Site: g.First().Site, Walk: g.FirstOrDefault(t => t.Mode == TravelTimes.Walk), Ride: g.FirstOrDefault(t => t.Mode == TravelTimes.Transit)))
+                .OrderBy(x => Math.Min(x.Walk?.Minutes ?? int.MaxValue, x.Ride?.Minutes ?? int.MaxValue))
+                .ThenBy(x => x.Site, StringComparer.CurrentCulture)
+                .Take(100)
+                .Select(x => ((string, TravelRow?, TravelRow?))(x.Site, x.Walk, x.Ride))];
+        }
+    }
+
+    private async Task UploadAsync()
+    {
+        IFormFile? file = HttpContext.Request.Form.Files["file"];
+        if (file is null || file.Length is 0 or > TransitFeeds.MaxZipBytes)
+        {
+            _problem = T["transit.too_big_hint"];
+            return;
+        }
+
+        using MemoryStream bytes = new();
+        await file.CopyToAsync(bytes);
+        Result<TransitFeedLoaded> loaded = await Get<TransitFeeds>().LoadAsync(bytes.ToArray(), Actor);
+        if (!loaded.IsSuccess)
+        {
+            _problem = T.Error(loaded.Error);
+            return;
+        }
+
+        _loaded = loaded.Value;
+        _feeds = await Get<TransitFeeds>().FeedsAsync();
+    }
+
+    private async Task RemoveAsync(Guid feedId)
+    {
+        Result removed = await Get<TransitFeeds>().RemoveAsync(feedId);
+        if (!removed.IsSuccess)
+        {
+            _problem = T.Error(removed.Error!);
+            return;
+        }
+
+        Navigation.NavigateTo("/organiser/transit?done=removed");
+    }
+}

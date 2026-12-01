@@ -174,6 +174,7 @@ rather than merely unassigned — and the data model cannot express it
 | `surveys.respond` | ● | ● | — | ● | ● | ● | ● | ● | ● | — | — | ● | — |
 | `surveys.view_responses` | — | — | — | — | — | ◐ org △ | — | ● △ | — | △ | △ | — | — |
 | `census.load` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
+| `transit.load` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
 
 ### Dashboards, reporting, platform
 

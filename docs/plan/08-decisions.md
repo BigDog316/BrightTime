@@ -5696,6 +5696,109 @@ Tests:
   band, working it out again, and a provider's admin refused.
 - `RolePermissionTests` and `ModuleBoundaryTests` (Landscape may use Opportunities).
 
+### D142 — Transit reach: GTFS timetables, our own RAPTOR, seats within 45 minutes (**proposed**)
+
+M7's sixth slice. The schema had `transit_feed`, `transit_stop`, `travel_time` and
+`supply_metric.transit_reachable_seat_count`, all unfilled, and plan/05 had
+`GET /landscape/travel-time`. Sam chose on 2026-11-30:
+- our own RAPTOR rather than an external router or stops nearby;
+- an uploaded zip rather than fetching the feed URL;
+- 45 minutes after school;
+- a supply column and a transit page.
+
+- **Timetables** (`/organiser/transit`, **Transit timetables**, linked from the supply page; the new
+  `transit.load`, network organisers):
+  - **Upload:** an agency's GTFS zip, up to 25 MB, read in .NET with no new package. It needs
+    `agency.txt`, `stops.txt`, `trips.txt`, `stop_times.txt`, and `calendar.txt` or
+    `calendar_dates.txt`.
+  - **Replacing:** one feed per agency (`ux_transit_feed` is now on the tenant and agency name), so
+    loading the same agency again replaces it.
+  - **Stops:** the boardable ones (`location_type` 0) go into `transit_stop`, with step-free
+    boarding where the feed says.
+  - **What's kept:** the weekday in the next 14 days with the most trips (after `calendar_dates`
+    exceptions). Its trips that touch 14:30 to 17:30 are kept gzipped on the feed
+    (`transit_feed.timetable`, with the stops' places and each trip's times), so travel times are
+    worked out again each night without the zip. Times missing between timepoints are filled in by
+    position.
+  - **Refused, all or nothing:**
+    - a feed with no weekday service in the next 14 days (`transit.no_service`);
+    - missing files;
+    - a line that isn't valid GTFS, with the file and line named in the API's answer;
+    - something that isn't a zip;
+    - more than 20,000 stops or 200,000 trips a day, or a file unpacking past 400 MB.
+  - `frequencies.txt` isn't read, so a headway-only feed has no times and is refused as having no
+    service. Loading and removing are audited (`landscape.transit.loaded` and `.removed`).
+- **Travel times** (`travel_time`, band `weekday_pm`):
+  - **What:** from each neighbourhood's centre to each running program's site. A site placed only
+    at its neighbourhood is taken to be at that centre.
+  - **On foot:** the straight line plus a quarter for streets, at 4.8 km/h.
+  - **By transit:** a RAPTOR router (Delling, Pajor and Werneck, 2012) over every feed's timetable
+    together:
+    - walk up to 800 m to a stop;
+    - ride, with up to 2 changes;
+    - change on foot between stops up to 400 m apart, allowing a minute to change;
+    - walk up to 800 m to the site.
+  - **When:** run for every departure from 3 to 4 pm in 5-minute steps, keeping the shortest door to
+    door, so it's the best departure in the hour, not an average.
+  - **Kept:** journeys up to 90 minutes, both modes, with transit's changes.
+  - **How often:** worked out with supply (nightly, on **Work it out now**, and after a census or
+    timetable load), under the same per-county lock.
+  - **With no timetable,** only walking counts.
+- **Seats within reach:**
+  - **What counts:** `transit_reachable_seat_count` (in every band and category, as before, plus
+    the new `reachable_per_1000`) is the seats at sites reached from the neighbourhood's centre in
+    45 minutes or less, on foot or by transit, wherever they are.
+  - **No centre:** a neighbourhood with no centre has none worked out (null), not none reachable.
+  - **Per site:** programs now come from `ISupplyQueries` one row per site, with its location, and a
+    program's price counts once however many sites it has.
+  - **Supply and need** shows the two new columns and says how reach is measured.
+- **Travel from a neighbourhood:** the transit page lists the program sites by how long they take,
+  on foot and by transit with changes, up to 90 minutes.
+- **API:**
+  - `GET`, `POST` (the zip as the body) and `DELETE /organiser/transit` (`transit.load`);
+  - `GET /landscape/supply/travel-time?origin=&mode=` (`dashboard.ecosystem`; `walk`, `transit`
+    or both).
+- **Not in this:**
+  - other departure bands (weekday morning and evening, Saturday);
+  - a street network for walking;
+  - bikes;
+  - wheelchair-accessible journeys;
+  - fetching feeds;
+  - the desert score, which comes next;
+  - maps.
+
+Schema:
+- `transit_feed`: `feed_url` nullable, `loaded_by`, `service_date`, `timetable`, `stop_count`
+  and `trip_count`; `ux_transit_feed` on (tenant, agency); `ck_transit_feed_dates` and
+  `ck_transit_feed_timetable`.
+- `supply_metric`: `reachable_per_1000`.
+
+Rebuild the compose volume. New permission `transit.load` (network organisers). 45 catalogue keys
+in six languages, as drafts.
+Tests:
+- `TransitTests` (no database):
+  - two buses with a change come to 37 minutes door to door, from the best departure;
+  - a change tighter than a minute is missed;
+  - walking alone is kept, with no timetable;
+  - the busiest coming weekday is chosen, passing over a day taken out, and a missing time is
+    filled in;
+  - the timetable survives being stored;
+  - a feed with Saturday service only or already over, missing files, an unknown stop, a bad time
+    and something that isn't a zip are refused;
+  - the CSV reader handles quotes and line endings.
+- `TransitApiTests`:
+  - a feed uploaded to the seed county routes from a real neighbourhood centre to a site 10 km away
+    in 25 minutes with no change, and its seats count as within reach;
+  - it's listed beside the seed's feed (stops, no timetable);
+  - loading again replaces it;
+  - removing it takes its travel times;
+  - refusals, and an adult without the permission refused.
+- `SupplyMathTests`: seats within reach (45 minutes counted, 46 not), a program's price once
+  across sites, categories within reach, and unknown without a centre.
+- `TransitConsoleTests`: upload, refusal, travel times, the supply columns, removal, and a
+  provider's admin refused.
+- `RolePermissionTests`.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

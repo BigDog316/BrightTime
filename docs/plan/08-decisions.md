@@ -5799,7 +5799,7 @@ Tests:
   provider's admin refused.
 - `RolePermissionTests`.
 
-### D143 — The opportunity desert score, explained by its drivers (**proposed**)
+### D143 — The opportunity desert score, explained by its drivers (**accepted 2026-11-30**)
 
 M7's seventh slice, and two of its acceptance tests. The schema had `opportunity_desert` with
 `drivers` "published alongside the score so the number is arguable rather than oracular", and

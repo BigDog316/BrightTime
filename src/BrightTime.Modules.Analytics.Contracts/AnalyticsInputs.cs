@@ -49,7 +49,14 @@ public static class AnalyticsDimensions
 
     public const string Category = "category";
 
+    /// <summary>One organisation's own listings (D145).</summary>
+    public const string Listing = "listing";
+
+    /// <summary>The county's dashboard.</summary>
     public static readonly string[] All = [Neighbourhood, AgeBand, Category];
+
+    /// <summary>An organisation's dashboard.</summary>
+    public static readonly string[] Provider = [Listing, AgeBand];
 }
 
 /// <summary>

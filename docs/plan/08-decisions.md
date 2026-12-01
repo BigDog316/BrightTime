@@ -5958,6 +5958,54 @@ Tests:
 - `DashboardConsoleTests`: working it out, reading it two ways, the fallback period, and a
   provider's admin refused.
 
+### D145 — An organisation's own dashboard (**proposed**)
+
+M7's ninth slice: the provider dashboard of plan/09, on D144's facts. Sam chose on 2026-12-01:
+- the provider dashboard next;
+- providers' own figures suppressed the same way. Providers already see named rosters with the
+  roster permission, but plan/09 puts every dashboard through suppressed views, and staff without
+  roster access would otherwise learn about small groups.
+
+- **Who:** the new `dashboard.provider`, for program staff and provider admins, at their own
+  organisation (`OrganisationScopeRequirement`, staff and up). Network organisers have the county's
+  dashboard; their per-organisation view of plan/04 (●) waits, since organisation scope is for
+  members.
+- **Where:** `/provider/orgs/{id}/dashboard`, the organisation's new **Dashboard** tab, and
+  `GET /org/{id}/dashboard?days=&by=`.
+- **What:** the same figures as the county's for the organisation's programs only:
+  - young people served (distinct over the period);
+  - attendances and meetings;
+  - for each listing with sign-up, seats filled of capacity, unfilled, and on waitlists;
+  - for the last 30, 90 or 365 days, by listing (the default) or age band.
+- **Suppression:** every count of people goes through `SmallCells` at the county's thresholds, with
+  complementary suppression against the organisation's total.
+- **How it's built:**
+  - `EcosystemDashboard.ReadForOrganisationAsync` filters each fact by `org_id` and adds the
+    `listing` breakdown.
+  - Waitlists come from each listing's seats, since demand is kept by place, not organisation. So
+    someone waiting for two of its programs counts in each, and the page says so.
+  - Listing titles are filled in outside the module by `ProviderDashboard` in `BrightTime.Rollup`,
+    which can see listings (`ListingFacts.Title`). Analytics still uses only Platform and Identity.
+- **Not in this:**
+  - the network organiser's per-organisation view;
+  - the youth, guardian and civic dashboards;
+  - retention;
+  - the research export.
+
+No schema change. New permission `dashboard.provider` (program staff and provider admins). 10
+catalogue keys in six languages, as drafts.
+Tests:
+- `DashboardApiTests`:
+  - the organisation's admin reads it by listing with the titles, and the capacity;
+  - its two waiting and the second program's three are hidden;
+  - by age band works, and by category is refused;
+  - another organisation's dashboard and the county's are refused, and so is an adult.
+- `DashboardConsoleTests`:
+  - the tab and the page;
+  - by listing and by age band;
+  - another organisation's page refused.
+- `RolePermissionTests`.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

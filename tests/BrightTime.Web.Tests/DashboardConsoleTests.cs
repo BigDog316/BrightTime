@@ -52,4 +52,31 @@ public sealed class DashboardConsoleTests(ConsoleFixture db)
         denied.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         denied.Headers.Location!.ToString().ShouldContain("/access-denied");
     }
+
+    [Fact]
+    public async Task A_providers_admin_reads_their_own_dashboard_and_not_another_organisations()
+    {
+        RequireDatabase();
+        var orgs = db.Data.Organisations.Where(o => o.Status == "approved").OrderBy(o => o.Id).Take(2).ToList();
+        using Browser provider = db.NewBrowser();
+        await provider.SignInAsync($"admin@{orgs[0].Slug}.example.org");
+
+        (await provider.GetAsync($"/provider/orgs/{orgs[0].Id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        provider.Html.ShouldContain($"/provider/orgs/{orgs[0].Id}/dashboard");
+
+        (await provider.GetAsync($"/provider/orgs/{orgs[0].Id}/dashboard")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        // A missing key shows as [key]; the intro's own words end in "dashboard.".
+        provider.Html.ShouldNotContain("[dashboard.");
+        provider.Html.ShouldNotContain("[provider.dashboard.");
+        string page = Shown(provider.Html);
+        page.ShouldContain("Young people served");
+        page.ShouldContain("Figures hidden:");
+        page.ShouldMatch("value=\"listing\" selected");
+
+        await provider.GetAsync($"/provider/orgs/{orgs[0].Id}/dashboard?by=age_band&days=365");
+        Shown(provider.Html).ShouldMatch("value=\"age_band\" selected");
+
+        await provider.GetAsync($"/provider/orgs/{orgs[1].Id}/dashboard");
+        Shown(provider.Html).ShouldContain("Only this organisation's staff can see its dashboard.");
+    }
 }

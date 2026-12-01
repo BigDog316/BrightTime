@@ -78,5 +78,6 @@
         ("hours", "/hours", HttpContext.User.HasPermission(Permissions.Hours.Approve)),
         ("curriculum", "/curriculum", (IsAdmin && HttpContext.User.HasPermission(Permissions.Curriculum.Submit)) || HttpContext.User.HasPermission(Permissions.Curriculum.Adopt)),
         ("reports", "/reports", HttpContext.User.HasPermission(Permissions.Reports.RunProvider)),
+        ("dashboard", "/dashboard", HttpContext.User.HasPermission(Permissions.Dashboards.Provider)),
     ];
 }

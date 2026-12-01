@@ -461,6 +461,19 @@ On your organisation's **Curriculum** tab:
 - If the county asks for changes, its note is on the curriculum's page: change it and submit it
   again. Once vetted it's in the library and fixed; to change it, archive it and write a new one.
 
+## Dashboard
+
+The **Dashboard** tab shows how your programs are going: how many young people came, how often, how
+many meetings were held, and today's seats and waitlists.
+
+- Choose the last 30, 90 or 365 days, and see it by program or by age band.
+- Each young person counts once however often they came. Attendances count every visit.
+- Seats and waitlists are today's, for programs that take sign-ups on BrightTime.
+- Small numbers (under 10 unless the county sets otherwise) show as "fewer than 10", as on the
+  county's dashboard, so a small group can't be picked out. Your rosters still name the young people
+  you work with.
+- It's worked out each night.
+
 ## Reports
 
 **Reports** makes a file when you download it, as **PDF**, **Excel** or **CSV**. Nothing is kept on

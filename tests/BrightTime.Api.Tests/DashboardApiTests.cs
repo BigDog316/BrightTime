@@ -49,7 +49,8 @@ public sealed class DashboardApiTests(ApiFixture api)
         RequireDatabase();
         using HttpClient organiser = await SignedInAsync(Organiser);
         Guid tenant = api.Data.TenantId;
-        Guid org = await api.ScalarAsync<Guid>("select id from directory.organisation where tenant_id = @t order by id limit 1", ("t", tenant));
+        Guid org = api.Data.Organisations.Where(o => o.Status == "approved").OrderBy(o => o.Id).First().Id;
+        Guid otherOrg = api.Data.Organisations.Where(o => o.Status == "approved" && o.Id != org).OrderBy(o => o.Id).First().Id;
         string letters = ApiFixture.Letters();
         Guid owner = Guid.NewGuid();
         Guid profile = Guid.NewGuid();
@@ -158,7 +159,32 @@ public sealed class DashboardApiTests(ApiFixture api)
             await ProblemAsync(await organiser.GetAsync(new Uri("api/v1/landscape/dashboard?days=7", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "dashboard.period");
             await ProblemAsync(await organiser.GetAsync(new Uri("api/v1/landscape/dashboard?by=school", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "dashboard.by");
 
+            // The organisation's own dashboard (D145): by listing, with the titles, small counts hidden too.
+            using HttpClient staff = await SignedInAsync($"admin@{api.Data.Organisations.Single(o => o.Id == org).Slug}.example.org");
+            JsonElement own = await JsonAsync(await staff.GetAsync(new Uri($"api/v1/org/{org}/dashboard?days=30", UriKind.Relative), Ct));
+            own.GetProperty("by").GetString().ShouldBe(AnalyticsDimensions.Listing);
+            JsonElement first = own.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("key").GetString() == listings[0].ToString());
+            first.GetProperty("name").GetString().ShouldBe("Dashboard program one");
+            first.GetProperty("capacity").GetInt64().ShouldBe(30);
+            if (first.GetProperty("youthServed").ValueKind != JsonValueKind.Null)
+            {
+                first.GetProperty("youthServed").GetInt64().ShouldBe(12);
+            }
+
+            // Two waiting is under the threshold; the second program's three, likewise.
+            first.GetProperty("waitlisted").ValueKind.ShouldBe(JsonValueKind.Null);
+            JsonElement second = own.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("key").GetString() == listings[1].ToString());
+            (second.GetProperty("youthServed").ValueKind, second.GetProperty("present").ValueKind).ShouldBe((JsonValueKind.Null, JsonValueKind.Null));
+            JsonElement ownByAge = await JsonAsync(await staff.GetAsync(new Uri($"api/v1/org/{org}/dashboard?by=age_band", UriKind.Relative), Ct));
+            ownByAge.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("key").GetString()).ShouldContain(AnalyticsAgeBands.TenToFourteen);
+            await ProblemAsync(await staff.GetAsync(new Uri($"api/v1/org/{org}/dashboard?by=category", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "dashboard.by");
+
+            // Not another organisation's, and not the county's.
+            await ProblemAsync(await staff.GetAsync(new Uri($"api/v1/org/{otherOrg}/dashboard", UriKind.Relative), Ct), HttpStatusCode.Forbidden, "dashboard.forbidden");
+            await ProblemAsync(await staff.GetAsync(new Uri("api/v1/landscape/dashboard", UriKind.Relative), Ct), HttpStatusCode.Forbidden, "dashboard.forbidden");
+
             using HttpClient adult = await SignedInAsync(email);
+            await ProblemAsync(await adult.GetAsync(new Uri($"api/v1/org/{org}/dashboard", UriKind.Relative), Ct), HttpStatusCode.Forbidden, "dashboard.forbidden");
             await ProblemAsync(await adult.GetAsync(new Uri("api/v1/landscape/dashboard", UriKind.Relative), Ct), HttpStatusCode.Forbidden, "dashboard.forbidden");
             await ProblemAsync(await adult.PostAsync(new Uri("api/v1/landscape/dashboard/refresh", UriKind.Relative), null, Ct), HttpStatusCode.Forbidden, "dashboard.forbidden");
         }

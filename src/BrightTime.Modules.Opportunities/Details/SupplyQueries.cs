@@ -68,7 +68,8 @@ public sealed class SupplyQueries(OpportunitiesDbContext db) : ISupplyQueries
                               where lt.listing_id = l.id
                               order by lt.is_primary desc, t.sort_order, t.code limit 1) as "CategoryId",
                             l.modality as "Modality",
-                            (l.status = 'published' and (l.publish_at is null or l.publish_at <= {at}) and (l.expires_at is null or l.expires_at > {at})) as "Live"
+                            (l.status = 'published' and (l.publish_at is null or l.publish_at <= {at}) and (l.expires_at is null or l.expires_at > {at})) as "Live",
+                            l.title as "Title"
                        from opportunity.listing l
                       where l.id = any({ids})
                      """)

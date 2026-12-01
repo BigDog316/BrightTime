@@ -1,0 +1,181 @@
+@page "/provider/orgs/{OrgId:guid}/dashboard"
+@using BrightTime.Modules.Analytics.Contracts
+@using BrightTime.Modules.Analytics.Dashboards
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Rollup
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Components.Console.Forms
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@*
+    An organisation's own dashboard (D145): its programs' young people served, attendances and
+    meetings over a period, and today's seats and waitlists, by listing or age band. The same
+    nightly facts and the same suppression as the county's dashboard: counts of people under the
+    county's threshold are hidden here too.
+*@
+@if (Forbidden)
+{
+    <PageTitle>@T["site.denied.title"] · BrightTime</PageTitle>
+    <h1>@T["provider.dashboard.denied"]</h1>
+    <p>@T["provider.only_staff"] <a href="/provider">@T["provider.go_to_organisations"]</a></p>
+}
+else if (_name is not null && _view is { } v)
+{
+    <PageTitle>@T.Format("provider.dashboard.title", ("organisation", _name)) · BrightTime</PageTitle>
+
+    <p class="eyebrow"><a href="/provider">@T["site.nav.organisations"]</a></p>
+    <h1>@_name</h1>
+    <OrgNav OrgId="@OrgId" Current="dashboard" Role="@_role" />
+
+    <h2>@T["provider.nav.dashboard"]</h2>
+    <p class="hint">@T["provider.dashboard.intro"]</p>
+
+    <form method="get" class="filters" aria-label="@T["supply.filter"]">
+        <div class="field">
+            <label for="filter-days">@T["dashboard.field.period"]</label>
+            <select id="filter-days" name="days">
+                @foreach (int d in EcosystemDashboard.Periods)
+                {
+                    <option value="@d" selected="@(v.Days == d)">@T.Format("dashboard.period", ("days", d))</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="filter-by">@T["dashboard.field.by"]</label>
+            <select id="filter-by" name="by">
+                @foreach (string b in AnalyticsDimensions.Provider)
+                {
+                    <option value="@b" selected="@(v.By == b)">@T["dashboard.by." + b]</option>
+                }
+            </select>
+        </div>
+        <button type="submit">@T["supply.filter_apply"]</button>
+    </form>
+
+    <p>@(v.RolledUpAt is { } at ? T.Format("dashboard.as_of", ("when", T.DateTime(at)), ("from", T.DateShort(v.From)), ("to", T.DateShort(v.To))) : T["provider.dashboard.never"])</p>
+
+    <dl class="figures">
+        <div><dt>@T["dashboard.col.youth"]</dt><dd>@Count(v.Totals.YouthServed, v.ParticipationThreshold)</dd></div>
+        <div><dt>@T["dashboard.col.present"]</dt><dd>@Count(v.Totals.Present, v.ParticipationThreshold)</dd></div>
+        <div><dt>@T["dashboard.col.sessions"]</dt><dd>@T.Number(v.Totals.Sessions)</dd></div>
+        @if (v.Totals.Capacity is { } cap)
+        {
+            <div><dt>@T["dashboard.col.seats"]</dt><dd>@Seats(v.Totals.Filled, cap, v.ParticipationThreshold)</dd></div>
+        }
+        <div><dt>@T["provider.dashboard.col.waiting"]</dt><dd>@Count(v.Totals.Waitlisted, v.DemandThreshold)</dd></div>
+    </dl>
+
+    @if (v.Rows.Count == 0)
+    {
+        <p>@T["dashboard.none"]</p>
+    }
+    else
+    {
+        long most = Math.Max(1, v.Rows.Max(r => r.YouthServed ?? 0));
+        bool byListing = v.By == AnalyticsDimensions.Listing;
+        <div class="table-scroll">
+            <table class="queue">
+                <caption>@T.Format("dashboard.caption", ("by", T["dashboard.by." + v.By]), ("days", v.Days))</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@T["dashboard.by." + v.By]</th>
+                        <th scope="col">@T["dashboard.col.youth"]</th>
+                        <th scope="col">@T["dashboard.col.present"]</th>
+                        <th scope="col">@T["dashboard.col.sessions"]</th>
+                        @if (byListing)
+                        {
+                            <th scope="col">@T["dashboard.col.seats"]</th>
+                            <th scope="col">@T["dashboard.col.unfilled"]</th>
+                            <th scope="col">@T["provider.dashboard.col.waiting"]</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (DashboardRow r in v.Rows)
+                    {
+                        <tr>
+                            <th scope="row" dir="auto">@Name(v.By, r)</th>
+                            <td>
+                                @if (r.YouthServed is { } y && y > 0)
+                                {
+                                    <svg class="bar" width="80" height="10" viewBox="0 0 80 10" aria-hidden="true" focusable="false"><rect width="@(Math.Max(1, (int)(80 * y / most)))" height="10"></rect></svg>
+                                }
+                                @Count(r.YouthServed, v.ParticipationThreshold)
+                            </td>
+                            <td>@Count(r.Present, v.ParticipationThreshold)</td>
+                            <td>@T.Number(r.Sessions)</td>
+                            @if (byListing)
+                            {
+                                <td>@(r.Capacity is > 0 ? Seats(r.Filled, r.Capacity.Value, v.ParticipationThreshold) : T["provider.dashboard.no_seats"])</td>
+                                <td>@(r.Capacity is > 0 ? (r.Unfilled is { } u ? T.Number(u) : T["dashboard.hidden"]) : "")</td>
+                                <td>@(r.Capacity is > 0 ? Count(r.Waitlisted, v.DemandThreshold) : "")</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <p class="hint">@T.Format("dashboard.suppression", ("hidden", v.Suppression.SuppressedCells), ("threshold", v.ParticipationThreshold))</p>
+    <p class="hint">@T["provider.dashboard.notes"]</p>
+}
+
+@code {
+    [Parameter] public Guid OrgId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "days")] public int? Days { get; set; }
+
+    [SupplyParameterFromQuery(Name = "by")] public string? By { get; set; }
+
+    private string? _name;
+    private string _role = "";
+    private DashboardView? _view;
+
+    private OrganisationId Org => new(OrgId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (!await CanActForAsync(Org, Permissions.Dashboards.Provider))
+        {
+            Forbid();
+            return;
+        }
+
+        _name = await Get<IDirectoryQueries>().GetOrganisationNameAsync(Org);
+        if (_name is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _role = RoleIn(Org) ?? "";
+        ProviderDashboard dashboard = Get<ProviderDashboard>();
+        Result<DashboardView> found = await dashboard.ReadAsync(OrgId, Days, By, T.Locale.Code);
+        if (!found.IsSuccess)
+        {
+            found = await dashboard.ReadAsync(OrgId, null, null, T.Locale.Code);
+        }
+
+        _view = found.IsSuccess ? found.Value : null;
+    }
+
+    private string Count(long? value, int threshold) => value is { } n ? T.Number(n) : T.Format("dashboard.fewer", ("threshold", threshold));
+
+    private string Seats(long? filled, long capacity, int threshold) =>
+        filled is { } f ? T.Format("dashboard.seats", ("filled", f), ("capacity", capacity)) : T.Format("dashboard.seats_hidden", ("threshold", threshold), ("capacity", capacity));
+
+    private string Name(string by, DashboardRow r) => by == AnalyticsDimensions.AgeBand
+        ? T["dashboard.band." + r.Key]
+        : r.Name.Length > 0 ? r.Name : T["provider.dashboard.unknown_listing"];
+}

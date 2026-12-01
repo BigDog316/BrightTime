@@ -181,6 +181,9 @@ rather than merely unassigned — and the data model cannot express it
 | Permission | AN | Y13 | C12 | GU | PS | PA | ME | NO | MO | CV | RE | FC | PX |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `dashboard.provider` | — | — | — | — | ◐ org | ◐ org | — | ● | — | — | — | — | — |
+
+D145 builds `dashboard.provider` for program staff and provider admins at their own organisation;
+the network organiser's per-organisation view waits (they have the county's, `dashboard.ecosystem`).
 | `dashboard.ecosystem` | — | — | — | — | — | — | — | ● | — | △ | — | — | — |
 | `reports.run_provider` | — | — | — | — | ◐ org | ◐ org | — | ● | — | — | — | — | — |
 | `reports.run_ecosystem` | — | — | — | — | — | — | — | ● | — | △ | — | — | — |

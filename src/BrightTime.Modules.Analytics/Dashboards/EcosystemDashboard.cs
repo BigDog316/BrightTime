@@ -46,7 +46,23 @@ public sealed class EcosystemDashboard(AnalyticsDbContext db, ITenantContext ten
 {
     public static readonly int[] Periods = [30, 90, 365];
 
-    public async Task<Result<DashboardView>> ReadAsync(int? days, string? by, string locale, CancellationToken cancellationToken = default)
+    /// <summary>The county's dashboard, by neighbourhood (unless asked otherwise), age band or category.</summary>
+    public Task<Result<DashboardView>> ReadAsync(int? days, string? by, string locale, CancellationToken cancellationToken = default) =>
+        ReadAsync(null, days, by is { Length: > 0 } ? by : AnalyticsDimensions.Neighbourhood, AnalyticsDimensions.All,
+            "Break it down by neighbourhood, age band or category.", locale, cancellationToken);
+
+    /// <summary>
+    /// One organisation's dashboard (D145), by listing (unless asked otherwise) or age band: the same
+    /// facts and the same suppression, its own programs only. Who is waiting is counted per listing
+    /// (a young person waiting for two of its listings counts in each), since demand is kept by place,
+    /// not by organisation. Listing names are left to the host, which can see listings.
+    /// </summary>
+    public Task<Result<DashboardView>> ReadForOrganisationAsync(Guid orgId, int? days, string? by, string locale, CancellationToken cancellationToken = default) =>
+        ReadAsync(orgId, days, by is { Length: > 0 } ? by : AnalyticsDimensions.Listing, AnalyticsDimensions.Provider,
+            "Break it down by listing or age band.", locale, cancellationToken);
+
+    private async Task<Result<DashboardView>> ReadAsync(
+        Guid? org, int? days, string dimension, string[] allowed, string allowedMessage, string locale, CancellationToken cancellationToken)
     {
         int period = days ?? 30;
         if (!Periods.Contains(period))
@@ -54,10 +70,9 @@ public sealed class EcosystemDashboard(AnalyticsDbContext db, ITenantContext ten
             return Result<DashboardView>.Failure(Error.Validation("dashboard.period", "Choose the last 30, 90 or 365 days."));
         }
 
-        string dimension = by is { Length: > 0 } ? by : AnalyticsDimensions.Neighbourhood;
-        if (!AnalyticsDimensions.All.Contains(dimension, StringComparer.Ordinal))
+        if (!allowed.Contains(dimension, StringComparer.Ordinal))
         {
-            return Result<DashboardView>.Failure(Error.Validation("dashboard.by", "Break it down by neighbourhood, age band or category."));
+            return Result<DashboardView>.Failure(Error.Validation("dashboard.by", allowedMessage));
         }
 
         DateOnly to = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, tenant.TimeZone).DateTime);
@@ -69,21 +84,21 @@ public sealed class EcosystemDashboard(AnalyticsDbContext db, ITenantContext ten
         {
             List<KeyedCount> youth = await db.Database.SqlQuery<KeyedCount>(
                     $"""
-                     select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'age_band' then age_band else category_term_id::text end, '') as "Key",
+                     select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'age_band' then age_band when 'listing' then listing_id::text else category_term_id::text end, '') as "Key",
                             count(distinct youth_key)::bigint as "Count"
                        from analytics.participation_youth_day
-                      where activity_date >= {from} and activity_date < {to}
+                      where activity_date >= {from} and activity_date < {to} and ({org}::uuid is null or org_id = {org}::uuid)
                       group by 1
                      """).ToListAsync(ct).ConfigureAwait(false);
             long youthTotal = await db.Database.SqlQuery<long>(
-                    $"select count(distinct youth_key)::bigint as \"Value\" from analytics.participation_youth_day where activity_date >= {from} and activity_date < {to}")
+                    $"select count(distinct youth_key)::bigint as \"Value\" from analytics.participation_youth_day where activity_date >= {from} and activity_date < {to} and ({org}::uuid is null or org_id = {org}::uuid)")
                 .SingleAsync(ct).ConfigureAwait(false);
             List<KeyedCount> present = await db.Database.SqlQuery<KeyedCount>(
                     $"""
-                     select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'age_band' then age_band else category_term_id::text end, '') as "Key",
+                     select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'age_band' then age_band when 'listing' then listing_id::text else category_term_id::text end, '') as "Key",
                             sum(present_count)::bigint as "Count"
                        from analytics.participation_daily
-                      where activity_date >= {from} and activity_date < {to}
+                      where activity_date >= {from} and activity_date < {to} and ({org}::uuid is null or org_id = {org}::uuid)
                       group by 1
                      """).ToListAsync(ct).ConfigureAwait(false);
 
@@ -91,10 +106,10 @@ public sealed class EcosystemDashboard(AnalyticsDbContext db, ITenantContext ten
             List<KeyedCount> sessions = await db.Database.SqlQuery<KeyedCount>(
                     $"""
                      select k as "Key", sum(s)::bigint as "Count"
-                       from (select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'age_band' then age_band else category_term_id::text end, '') as k,
+                       from (select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'age_band' then age_band when 'listing' then listing_id::text else category_term_id::text end, '') as k,
                                     listing_id, activity_date, max(session_count) as s
                                from analytics.participation_daily
-                              where activity_date >= {from} and activity_date < {to}
+                              where activity_date >= {from} and activity_date < {to} and ({org}::uuid is null or org_id = {org}::uuid)
                               group by 1, 2, 3) x
                       group by k
                      """).ToListAsync(ct).ConfigureAwait(false);
@@ -102,7 +117,7 @@ public sealed class EcosystemDashboard(AnalyticsDbContext db, ITenantContext ten
                     $"""
                      select coalesce(sum(s), 0)::bigint as "Value"
                        from (select listing_id, activity_date, max(session_count) as s from analytics.participation_daily
-                              where activity_date >= {from} and activity_date < {to} group by 1, 2) x
+                              where activity_date >= {from} and activity_date < {to} and ({org}::uuid is null or org_id = {org}::uuid) group by 1, 2) x
                      """).SingleAsync(ct).ConfigureAwait(false);
 
             List<DateOnly> latest = await db.Database.SqlQuery<DateOnly>(
@@ -115,28 +130,49 @@ public sealed class EcosystemDashboard(AnalyticsDbContext db, ITenantContext ten
                 DateOnly day = latest[0];
                 seats = await db.Database.SqlQuery<KeyedSeats>(
                         $"""
-                         select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text else category_term_id::text end, '') as "Key",
+                         select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'listing' then listing_id::text else category_term_id::text end, '') as "Key",
                                 sum(capacity)::bigint as "Capacity", sum(seats_filled)::bigint as "Filled"
                            from analytics.seat_utilisation_daily
-                          where as_of_date = {day}
+                          where as_of_date = {day} and ({org}::uuid is null or org_id = {org}::uuid)
                           group by 1
                          """).ToListAsync(ct).ConfigureAwait(false);
-                demand = await db.Database.SqlQuery<KeyedDemand>(
-                        $"""
-                         select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'age_band' then age_band else category_term_id::text end, '') as "Key",
-                                waitlisted_youth::bigint as "Waitlisted", unfilled_seats::bigint as "Unfilled"
-                           from analytics.demand_gap_daily
-                          where as_of_date = {day}
-                            and case {dimension} when 'neighbourhood' then neighbourhood_id is not null and category_term_id is null and age_band is null
-                                                 when 'age_band' then age_band is not null
-                                                 else category_term_id is not null end
-                         """).ToListAsync(ct).ConfigureAwait(false);
-                demandTotal = await db.Database.SqlQuery<KeyedDemand>(
-                        $"""
-                         select '' as "Key", waitlisted_youth::bigint as "Waitlisted", unfilled_seats::bigint as "Unfilled"
-                           from analytics.demand_gap_daily
-                          where as_of_date = {day} and neighbourhood_id is null and category_term_id is null and age_band is null
-                         """).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+                if (org is not null)
+                {
+                    demand = byAge ? [] : await db.Database.SqlQuery<KeyedDemand>(
+                            $"""
+                             select listing_id::text as "Key", sum(waitlist_depth)::bigint as "Waitlisted",
+                                    sum(greatest(capacity - seats_filled, 0))::bigint as "Unfilled"
+                               from analytics.seat_utilisation_daily
+                              where as_of_date = {day} and org_id = {org}::uuid
+                              group by 1
+                             """).ToListAsync(ct).ConfigureAwait(false);
+                    demandTotal = await db.Database.SqlQuery<KeyedDemand>(
+                            $"""
+                             select '' as "Key", coalesce(sum(waitlist_depth), 0)::bigint as "Waitlisted",
+                                    coalesce(sum(greatest(capacity - seats_filled, 0)), 0)::bigint as "Unfilled"
+                               from analytics.seat_utilisation_daily
+                              where as_of_date = {day} and org_id = {org}::uuid
+                             """).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    demand = await db.Database.SqlQuery<KeyedDemand>(
+                            $"""
+                             select coalesce(case {dimension} when 'neighbourhood' then neighbourhood_id::text when 'age_band' then age_band else category_term_id::text end, '') as "Key",
+                                    waitlisted_youth::bigint as "Waitlisted", unfilled_seats::bigint as "Unfilled"
+                               from analytics.demand_gap_daily
+                              where as_of_date = {day}
+                                and case {dimension} when 'neighbourhood' then neighbourhood_id is not null and category_term_id is null and age_band is null
+                                                     when 'age_band' then age_band is not null
+                                                     else category_term_id is not null end
+                             """).ToListAsync(ct).ConfigureAwait(false);
+                    demandTotal = await db.Database.SqlQuery<KeyedDemand>(
+                            $"""
+                             select '' as "Key", waitlisted_youth::bigint as "Waitlisted", unfilled_seats::bigint as "Unfilled"
+                               from analytics.demand_gap_daily
+                              where as_of_date = {day} and neighbourhood_id is null and category_term_id is null and age_band is null
+                             """).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+                }
             }
 
             List<DateTimeOffset> at = await db.Database.SqlQuery<DateTimeOffset>(

@@ -198,6 +198,9 @@ public static class Permissions
     {
         /// <summary>The county's view of its own landscape: supply against need by neighbourhood (docs/plan/04, D141), and later the ecosystem dashboards: the county's network organisers.</summary>
         public const string Ecosystem = "dashboard.ecosystem";
+
+        /// <summary>An organisation's own dashboard: its programs' young people, attendances, meetings and seats, suppressed as the county's are (docs/plan/04, D145): the organisation's staff and admins.</summary>
+        public const string Provider = "dashboard.provider";
     }
 
     public static class Assets
@@ -345,7 +348,7 @@ public static class Permissions
         Assets.Manage,
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
-        Census.Load, Transit.Load, Dashboards.Ecosystem,
+        Census.Load, Transit.Load, Dashboards.Ecosystem, Dashboards.Provider,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

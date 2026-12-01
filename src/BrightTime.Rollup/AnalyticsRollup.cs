@@ -213,6 +213,34 @@ public sealed partial class RollupJobScheduler(IServiceScopeFactory scopes, Npgs
     private static partial void LogFailed(ILogger logger, Guid tenant, string exception);
 }
 
+/// <summary>
+/// An organisation's own dashboard (D145): Analytics reads it, and this fills in the listings'
+/// titles, which Analytics can't see, and puts them in order.
+/// </summary>
+public sealed class ProviderDashboard(BrightTime.Modules.Analytics.Dashboards.EcosystemDashboard dashboard, ISupplyQueries listings, IClock clock)
+{
+    public async Task<Result<BrightTime.Modules.Analytics.Dashboards.DashboardView>> ReadAsync(
+        Guid orgId, int? days, string? by, string locale, CancellationToken cancellationToken = default)
+    {
+        Result<BrightTime.Modules.Analytics.Dashboards.DashboardView> read = await dashboard.ReadForOrganisationAsync(orgId, days, by, locale, cancellationToken).ConfigureAwait(false);
+        if (!read.IsSuccess || read.Value.By != AnalyticsDimensions.Listing)
+        {
+            return read;
+        }
+
+        Guid[] ids = [.. read.Value.Rows.Select(r => Guid.TryParse(r.Key, out Guid id) ? id : Guid.Empty).Where(id => id != Guid.Empty)];
+        Dictionary<string, string> titles = ids.Length == 0 ? [] : (await listings.ListingFactsAsync(ids, clock.UtcNow, cancellationToken).ConfigureAwait(false))
+            .Where(l => l.OrgId == orgId)
+            .ToDictionary(l => l.ListingId.ToString(), l => l.Title, StringComparer.Ordinal);
+        return Result<BrightTime.Modules.Analytics.Dashboards.DashboardView>.Success(read.Value with
+        {
+            Rows = [.. read.Value.Rows
+                .Select(r => r with { Name = titles.GetValueOrDefault(r.Key, "") })
+                .OrderBy(r => r.Name, StringComparer.CurrentCulture)],
+        });
+    }
+}
+
 public static class RollupServices
 {
     /// <summary>The rollup itself, for any host that has the module contracts it reads (D144).</summary>
@@ -220,6 +248,7 @@ public static class RollupServices
     {
         services.AddAnalytics();
         services.AddScoped<AnalyticsRollup>();
+        services.AddScoped<ProviderDashboard>();
         return services;
     }
 

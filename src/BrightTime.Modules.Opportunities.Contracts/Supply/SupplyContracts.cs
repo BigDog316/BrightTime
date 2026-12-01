@@ -13,10 +13,11 @@ public sealed record SupplyProgram(
 
 /// <summary>
 /// A listing as the analytics rollup slices by it (D144): its organisation, its neighbourhood (its
-/// first active site's), its category (as <see cref="SupplyProgram"/>), how it's run, and whether it
-/// was published and live at the moment asked about.
+/// first active site's), its category (as <see cref="SupplyProgram"/>), how it's run, whether it
+/// was published and live at the moment asked about, and its title, for an organisation's own
+/// dashboard (D145).
 /// </summary>
-public sealed record ListingFacts(Guid ListingId, Guid OrgId, Guid? NeighbourhoodId, Guid? CategoryId, string Modality, bool Live);
+public sealed record ListingFacts(Guid ListingId, Guid OrgId, Guid? NeighbourhoodId, Guid? CategoryId, string Modality, bool Live, string Title = "");
 
 /// <summary>What the county offers young people, as the landscape counts it against need.</summary>
 public interface ISupplyQueries

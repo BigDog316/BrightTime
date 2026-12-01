@@ -5870,7 +5870,7 @@ Tests:
 - `SupplyConsoleTests`: the page explains a neighbourhood's score.
 - `ReadonlyRoleTests`.
 
-### D144 — The analytics rollup, and the ecosystem dashboard (**proposed**)
+### D144 — The analytics rollup, and the ecosystem dashboard (**accepted 2026-12-01**)
 
 M7's eighth slice, and the Analytics module's start. The schema had the analytics fact tables,
 `analytics.suppress` and two suppressed views, but nothing filled them. Sam chose on 2026-12-01:

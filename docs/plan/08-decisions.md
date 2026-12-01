@@ -5696,7 +5696,7 @@ Tests:
   band, working it out again, and a provider's admin refused.
 - `RolePermissionTests` and `ModuleBoundaryTests` (Landscape may use Opportunities).
 
-### D142 — Transit reach: GTFS timetables, our own RAPTOR, seats within 45 minutes (**proposed**)
+### D142 — Transit reach: GTFS timetables, our own RAPTOR, seats within 45 minutes (**accepted 2026-11-30**)
 
 M7's sixth slice. The schema had `transit_feed`, `transit_stop`, `travel_time` and
 `supply_metric.transit_reachable_seat_count`, all unfilled, and plan/05 had

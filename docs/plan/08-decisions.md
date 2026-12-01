@@ -6006,7 +6006,7 @@ Tests:
   - another organisation's page refused.
 - `RolePermissionTests`.
 
-### D146 — Research exports: approved, k-anonymous, re-keyed, expiring (**proposed**)
+### D146 — Research exports: approved, k-anonymous, re-keyed, expiring (**accepted 2026-12-01**)
 
 M7's tenth slice: plan/09's "research export pipeline with approval, k-anonymity and DUA", on the
 schema's `research_export`. Sam chose on 2026-12-01:

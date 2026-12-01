@@ -133,6 +133,17 @@ public sealed class DirectoryQueries(DirectoryDbContext db, IClock clock) : IDir
             return [.. sites.Select(ToSummary)];
         }, cancellationToken);
 
+    public Task<IReadOnlyDictionary<Guid, string>> GetOrganisationNamesAsync(
+        IReadOnlyCollection<Guid> organisationIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(organisationIds);
+        Guid[] ids = [.. organisationIds.Distinct()];
+        return db.InTransactionAsync<IReadOnlyDictionary<Guid, string>>(async ct =>
+            await db.Organisations.AsNoTracking().Where(o => ids.Contains(o.Id))
+                .ToDictionaryAsync(o => o.Id, o => o.DisplayName, ct).ConfigureAwait(false), cancellationToken);
+    }
+
     public Task<string?> GetOrganisationNameAsync(
         OrganisationId organisationId,
         CancellationToken cancellationToken = default) =>

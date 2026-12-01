@@ -141,10 +141,13 @@ else
             }
         }
 
-        <form method="post" @formname="compute" @onsubmit="ComputeAsync" class="inline-form">
-            <AntiforgeryToken />
-            <button type="submit" class="secondary-button">@T["supply.compute"]</button>
-        </form>
+        @if (CanRefresh)
+        {
+            <form method="post" @formname="compute" @onsubmit="ComputeAsync" class="inline-form">
+                <AntiforgeryToken />
+                <button type="submit" class="secondary-button">@T["supply.compute"]</button>
+            </form>
+        }
     }
 }
 
@@ -160,6 +163,9 @@ else
     private bool CanLoad => User.HasPermission(Permissions.Census.Load);
 
     private bool CanLoadTransit => User.HasPermission(Permissions.Transit.Load);
+
+    /// <summary>Working it out now is the organisers' (D147); a civic viewer reads only.</summary>
+    private bool CanRefresh => User.HasPermission(Permissions.Analytics.Refresh);
 
     protected override async Task OnInitializedAsync()
     {
@@ -190,6 +196,11 @@ else
 
     private async Task ComputeAsync()
     {
+        if (!CanRefresh)
+        {
+            return;
+        }
+
         await Get<SupplyAndNeed>().ComputeAsync();
         string query = $"?band={Uri.EscapeDataString(_view?.AgeBand ?? SupplyAgeBands.SchoolAge)}" + (Category is { } c ? $"&category={c}" : "");
         Navigation.NavigateTo($"/organiser/supply{query}&done=computed");

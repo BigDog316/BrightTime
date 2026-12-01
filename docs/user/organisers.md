@@ -378,6 +378,9 @@ people came, how often, how many meetings were held, and today's seats and waitl
   more is hidden where the hidden one could be worked out from the total, and the page says how many
   it hid.
 - It's worked out each night. **Work it out now** does it straight away.
+- Choose an **Organisation** to see one organisation's own view, as its staff see it.
+- Civic viewers (council or funder staff given that role) can read this dashboard, supply and need,
+  and desert scores. They can't work anything out or load data.
 
 ## Research requests
 

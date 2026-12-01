@@ -140,7 +140,8 @@ public sealed class RolePermissionTests
             (Permissions.Surveys.ViewResponses, [BrightTimeRoles.NetworkOrganiser]),
             (Permissions.Census.Load, [BrightTimeRoles.NetworkOrganiser]),
             (Permissions.Transit.Load, [BrightTimeRoles.NetworkOrganiser]),
-            (Permissions.Dashboards.Ecosystem, [BrightTimeRoles.NetworkOrganiser]),
+            (Permissions.Dashboards.Ecosystem, [BrightTimeRoles.NetworkOrganiser, BrightTimeRoles.CivicViewer]),
+            (Permissions.Analytics.Refresh, [BrightTimeRoles.NetworkOrganiser]),
             (Permissions.Dashboards.Provider, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin]),
             (Permissions.Research.Request, [BrightTimeRoles.NetworkOrganiser, BrightTimeRoles.Researcher]),
             (Permissions.Research.Approve, [BrightTimeRoles.NetworkOrganiser]),
@@ -168,7 +169,8 @@ public sealed class RolePermissionTests
             Permissions.Organisations.ViewPublic,
         ];
 
-        BrightTimeRoles.DefaultPermissions[BrightTimeRoles.CivicViewer].ShouldBe(readOnly, ignoreOrder: true);
+        // A civic viewer reads the county's dashboards, aggregates only (D147), and can't set anything working.
+        BrightTimeRoles.DefaultPermissions[BrightTimeRoles.CivicViewer].ShouldBe([.. readOnly, Permissions.Dashboards.Ecosystem], ignoreOrder: true);
 
         // A researcher may also ask for a research export (D146), which changes no one's data and
         // goes nowhere until a network organiser approves it.

@@ -181,13 +181,15 @@ public static class BrightTimeRoles
                 Permissions.Dashboards.Ecosystem,
                 Permissions.Research.Request,
                 Permissions.Research.Approve,
+                Permissions.Analytics.Refresh,
                 Permissions.Gigs.Post,
                 Permissions.Gigs.Decide,
             ],
 
             [Moderator] = [.. PublicBrowse, Permissions.Audit.Read, Permissions.Moderation.Triage, Permissions.Moderation.Remove, Permissions.Moderation.SuspendUser, Permissions.Showcase.Approve],
 
-            [CivicViewer] = [.. PublicBrowse],
+            // Aggregates only, all suppressed or about programs (D147): the county's dashboard, supply against need, desert scores.
+            [CivicViewer] = [.. PublicBrowse, Permissions.Dashboards.Ecosystem],
 
             [Researcher] = [.. PublicBrowse, Permissions.Research.Request],
 

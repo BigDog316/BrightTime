@@ -182,8 +182,10 @@ rather than merely unassigned — and the data model cannot express it
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `dashboard.provider` | — | — | — | — | ◐ org | ◐ org | — | ● | — | — | — | — | — |
 
-D145 builds `dashboard.provider` for program staff and provider admins at their own organisation;
-the network organiser's per-organisation view waits (they have the county's, `dashboard.ecosystem`).
+D145 builds `dashboard.provider` for program staff and provider admins at their own organisation.
+D147 gives civic viewers `dashboard.ecosystem`. Network organisers (and civic viewers) open any
+organisation's view from the county's dashboard. Working things out now is `analytics.refresh`,
+network organisers only.
 | `dashboard.ecosystem` | — | — | — | — | — | — | — | ● | — | △ | — | — | — |
 | `reports.run_provider` | — | — | — | — | ◐ org | ◐ org | — | ● | — | — | — | — | — |
 | `reports.run_ecosystem` | — | — | — | — | — | — | — | ● | — | △ | — | — | — |

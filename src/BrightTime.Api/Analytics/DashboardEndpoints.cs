@@ -126,7 +126,9 @@ public static class DashboardEndpoints
         return found.IsSuccess ? Results.Ok(found.Value) : ApiProblems.From(found.Error);
     }
 
-    private static async Task<IResult> ReadAsync(int? days, string? by, ClaimsPrincipal user, ITenantContext tenant, EcosystemDashboard dashboard, CancellationToken ct)
+    /// <summary>The county's dashboard, or with <c>org</c> one organisation's as its staff see it (D147).</summary>
+    private static async Task<IResult> ReadAsync(
+        int? days, string? by, Guid? org, ClaimsPrincipal user, ITenantContext tenant, EcosystemDashboard dashboard, ProviderDashboard provider, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         if (Viewer(user) is { } refused)
@@ -134,12 +136,17 @@ public static class DashboardEndpoints
             return refused;
         }
 
-        Result<DashboardView> found = await dashboard.ReadAsync(days, by, tenant.Locale.Code, ct).ConfigureAwait(false);
+        Result<DashboardView> found = org is { } one
+            ? await provider.ReadAsync(one, days, by, tenant.Locale.Code, ct).ConfigureAwait(false)
+            : await dashboard.ReadAsync(days, by, tenant.Locale.Code, ct).ConfigureAwait(false);
         return found.IsSuccess ? Results.Ok(found.Value) : ApiProblems.From(found.Error);
     }
 
     private static async Task<IResult> RefreshAsync(ClaimsPrincipal user, AnalyticsRollup rollup, CancellationToken ct) =>
-        Viewer(user) ?? Results.Ok(await rollup.RunAsync(ct).ConfigureAwait(false));
+        (user.HasPermission(Permissions.Analytics.Refresh)
+            ? null
+            : ApiProblems.From(Error.Forbidden("dashboard.forbidden", "The county's organisers work the dashboard out on request.")))
+        ?? Results.Ok(await rollup.RunAsync(ct).ConfigureAwait(false));
 
     private static IResult? Viewer(ClaimsPrincipal user) =>
         user.HasPermission(Permissions.Dashboards.Ecosystem)

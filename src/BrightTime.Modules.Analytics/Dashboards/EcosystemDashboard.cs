@@ -222,6 +222,20 @@ public sealed class EcosystemDashboard(AnalyticsDbContext db, ITenantContext ten
         return Result<DashboardView>.Success(new DashboardView(period, dimension, from, to, facts.RolledUpAt, totals, rows, summary, facts.Participation, facts.DemandThreshold));
     }
 
+    /// <summary>The organisations with anything to show: young people in the last year, or seats now (D147).</summary>
+    public Task<IReadOnlyList<Guid>> OrganisationsAsync(CancellationToken cancellationToken = default)
+    {
+        DateOnly since = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, tenant.TimeZone).DateTime).AddDays(-365);
+        return db.InTransactionAsync<IReadOnlyList<Guid>>(async ct =>
+            await db.Database.SqlQuery<Guid>(
+                    $"""
+                     select org_id as "Value" from analytics.participation_youth_day where activity_date >= {since} and org_id is not null
+                     union
+                     select org_id from analytics.seat_utilisation_daily
+                      where as_of_date = (select max(as_of_date) from analytics.seat_utilisation_daily)
+                     """).ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+    }
+
     private async Task<Dictionary<string, string>> NamesAsync(string dimension, List<string> keys, string locale, CancellationToken ct)
     {
         List<Guid> ids = [.. keys.Select(k => Guid.TryParse(k, out Guid g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];

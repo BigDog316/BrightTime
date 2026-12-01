@@ -124,7 +124,13 @@ public static class SupplyEndpoints
     }
 
     private static async Task<IResult> ComputeAsync(ClaimsPrincipal user, SupplyAndNeed supply, CancellationToken ct) =>
-        Viewer(user) ?? Results.Ok(new SupplyComputed(await supply.ComputeAsync(ct).ConfigureAwait(false)));
+        Refresher(user) ?? Results.Ok(new SupplyComputed(await supply.ComputeAsync(ct).ConfigureAwait(false)));
+
+    /// <summary>Working it out now is the county's organisers' (D147); a civic viewer reads only.</summary>
+    private static IResult? Refresher(ClaimsPrincipal user) =>
+        user.HasPermission(Permissions.Analytics.Refresh)
+            ? null
+            : ApiProblems.From(Error.Forbidden("supply.forbidden", "The county's organisers work supply against need out on request."));
 
     private static async Task<IResult> CensusAsync(ClaimsPrincipal user, SupplyAndNeed supply, CancellationToken ct) =>
         Loader(user) ?? Results.Ok(await supply.CensusAsync(ct).ConfigureAwait(false));

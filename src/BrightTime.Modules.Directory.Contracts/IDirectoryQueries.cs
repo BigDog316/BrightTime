@@ -89,6 +89,11 @@ public interface IDirectoryQueries
         OrganisationId organisationId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>The organisations' display names, whatever their status, by id (D147).</summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetOrganisationNamesAsync(
+        IReadOnlyCollection<Guid> organisationIds,
+        CancellationToken cancellationToken = default);
+
     /// <summary>The organisation's logo (D109), a public media object, whatever its status; null when it has none.</summary>
     Task<Guid?> GetOrganisationLogoAsync(
         OrganisationId organisationId,

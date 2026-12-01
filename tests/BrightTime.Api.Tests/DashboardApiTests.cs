@@ -183,6 +183,12 @@ public sealed class DashboardApiTests(ApiFixture api)
             ownByAge.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("key").GetString()).ShouldContain(AnalyticsAgeBands.TenToFourteen);
             await ProblemAsync(await staff.GetAsync(new Uri($"api/v1/org/{org}/dashboard?by=category", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "dashboard.by");
 
+            // A network organiser opens the same view from the county's dashboard (D147).
+            JsonElement picked = await JsonAsync(await organiser.GetAsync(new Uri($"api/v1/landscape/dashboard?org={org}", UriKind.Relative), Ct));
+            picked.GetProperty("by").GetString().ShouldBe(AnalyticsDimensions.Listing);
+            picked.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("key").GetString() == listings[0].ToString())
+                .GetProperty("name").GetString().ShouldBe("Dashboard program one");
+
             // Not another organisation's, and not the county's.
             await ProblemAsync(await staff.GetAsync(new Uri($"api/v1/org/{otherOrg}/dashboard", UriKind.Relative), Ct), HttpStatusCode.Forbidden, "dashboard.forbidden");
             await ProblemAsync(await staff.GetAsync(new Uri("api/v1/landscape/dashboard", UriKind.Relative), Ct), HttpStatusCode.Forbidden, "dashboard.forbidden");
@@ -211,6 +217,53 @@ public sealed class DashboardApiTests(ApiFixture api)
                 """,
                 ("l", listings), ("h", hoods), ("p", profile), ("s", sites));
         }
+    }
+}
+
+/// <summary>
+/// A civic viewer (D147) reads the county's dashboard, one organisation's within it, supply against
+/// need and desert scores, all aggregates, and can't set anything working or load anything.
+/// </summary>
+[Collection(ApiDatabase.Name)]
+public sealed class CivicViewerApiTests(ApiFixture api)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_civic_viewer_reads_aggregates_and_sets_nothing_working()
+    {
+        Assert.SkipUnless(api.IsAvailable, "Set BRIGHTTIME_TEST_CONNECTION to a PostgreSQL 18 + PostGIS superuser connection.");
+        string email = $"civic-{ApiFixture.Letters()}@example.org";
+        await api.ExecuteAsync(
+            """
+            insert into identity.app_user (id, tenant_id, user_name, normalized_user_name, email, normalized_email, email_confirmed,
+                                           security_stamp, concurrency_stamp, account_kind)
+            values (@u, @t, @e, upper(@e), @e, upper(@e), true, 'stamp', 'concurrency', 'adult');
+            insert into identity.app_user_role (user_id, role_id) select @u, r.id from identity.app_role r where r.tenant_id = @t and r.name = 'civic_viewer';
+            """,
+            ("u", Guid.NewGuid()), ("t", api.Data.TenantId), ("e", email));
+        string password = await api.SetPasswordAsync(email);
+        TokenPair tokens = await api.SignInAsync(email, password);
+        using HttpClient civic = ApiFixture.WithBearer(api.Client(), tokens.AccessToken);
+        Guid org = api.Data.Organisations.Where(o => o.Status == "approved").OrderBy(o => o.Id).First().Id;
+
+        foreach (string path in new[] { "api/v1/landscape/dashboard", $"api/v1/landscape/dashboard?org={org}", "api/v1/landscape/supply", "api/v1/landscape/deserts" })
+        {
+            HttpResponseMessage read = await civic.GetAsync(new Uri(path, UriKind.Relative), Ct);
+            read.StatusCode.ShouldBe(HttpStatusCode.OK, path);
+        }
+
+        async Task RefusedAsync(HttpResponseMessage response, string code)
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, await response.Content.ReadAsStringAsync(Ct));
+            (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("type").GetString().ShouldBe("urn:brighttime:problem:" + code);
+        }
+
+        await RefusedAsync(await civic.PostAsync(new Uri("api/v1/landscape/dashboard/refresh", UriKind.Relative), null, Ct), "dashboard.forbidden");
+        await RefusedAsync(await civic.PostAsync(new Uri("api/v1/landscape/supply/compute", UriKind.Relative), null, Ct), "supply.forbidden");
+        await RefusedAsync(await civic.GetAsync(new Uri("api/v1/organiser/census", UriKind.Relative), Ct), "census.forbidden");
+        await RefusedAsync(await civic.GetAsync(new Uri("api/v1/organiser/transit", UriKind.Relative), Ct), "transit.forbidden");
+        await RefusedAsync(await civic.GetAsync(new Uri($"api/v1/org/{org}/dashboard", UriKind.Relative), Ct), "dashboard.forbidden");
     }
 }
 

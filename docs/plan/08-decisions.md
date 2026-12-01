@@ -6094,6 +6094,51 @@ Tests:
 - `RolePermissionTests`: a researcher's only permission beyond browsing is asking for an export
   (the read-only rule for researchers predates this).
 
+### D147 — Civic viewers read the county's dashboards; organisers open any organisation's (**proposed**)
+
+M7's eleventh slice, closing two plan/04 gaps D144 and D145 left. Sam chose on 2026-12-01:
+- civic viewers get the dashboard, supply and deserts;
+- working things out now gets its own permission;
+- an organisation picker on the county's dashboard.
+
+- **Civic viewers** (plan/04 CV, "read-only, suppressed aggregates only") now hold
+  `dashboard.ecosystem` (plan/04 △). They read:
+  - the ecosystem dashboard, with every count of people suppressed;
+  - supply and need and the desert scores, which are about programs and public census figures.
+  Nothing else changes for them: no loading census figures or timetables, no survey results, no
+  ecosystem reports.
+- **Working it out now** (supply against need, the dashboard rollup) is the new `analytics.refresh`,
+  network organisers only, in the console (the **Work it out now** buttons show only to holders) and
+  the API (`POST /landscape/supply/compute`, `POST /landscape/dashboard/refresh`). Reading stays under
+  `dashboard.ecosystem`.
+- **One organisation's view** (plan/04 ● on `dashboard.provider` for organisers): the ecosystem
+  dashboard has an **Organisation** choice.
+  - Picking one shows that organisation's own view, as its staff see it: by listing (named) or age
+    band, the same suppression.
+  - It lists the organisations with young people in the last year or seats now, and the one being
+    looked at.
+  - It's read under `dashboard.ecosystem`, so civic viewers can see it too, as Sam chose.
+  - `GET /landscape/dashboard?org=` gives the same.
+  - Organisation scope (`dashboard.provider` at `/org/{id}/dashboard`) stays for members.
+- **Directory:** `IDirectoryQueries.GetOrganisationNamesAsync` names several organisations at once.
+- **Not in this:**
+  - survey results and ecosystem reports for civic viewers or researchers;
+  - the youth and guardian dashboards.
+
+No schema change. New permission `analytics.refresh` (network organisers); `dashboard.ecosystem` for
+civic viewers. 2 catalogue keys in six languages, as drafts.
+Tests:
+- `CivicViewerApiTests`:
+  - a civic viewer reads the dashboard (and one organisation's in it), supply and deserts;
+  - they're refused on working anything out, the census and transit pages, and an organisation's
+    own route.
+- `DashboardApiTests`: an organiser opens an organisation's view from the county's dashboard.
+- `DashboardConsoleTests`:
+  - a civic viewer reads the three pages without their buttons, and is turned away from population
+    figures;
+  - an organiser picks an organisation.
+- `RolePermissionTests`: the civic viewer's set is browsing plus `dashboard.ecosystem`.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

@@ -194,6 +194,12 @@ public static class Permissions
         public const string Load = "transit.load";
     }
 
+    public static class Analytics
+    {
+        /// <summary>Working supply against need and the dashboard rollup out now, rather than waiting for the night (D147): the county's network organisers.</summary>
+        public const string Refresh = "analytics.refresh";
+    }
+
     public static class Research
     {
         /// <summary>Asking for a de-identified, k-anonymous research extract, with a purpose (docs/plan/04, D146): researchers and the county's network organisers.</summary>
@@ -358,7 +364,7 @@ public static class Permissions
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
         Census.Load, Transit.Load, Dashboards.Ecosystem, Dashboards.Provider,
-        Research.Request, Research.Approve,
+        Research.Request, Research.Approve, Analytics.Refresh,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

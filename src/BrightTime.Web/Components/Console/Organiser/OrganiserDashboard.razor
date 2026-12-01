@@ -1,6 +1,8 @@
 @page "/organiser/dashboard"
 @using BrightTime.Modules.Analytics.Contracts
 @using BrightTime.Modules.Analytics.Dashboards
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Identity.Authorization
 @using BrightTime.Rollup
 @using BrightTime.SharedKernel.Primitives
 @using BrightTime.Web.Auth
@@ -32,6 +34,16 @@ else if (_view is { } v)
 
     <form method="get" class="filters" aria-label="@T["supply.filter"]">
         <div class="field">
+            <label for="filter-org">@T["dashboard.field.org"]</label>
+            <select id="filter-org" name="org">
+                <option value="">@T["dashboard.whole_county"]</option>
+                @foreach ((Guid id, string name) in _organisations)
+                {
+                    <option value="@id" selected="@(Org == id)" dir="auto">@name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
             <label for="filter-days">@T["dashboard.field.period"]</label>
             <select id="filter-days" name="days">
                 @foreach (int d in EcosystemDashboard.Periods)
@@ -43,7 +55,7 @@ else if (_view is { } v)
         <div class="field">
             <label for="filter-by">@T["dashboard.field.by"]</label>
             <select id="filter-by" name="by">
-                @foreach (string b in AnalyticsDimensions.All)
+                @foreach (string b in Org is null ? AnalyticsDimensions.All : AnalyticsDimensions.Provider)
                 {
                     <option value="@b" selected="@(v.By == b)">@T["dashboard.by." + b]</option>
                 }
@@ -119,10 +131,13 @@ else if (_view is { } v)
     <p class="hint">@T.Format("dashboard.suppression", ("hidden", v.Suppression.SuppressedCells), ("threshold", v.ParticipationThreshold))</p>
     <p class="hint">@T["dashboard.notes"]</p>
 
-    <form method="post" @formname="refresh" @onsubmit="RefreshAsync" class="inline-form">
-        <AntiforgeryToken />
-        <button type="submit" class="secondary-button">@T["dashboard.refresh"]</button>
-    </form>
+    @if (CanRefresh)
+    {
+        <form method="post" @formname="refresh" @onsubmit="RefreshAsync" class="inline-form">
+            <AntiforgeryToken />
+            <button type="submit" class="secondary-button">@T["dashboard.refresh"]</button>
+        </form>
+    }
 }
 
 @code {
@@ -132,7 +147,13 @@ else if (_view is { } v)
 
     [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
 
+    /// <summary>One organisation's own view instead of the county's (D147).</summary>
+    [SupplyParameterFromQuery(Name = "org")] public Guid? Org { get; set; }
+
     private DashboardView? _view;
+    private IReadOnlyList<(Guid Id, string Name)> _organisations = [];
+
+    private bool CanRefresh => User.HasPermission(Permissions.Analytics.Refresh);
 
     protected override async Task OnInitializedAsync()
     {
@@ -141,10 +162,24 @@ else if (_view is { } v)
             return;
         }
 
-        Result<DashboardView> found = await Get<EcosystemDashboard>().ReadAsync(Days, By, T.Locale.Code);
+        // The organisations with figures, and the one being looked at even if it has none yet.
+        List<Guid> ids = [.. await Get<EcosystemDashboard>().OrganisationsAsync()];
+        if (Org is { } shown && !ids.Contains(shown))
+        {
+            ids.Add(shown);
+        }
+
+        IReadOnlyDictionary<Guid, string> names = ids.Count == 0 ? new Dictionary<Guid, string>() : await Get<IDirectoryQueries>().GetOrganisationNamesAsync(ids);
+        _organisations = [.. names.Select(n => (n.Key, n.Value)).OrderBy(n => n.Value, StringComparer.CurrentCulture)];
+
+        Result<DashboardView> found = Org is { } org
+            ? await Get<ProviderDashboard>().ReadAsync(org, Days, By, T.Locale.Code)
+            : await Get<EcosystemDashboard>().ReadAsync(Days, By, T.Locale.Code);
         if (!found.IsSuccess)
         {
-            found = await Get<EcosystemDashboard>().ReadAsync(null, null, T.Locale.Code);
+            found = Org is { } fallback
+                ? await Get<ProviderDashboard>().ReadAsync(fallback, null, null, T.Locale.Code)
+                : await Get<EcosystemDashboard>().ReadAsync(null, null, T.Locale.Code);
         }
 
         _view = found.IsSuccess ? found.Value : null;
@@ -158,13 +193,20 @@ else if (_view is { } v)
     private string Name(string by, DashboardRow r) => by switch
     {
         AnalyticsDimensions.AgeBand => T["dashboard.band." + r.Key],
+        AnalyticsDimensions.Listing when r.Name.Length == 0 => T["provider.dashboard.unknown_listing"],
         _ when r.Key.Length == 0 => T["dashboard.unknown." + by],
         _ => r.Name,
     };
 
     private async Task RefreshAsync()
     {
+        if (!CanRefresh)
+        {
+            return;
+        }
+
         await Get<AnalyticsRollup>().RunAsync();
-        Navigation.NavigateTo($"/organiser/dashboard?days={_view?.Days ?? 30}&by={Uri.EscapeDataString(_view?.By ?? AnalyticsDimensions.Neighbourhood)}&done=refreshed");
+        string org = Org is { } o ? $"&org={o}" : "";
+        Navigation.NavigateTo($"/organiser/dashboard?days={_view?.Days ?? 30}&by={Uri.EscapeDataString(_view?.By ?? AnalyticsDimensions.Neighbourhood)}{org}&done=refreshed");
     }
 }

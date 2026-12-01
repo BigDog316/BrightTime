@@ -54,6 +54,47 @@ public sealed class DashboardConsoleTests(ConsoleFixture db)
     }
 
     [Fact]
+    public async Task A_civic_viewer_reads_the_dashboards_without_their_buttons_and_an_organiser_picks_an_organisation()
+    {
+        RequireDatabase();
+        string email = $"civic-{YouthEnrolment.Letters()}@example.org";
+        await db.ScalarAsync<int>(
+            """
+            insert into identity.app_user (id, tenant_id, user_name, normalized_user_name, email, normalized_email, email_confirmed,
+                                           security_stamp, concurrency_stamp, account_kind)
+            values (@u, @t, @e, upper(@e), @e, upper(@e), true, 'stamp', 'concurrency', 'adult');
+            insert into identity.app_user_role (user_id, role_id) select @u, r.id from identity.app_role r where r.tenant_id = @t and r.name = 'civic_viewer';
+            select 1;
+            """,
+            ("u", BrightTime.Seed.SeedIds.For("user/" + email)), ("t", db.Data.TenantId), ("e", email));
+
+        using Browser civic = db.NewBrowser();
+        await civic.SignInAsync(email);
+        foreach (string path in new[] { "/organiser/dashboard", "/organiser/supply", "/organiser/deserts" })
+        {
+            (await civic.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.OK, path);
+            civic.Html.ShouldNotContain("Work it out now");
+        }
+
+        civic.Html.ShouldContain("/organiser/dashboard");
+        HttpResponseMessage census = await civic.GetAsync("/organiser/census");
+        census.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        census.Headers.Location!.ToString().ShouldContain("/access-denied");
+
+        // The county's organiser works it out, then picks an organisation: its listings, by name.
+        using Browser organiser = db.NewBrowser();
+        await organiser.SignInAsync(Organiser);
+        await organiser.GetAsync("/organiser/dashboard");
+        await organiser.PostAsync("/organiser/dashboard", "refresh");
+        Guid org = db.Data.Organisations.Where(o => o.Status == "approved").OrderBy(o => o.Id).First().Id;
+        (await organiser.GetAsync($"/organiser/dashboard?org={org}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        string picked = Shown(organiser.Html);
+        picked.ShouldMatch($"value=\"{org}\" selected");
+        picked.ShouldMatch("value=\"listing\" selected");
+        picked.ShouldContain("Work it out now");
+    }
+
+    [Fact]
     public async Task A_providers_admin_reads_their_own_dashboard_and_not_another_organisations()
     {
         RequireDatabase();

@@ -397,6 +397,24 @@ people live there.
   - **Travel times from a neighbourhood**, on the same page, lists the program sites by how long
     they take, on foot and by bus with the number of changes.
 
+## Desert scores
+
+**Desert scores** gives each neighbourhood a number from 0 to 100 for how short of opportunities it
+is, and says exactly why.
+
+- **Five things count**, each by how far the neighbourhood falls below the county's middle
+  neighbourhood:
+  - seats per 1,000 young people (30 points);
+  - seats within reach (30);
+  - the share of seats that are free (20);
+  - age bands with no seats at all (10);
+  - how many survey responses mention a barrier (10).
+- **Something that can't be measured** for a neighbourhood is left out, and the rest count for
+  more. Reach can't be measured without a centre, and barriers can't be used with too few survey
+  responses.
+- **Under each neighbourhood**, the page lists what it scored on each, and the points add up to its
+  score. Neighbourhoods without population figures have no score.
+
 ## Curriculum vetting
 
 **Curriculum vetting** lists the curricula organisations have submitted, the longest waiting

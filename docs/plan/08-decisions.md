@@ -5799,6 +5799,77 @@ Tests:
   provider's admin refused.
 - `RolePermissionTests`.
 
+### D143 — The opportunity desert score, explained by its drivers (**proposed**)
+
+M7's seventh slice, and two of its acceptance tests. The schema had `opportunity_desert` with
+`drivers` "published alongside the score so the number is arguable rather than oracular", and
+plan/05 had `GET /landscape/deserts`. Sam chose on 2026-11-30:
+- shortfall from the county median;
+- five drivers with fixed weights;
+- barriers only with enough responses;
+- an organiser page with explanations.
+
+- **The score:** 0 to 100 for each neighbourhood and age band; higher is more of a desert. 0 is as
+  well served as the county's middle neighbourhood on every count, and 100 has nothing.
+- **Drivers and their published weights:**
+  - seats per 1,000 young people (30);
+  - seats within reach per 1,000 (30, from D142);
+  - the share of seats that are free (20);
+  - age bands with no seats (10; for 5 to 17 only, the share of 5 to 9, 10 to 14 and 15 to 17
+    with none);
+  - the share of survey responses reporting a barrier (10, from D140).
+- **Scaling:**
+  - Each driver is the shortfall from the county's median neighbourhood. At or above the median is
+    0, half of it 0.5, none 1.
+  - Barriers are a share where more is worse, so theirs is how far above the median the share is,
+    out of what's left above it.
+  - Medians are over the neighbourhoods with a value for that driver, in that band.
+- **Arithmetic:** each driver's points are 100 × its weight × its shortfall ÷ the weights used. The
+  score is those points added up, so the breakdown always explains it exactly.
+- **Left out** for a neighbourhood, with the others' weights scaled up to make 100, and the reason
+  stored:
+  - reach, when it has no centre;
+  - barriers, when it has fewer survey responses in the last two years than the county's survey
+    threshold (`analytics.min_cell`, 10 unless set), so the rate never speaks for a few people;
+  - age gaps, outside 5 to 17.
+  A neighbourhood with no population figure for a band has no score for it, and is named apart.
+- **Privacy:** the barrier rate is stored rounded to whole percent, without the number of responses.
+- **Stored:** in `opportunity_desert`, with `rank_in_tenant` (1 is most of a desert; equal scores
+  share a rank) and `drivers`. Each driver has its key, value, median, shortfall, weight and
+  points; each one left out has its reason. It's worked out with supply against need in the same
+  transaction: nightly, on request, and after a census or timetable load.
+- **Reading it** (`/organiser/deserts`, the new **Desert scores** link; `dashboard.ecosystem`):
+  - the weights and how scaling works;
+  - neighbourhoods ranked by band, with each one's biggest driver;
+  - for each neighbourhood, its drivers in words ("Seats per 1,000 young people: 20, against the
+    county's middle neighbourhood's 40. Short by 50%, weighted 30: 15 points.") and those left out,
+    with why.
+  - `GET /landscape/deserts?ageBand=` gives the same.
+- **M7's other acceptance test:** `brighttime_readonly` reaches only the two suppressed analytics
+  views and four reference tables, which the schema already held and nothing asserted.
+  `ReadonlyRoleTests` now asserts it across every module schema and privilege.
+- **Not in this:**
+  - county-set weights or targets;
+  - the score on public neighbourhood pages, which is the county's policy call;
+  - trends over time (rows are kept by day);
+  - maps;
+  - the dashboards and the research export, the rest of M7.
+
+Schema: `opportunity_desert`: `ck_desert_age_band`. Rebuild the compose volume. 34 catalogue keys
+in six languages, as drafts.
+Tests:
+- `DesertMathTests`: three neighbourhoods worked by hand:
+  - shortfalls from the medians, 15.333 for one;
+  - 100 for one with no seats, its reach and barriers left out and the rest scaled to 50, 33.333 and
+    16.667;
+  - 0 for one at or above the middle on everything;
+  - the ranks, a narrow band leaving age gaps out, no score without figures, and the shortfall and
+    median arithmetic.
+- `SupplyApiTests`: each neighbourhood's score is its drivers' points added up, the seats driver is
+  the supply figure, and reach and barriers are left out with their reasons (the acceptance test).
+- `SupplyConsoleTests`: the page explains a neighbourhood's score.
+- `ReadonlyRoleTests`.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

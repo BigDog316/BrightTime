@@ -1,0 +1,150 @@
+@page "/organiser/deserts"
+@using BrightTime.Modules.Landscape.Contracts
+@using BrightTime.Modules.Landscape.Supply
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.SupplyPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Desert scores (D143): each neighbourhood's opportunity desert score for an age band, most of a
+    desert first, and for each the drivers that make it up, in words and points that add up to the
+    score. Worked out with supply against need.
+*@
+<PageTitle>@T["desert.title"] · BrightTime</PageTitle>
+
+<p class="eyebrow"><a href="/organiser/supply">@T["supply.title"]</a></p>
+<h1>@T["desert.title"]</h1>
+<p class="hint">@T["desert.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else if (_view is { } v)
+{
+    <form method="get" class="filters" aria-label="@T["supply.filter"]">
+        <div class="field">
+            <label for="filter-band">@T["supply.field.age_band"]</label>
+            <select id="filter-band" name="band">
+                @foreach (string b in SupplyAgeBands.All)
+                {
+                    <option value="@b" selected="@(v.AgeBand == b)">@T["supply.band." + b]</option>
+                }
+            </select>
+        </div>
+        <button type="submit">@T["supply.filter_apply"]</button>
+    </form>
+
+    <section aria-labelledby="weights-heading">
+        <h2 id="weights-heading">@T["desert.how"]</h2>
+        <ul>
+            @foreach (string key in DesertDrivers.Order)
+            {
+                <li>@T.Format("desert.weight." + key, ("weight", v.Weights[key]))</li>
+            }
+        </ul>
+        <p class="hint">@T["desert.how_notes"]</p>
+    </section>
+
+    @if (v.AsOf is null)
+    {
+        <p>@T["supply.never"]</p>
+    }
+    else if (v.Rows.Count == 0)
+    {
+        <p>@T["desert.none"]</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="queue">
+                <caption>@T.Format("desert.caption", ("band", T["supply.band." + v.AgeBand]), ("day", T.DateShort(v.AsOf.Value)))</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@T["desert.col.rank"]</th>
+                        <th scope="col">@T["desert.col.neighbourhood"]</th>
+                        <th scope="col">@T["desert.col.score"]</th>
+                        <th scope="col">@T["desert.col.biggest"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (DesertRow r in v.Rows)
+                    {
+                        DesertDriver? biggest = r.Breakdown.Drivers.Where(d => d.Points > 0).OrderByDescending(d => d.Points).FirstOrDefault();
+                        <tr>
+                            <td>@T.Number(r.Rank)</td>
+                            <th scope="row" dir="auto"><a href="#hood-@r.NeighbourhoodId">@r.Name</a></th>
+                            <td>@Score(r.Score)</td>
+                            <td>@(biggest is { } b ? T["desert.name." + b.Key] : T["desert.nothing_short"])</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <section aria-labelledby="why-heading">
+            <h2 id="why-heading">@T["desert.why"]</h2>
+            @foreach (DesertRow r in v.Rows)
+            {
+                <article id="hood-@r.NeighbourhoodId" class="desert-explained">
+                    <h3 dir="auto">@T.Format("desert.explained", ("name", r.Name), ("score", Score(r.Score)), ("rank", r.Rank), ("of", v.Rows.Count))</h3>
+                    <ul>
+                        @foreach (DesertDriver d in r.Breakdown.Drivers)
+                        {
+                            <li>@Line(d) @T.Format("desert.points", ("shortfall", Percent(d.Shortfall)), ("weight", Weight(d, r.Breakdown)), ("points", Score(d.Points)))</li>
+                        }
+                        @foreach (DesertLeftOut l in r.Breakdown.LeftOut)
+                        {
+                            <li>@T["desert.left." + l.Reason]</li>
+                        }
+                    </ul>
+                </article>
+            }
+        </section>
+    }
+
+    @if (v.Unscored.Count > 0)
+    {
+        <p class="hint">@T.Format("desert.unscored", ("names", string.Join(", ", v.Unscored)))</p>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "band")] public string? Band { get; set; }
+
+    private DesertView? _view;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            return;
+        }
+
+        Result<DesertView> found = await Get<SupplyAndNeed>().DesertsAsync(Band, T.Locale.Code);
+        if (!found.IsSuccess)
+        {
+            found = await Get<SupplyAndNeed>().DesertsAsync(null, T.Locale.Code);
+        }
+
+        _view = found.IsSuccess ? found.Value : null;
+    }
+
+    private string Score(decimal value) => T.Number(Math.Round(value, 1, MidpointRounding.AwayFromZero));
+
+    private string Percent(decimal share) => T.Number(Math.Round(share * 100, 0, MidpointRounding.AwayFromZero));
+
+    /// <summary>A driver's weight as used: its published weight scaled up when others were left out.</summary>
+    private string Weight(DesertDriver d, DesertBreakdown b) =>
+        T.Number(Math.Round(100m * d.Weight / b.Drivers.Sum(x => x.Weight), 1, MidpointRounding.AwayFromZero));
+
+    /// <summary>What the driver measured here, against the county's middle neighbourhood.</summary>
+    private string Line(DesertDriver d) => d.Key switch
+    {
+        DesertDrivers.Free or DesertDrivers.Barriers => T.Format("desert.line." + d.Key, ("value", Percent(d.Value)), ("median", Percent(d.Median))),
+        DesertDrivers.AgeGaps => T.Format("desert.line." + d.Key, ("value", d.Value)),
+        _ => T.Format("desert.line." + d.Key, ("value", T.Number(d.Value)), ("median", T.Number(d.Median))),
+    };
+}

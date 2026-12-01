@@ -76,6 +76,7 @@
             @if (user.HasPermission(Permissions.Dashboards.Ecosystem))
             {
                 <a href="/organiser/supply">@T["site.nav.supply"]</a>
+                <a href="/organiser/deserts">@T["site.nav.deserts"]</a>
             }
             @if (TrainingRoles.Any(user.IsInRole) || user.HasPermission(Permissions.Field.Review))
             {

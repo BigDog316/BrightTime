@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using BrightTime.Infrastructure.Auditing;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Landscape.Assets;
@@ -48,6 +49,18 @@ public sealed record SupplyMetric(
     Guid NeighbourhoodId, string AgeBand, Guid? CategoryId, int Programs, int Seats, int FreeSeats,
     int? Population, decimal? SeatsPer1000, int? MedianCostCents, int? ReachableSeats, decimal? ReachablePer1000);
 
+/// <summary>A neighbourhood's desert score, its rank in the county (1 is most of a desert), and what it's made of.</summary>
+public sealed record DesertRow(Guid NeighbourhoodId, string Name, decimal Score, int Rank, DesertBreakdown Breakdown);
+
+/// <summary>
+/// The desert scores for a band on the day last worked out (D143), the neighbourhoods with no
+/// population figure (so no score) named apart, and the published weights.
+/// </summary>
+public sealed record DesertView(DateOnly? AsOf, string AgeBand, IReadOnlyList<DesertRow> Rows, IReadOnlyList<string> Unscored, IReadOnlyDictionary<string, int> Weights);
+
+/// <summary>An <c>opportunity_desert</c> row as read.</summary>
+public sealed record StoredDesert(Guid NeighbourhoodId, decimal Score, int? Rank, string Drivers);
+
 /// <summary>A neighbourhood's population in one band, from its latest year.</summary>
 public sealed record CensusFigure(Guid NeighbourhoodId, string AgeBand, int Population, int? MarginOfError, int Vintage);
 
@@ -87,6 +100,11 @@ public sealed class SupplyAndNeed(
     public const int WindowDays = 90;
 
     public const int MaxCensusRows = 5000;
+
+    /// <summary>How far back survey responses count towards the barriers driver.</summary>
+    public const int BarrierYears = 2;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly string[] Required = ["neighbourhood", "age_band", "population"];
 
@@ -321,8 +339,89 @@ public sealed class SupplyAndNeed(
                                {population}::int[], {per1000}::numeric[], {median}::int[], {reachable}::int[], {reachablePer1000}::numeric[])
                         as r(hood, band, category, programs, seats, free, population, per1000, median, reachable, reachable_per1000)
                  """, ct).ConfigureAwait(false);
+
+            // The desert score (D143), from what was just worked out and the surveys' barriers.
+            List<BarrierRate> barriers = await db.Database.SqlQuery<BarrierRate>(
+                    $"""
+                     select r.neighbourhood_id as "NeighbourhoodId", count(*)::int as "Responses",
+                            count(*) filter (where exists (select 1 from landscape.reported_barrier b where b.response_id = r.id))::int as "WithBarrier"
+                       from landscape.survey_response r
+                      where r.submitted_at is not null and r.neighbourhood_id is not null
+                        and r.submitted_at >= {computed.AddYears(-BarrierYears)}
+                      group by r.neighbourhood_id
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false);
+            IReadOnlyList<DesertScore> deserts = DesertMath.Scores(rows, barriers, await SurveyThresholdAsync(ct).ConfigureAwait(false));
+            await db.Database.ExecuteSqlAsync($"delete from landscape.opportunity_desert where as_of_date = {today}", ct).ConfigureAwait(false);
+            Guid[] desertHood = [.. deserts.Select(d => d.NeighbourhoodId)];
+            string[] desertBand = [.. deserts.Select(d => d.AgeBand)];
+            decimal[] score = [.. deserts.Select(d => d.Score)];
+            int[] rank = [.. deserts.Select(d => d.Rank)];
+            string[] drivers = [.. deserts.Select(d => JsonSerializer.Serialize(d.Breakdown, Json))];
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 insert into landscape.opportunity_desert (tenant_id, neighbourhood_id, as_of_date, age_band, score, rank_in_tenant, drivers)
+                 select {tenantId}, d.hood, {today}, d.band, d.score, d.rank, d.drivers::jsonb
+                   from unnest({desertHood}::uuid[], {desertBand}::text[], {score}::numeric[], {rank}::int[], {drivers}::text[])
+                        as d(hood, band, score, rank, drivers)
+                 """, ct).ConfigureAwait(false);
             return rows.Count;
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The county's survey threshold (<c>analytics.min_cell</c>), 10 unless set, never under 5.</summary>
+    private async Task<int> SurveyThresholdAsync(CancellationToken ct)
+    {
+        Guid id = tenant.TenantId.Value;
+        List<short> found = await db.Database.SqlQuery<short>($"select analytics.min_cell({id}, 'survey') as \"Value\"").ToListAsync(ct).ConfigureAwait(false);
+        return found.Count == 0 ? 10 : Math.Max((int)found[0], 5);
+    }
+
+    /// <summary>
+    /// The desert scores for <paramref name="ageBand"/> as last worked out, most of a desert first,
+    /// each with its drivers; and the neighbourhoods with no score, having no population figure.
+    /// </summary>
+    public async Task<Result<DesertView>> DesertsAsync(string? ageBand, string locale, CancellationToken cancellationToken = default)
+    {
+        string band = ageBand is { Length: > 0 } ? ageBand : SupplyAgeBands.SchoolAge;
+        if (!SupplyAgeBands.All.Contains(band, StringComparer.Ordinal))
+        {
+            return Result<DesertView>.Failure(Error.Validation("supply.age_band", "Choose 5 to 17, 5 to 9, 10 to 14 or 15 to 17."));
+        }
+
+        IReadOnlyList<NeighbourhoodEntry> hoods = await geography.GetNeighbourhoodListAsync(locale, cancellationToken).ConfigureAwait(false);
+        Dictionary<Guid, string> names = hoods.ToDictionary(h => h.Id, h => h.Name);
+        (DateOnly? asOf, List<StoredDesert> stored, List<Guid> measured) = await db.InTransactionAsync(async ct =>
+        {
+            List<DateOnly> latest = await db.Database.SqlQuery<DateOnly>(
+                    $"select as_of_date as \"Value\" from landscape.supply_metric order by as_of_date desc limit 1")
+                .ToListAsync(ct).ConfigureAwait(false);
+            if (latest.Count == 0)
+            {
+                return ((DateOnly?)null, new List<StoredDesert>(), new List<Guid>());
+            }
+
+            DateOnly day = latest[0];
+            List<StoredDesert> found = await db.Database.SqlQuery<StoredDesert>(
+                    $"""
+                     select neighbourhood_id as "NeighbourhoodId", score as "Score", rank_in_tenant as "Rank", drivers::text as "Drivers"
+                       from landscape.opportunity_desert
+                      where as_of_date = {day} and age_band = {band}
+                      order by rank_in_tenant, neighbourhood_id
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false);
+            List<Guid> all = await db.Database.SqlQuery<Guid>(
+                    $"select neighbourhood_id as \"Value\" from landscape.supply_metric where as_of_date = {day} and age_band = {band} and category_term_id is null")
+                .ToListAsync(ct).ConfigureAwait(false);
+            return ((DateOnly?)day, found, all);
+        }, cancellationToken).ConfigureAwait(false);
+
+        List<DesertRow> rows = [.. stored.Where(s => names.ContainsKey(s.NeighbourhoodId))
+            .Select(s => new DesertRow(s.NeighbourhoodId, names[s.NeighbourhoodId], s.Score, s.Rank ?? 0,
+                JsonSerializer.Deserialize<DesertBreakdown>(s.Drivers, Json) ?? new DesertBreakdown([], [])))];
+        HashSet<Guid> scored = [.. stored.Select(s => s.NeighbourhoodId)];
+        List<string> unscored = [.. measured.Where(h => !scored.Contains(h) && names.ContainsKey(h)).Select(h => names[h]).Order(StringComparer.CurrentCulture)];
+        return Result<DesertView>.Success(new DesertView(asOf, band, rows, unscored, DesertDrivers.Weights));
     }
 
     /// <summary>Replaces the neighbourhoods' afternoon travel times with these.</summary>

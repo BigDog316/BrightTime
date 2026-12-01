@@ -414,7 +414,8 @@ create table opportunity_desert (
   rank_in_tenant   int,
   drivers          jsonb not null default '{}'::jsonb,
   constraint pk_opportunity_desert primary key (tenant_id, neighbourhood_id, as_of_date, age_band),
-  constraint ck_desert_score check (score between 0 and 100)
+  constraint ck_desert_score check (score between 0 and 100),
+  constraint ck_desert_age_band check (age_band in ('5_9','10_14','15_17','5_17'))
 );
 
 comment on column supply_metric.transit_reachable_seat_count is

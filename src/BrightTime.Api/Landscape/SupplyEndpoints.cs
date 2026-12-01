@@ -29,6 +29,7 @@ public static class SupplyEndpoints
         RouteGroupBuilder supply = api.MapGroup("/landscape/supply").RequireAuthorization();
         supply.MapGet("", SupplyAsync).Produces<SupplyView>();
         supply.MapPost("/compute", ComputeAsync).Produces<SupplyComputed>();
+        api.MapGet("/landscape/deserts", DesertsAsync).RequireAuthorization().Produces<DesertView>();
 
         RouteGroupBuilder census = api.MapGroup("/organiser/census").RequireAuthorization();
         census.MapGet("", CensusAsync).Produces<IReadOnlyList<CensusVintage>>();
@@ -106,6 +107,19 @@ public static class SupplyEndpoints
         }
 
         Result<SupplyView> found = await supply.SupplyAsync(ageBand, category, tenant.Locale.Code, ct).ConfigureAwait(false);
+        return found.IsSuccess ? Results.Ok(found.Value) : ApiProblems.From(found.Error);
+    }
+
+    /// <summary>The desert scores for a band (D143), each with the drivers that make it up.</summary>
+    private static async Task<IResult> DesertsAsync(string? ageBand, ClaimsPrincipal user, ITenantContext tenant, SupplyAndNeed supply, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        if (Viewer(user) is { } refused)
+        {
+            return refused;
+        }
+
+        Result<DesertView> found = await supply.DesertsAsync(ageBand, tenant.Locale.Code, ct).ConfigureAwait(false);
         return found.IsSuccess ? Results.Ok(found.Value) : ApiProblems.From(found.Error);
     }
 

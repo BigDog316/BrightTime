@@ -75,6 +75,15 @@ public sealed class SupplyConsoleTests(ConsoleFixture db)
             band.ShouldContain("15 to 17, All categories");
             band.ShouldContain("100 ± 10");
 
+            // Its desert score, explained.
+            (await organiser.GetAsync("/organiser/deserts")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            organiser.Html.ShouldNotContain("desert.");
+            string deserts = Shown(organiser.Html);
+            deserts.ShouldContain("Why each neighbourhood scored as it did");
+            deserts.ShouldContain(name + ": ");
+            deserts.ShouldContain("Seats within reach: left out, as the neighbourhood has no centre to travel from.");
+            deserts.ShouldContain("Seats per 1,000 young people: 30 points");
+
             // Worked out again on request.
             (await organiser.PostAsync("/organiser/supply?band=15_17", "compute")).Headers.Location!.PathAndQuery
                 .ShouldBe("/organiser/supply?band=15_17&done=computed");

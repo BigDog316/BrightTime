@@ -187,6 +187,26 @@ public sealed class SupplyApiTests(ApiFixture api)
             view.GetProperty("ageBand").GetString().ShouldBe(SupplyAgeBands.SchoolAge);
             await ProblemAsync(await organiser.GetAsync(new Uri("api/v1/landscape/supply?ageBand=6_8", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "supply.age_band");
 
+            // The desert score (D143, M7's acceptance test): explained by its drivers alone. Each
+            // score is its drivers' points added up; the seats driver is the supply figure above;
+            // reach is left out (no centre) and so are barriers (no survey responses).
+            JsonElement deserts = await JsonAsync(await organiser.GetAsync(new Uri("api/v1/landscape/deserts?ageBand=5_17", UriKind.Relative), Ct));
+            deserts.GetProperty("weights").GetProperty("seats").GetInt32().ShouldBe(30);
+            foreach ((Guid hood, decimal per1000) in new[] { (hood1, 35m), (hood2, 60m) })
+            {
+                JsonElement desert = deserts.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("neighbourhoodId").GetGuid() == hood);
+                JsonElement breakdown = desert.GetProperty("breakdown");
+                desert.GetProperty("score").GetDecimal().ShouldBe(breakdown.GetProperty("drivers").EnumerateArray().Sum(d => d.GetProperty("points").GetDecimal()));
+                JsonElement seatsDriver = breakdown.GetProperty("drivers").EnumerateArray().Single(d => d.GetProperty("key").GetString() == "seats");
+                seatsDriver.GetProperty("value").GetDecimal().ShouldBe(per1000);
+                breakdown.GetProperty("drivers").EnumerateArray().Select(d => d.GetProperty("key").GetString()).ShouldBe(["seats", "free", "age_gaps"]);
+                breakdown.GetProperty("leftOut").EnumerateArray().Select(l => (l.GetProperty("key").GetString(), l.GetProperty("reason").GetString()))
+                    .ShouldBe([("reach", "no_centre"), ("barriers", "too_few_responses")]);
+                desert.GetProperty("rank").GetInt32().ShouldBeGreaterThan(0);
+            }
+
+            await ProblemAsync(await organiser.GetAsync(new Uri("api/v1/landscape/deserts?ageBand=6_8", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "supply.age_band");
+
             // The same year again, for the first neighbourhood only: its figures replaced, the second's kept.
             await JsonAsync(await LoadAsync(organiser, $"neighbourhood,age_band,population\n{code1},5_17,700\n", year));
             (await api.ScalarAsync<long>("select count(*) from landscape.census_denominator where neighbourhood_id = @h", ("h", hood1))).ShouldBe(1);

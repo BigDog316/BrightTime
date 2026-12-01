@@ -5958,7 +5958,7 @@ Tests:
 - `DashboardConsoleTests`: working it out, reading it two ways, the fallback period, and a
   provider's admin refused.
 
-### D145 — An organisation's own dashboard (**proposed**)
+### D145 — An organisation's own dashboard (**accepted 2026-12-01**)
 
 M7's ninth slice: the provider dashboard of plan/09, on D144's facts. Sam chose on 2026-12-01:
 - the provider dashboard next;

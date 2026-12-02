@@ -6384,7 +6384,7 @@ Tests:
 - `WidgetApiTests`: a calendar of a collection keeps only the collection, one of a search its
   presets, an unknown collection refused.
 
-### D152 — The map widget (**proposed**)
+### D152 — The map widget (**accepted 2026-12-02**)
 
 M8's fourth slice: plan/06's last widget kind, the map. Sam chose on 2026-12-02: the map widget now,
 ahead of the security headers; choosing an area lists it in the frame.

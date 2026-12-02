@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly too (D157): a restore audits every NuGet package, the app's included, so an
+  # advisory published since the last push fails here rather than waiting for one.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 env:
   DOTNET_NOLOGO: true

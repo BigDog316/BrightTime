@@ -6633,6 +6633,75 @@ Tests:
     one EF used, with no tenant left on it.
 - With Entity Framework given back its own pool, all three fail.
 
+### D157 — Supply-chain scanning: NuGet audit, the images, and the actions (**proposed**)
+
+M8's hardening: plan/09's "dependency and container scanning, SBOM". Sam chose on 2026-12-02
+scanning with Trivy, and NuGet's own audit for packages.
+
+**Packages.** The .NET 10 SDK already audits every restore: every package, transitive ones too,
+from low severity up. With warnings as errors, NU1901 to NU1904 fail the build. That was in
+force without being written anywhere. `Directory.Build.props` now sets `NuGetAudit`,
+`NuGetAuditMode=all` and `NuGetAuditLevel=low` explicitly, so a later SDK or a stray override
+can't loosen them. I offered "moderate"; low is what was already true and costs nothing, so it
+stays. A probe confirmed both directions: System.Text.Json 8.0.0 fails the restore with two
+NU1903s, and passes once both advisories are listed as `NuGetAuditSuppress`.
+
+A restore that does nothing (assets already up to date) checks nothing, so `ci.yml` now also
+runs every Monday at 06:00 UTC. Its mobile job covers the app, which sits outside the solution.
+
+**Images** (`.github/workflows/supply-chain.yml`, on push, pull request and the same weekly
+slot). For each of api, web, jobs and seed, the job builds the image as `deploy/` does and then:
+- keeps a CycloneDX SBOM of everything in it, OS packages and .NET assemblies (from their
+  `.deps.json`);
+- keeps a JSON report of every known vulnerability, any severity, fixed or not;
+- fails on a HIGH or CRITICAL vulnerability that has a fix. An unfixed one can't be acted on
+  and would fail every run, so it is in the report but not the gate.
+
+A Dockerfiles job runs Trivy's configuration checks on `deploy/`, failing on HIGH or CRITICAL.
+
+**Accepted risks** lapse. `.trivyignore.yaml` entries need a `statement` and an `expired_at`;
+Trivy reports them again from that day. `NuGetAuditSuppress` items need a `Reason` and an
+`Until`. `SupplyChainTests` fails on either list's entry without them, or past its date.
+
+**Trivy's own compromise.** On 2026-03-19, attackers force-pushed 76 of trivy-action's 77 tags
+and all of setup-trivy's to credential stealers, and published malicious Trivy builds (v0.69.4
+everywhere; v0.69.5 and v0.69.6 on Docker Hub). That is GHSA-69fq-xp46-6x23. Below 0.71.1, a
+crafted vulnerability database can also write outside its directory (GHSA-mcj4-mphf-j9ff). So:
+- the action is pinned by commit, `ed142fd`, which is v0.36.0: an immutable release from
+  2026-04-22, a signed commit on master. Its tag object resolves to that commit;
+- the binary is pinned to `v0.76.2`, an immutable release from 2026-11-05, rather than the
+  action's default `v0.70.0` or yesterday's v0.77.0;
+- the setup-trivy commit the action pins is from January, before the compromise. The attack
+  added commits and moved tags; it didn't rewrite existing commits.
+
+`SupplyChainTests` also holds that every action not from `actions/` is pinned to a 40-character
+commit, and that every Trivy version in the workflow is at least 0.71.1.
+
+**Run locally before committing:** with Trivy 0.76.2's image, on images built from this tree
+(Sam agreed to the download):
+- every scan passed: no fixable HIGH or CRITICAL in any image, and no HIGH or CRITICAL in the
+  Dockerfiles;
+- the scanner sees inside them. The api image's SBOM has 97 Ubuntu packages and 121 NuGet
+  packages, read from `.deps.json` (web 104, jobs 90, seed 57);
+- each image has 40 known vulnerabilities, 35 medium and 5 low, all in Ubuntu packages (gnutls,
+  glibc, dash, systemd and others), none with a fix yet, and none in a NuGet package;
+- with a filter that matches them (medium and low, unfixed included), the gate fails, as it
+  should.
+
+The local base image was seven weeks old (2026-10-13, ASP.NET Core 10.0.15). CI pulls
+`10.0-noble` fresh, so its first run scans a newer base than this one did.
+
+**Not in this:**
+- pinning GitHub's own actions (`actions/*`) and the base images by digest. Both are trusted
+  at a tag here; digests would need something to bump them;
+- Dependabot or Renovate to raise packages: the audit says when, a person decides;
+- signing the images or attesting the SBOM, which wait for a registry and a release pipeline;
+- licence scanning.
+
+Tests: `SupplyChainTests` (architecture): the audit settings, both exception lists' reasons and
+dates, the ignore-file reader on a file with entries, commit pinning, and Trivy's version. Each
+fails when its rule is broken.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

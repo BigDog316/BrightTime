@@ -8,6 +8,7 @@
 - [Backups and restores](#backups-and-restores)
 - [Load testing](#load-testing)
 - [Connection budget](#connection-budget)
+- [Supply chain](#supply-chain)
 - [Payments](#payments)
 - [Push notifications](#push-notifications)
 - [Mail](#mail)
@@ -302,6 +303,38 @@ Keep `Registration:Admission:Concurrent` below the API's App pool size, so appli
 leave connections for reads. The opening run above, with the API's pools at 20, peaked at 20
 app connections and 20 auth. Before D156 the same run peaked at 40 app connections.
 
+## Supply chain
+
+Two things fail on a known vulnerability (D157):
+- **A NuGet package**: every restore audits every package, transitive ones too, from low
+  severity up, and the build fails with NU1901 to NU1904 naming the advisory. `ci.yml` also runs
+  every Monday, so a new advisory against unchanged packages is caught within the week.
+- **An image**: `supply-chain.yml` builds api, web, jobs and seed, and fails on a HIGH or
+  CRITICAL vulnerability that has a fix. Each run keeps, as the artifact `supply-chain-<image>`,
+  a CycloneDX SBOM (`sbom-<image>.cdx.json`) and every known vulnerability at any severity, fixed
+  or not (`vulnerabilities-<image>.json`). It also checks the Dockerfiles.
+
+**When one fails:**
+1. Fix it if you can. For a package, raise its version in `Directory.Packages.props` (a
+   transitive one too: central pinning lets you). For an image, the fix is usually a newer base
+   image. The tags `10.0-noble` move, so rebuilding often picks the fix up.
+2. If it can't be fixed yet, decide whether it reaches us: the vulnerable code, and whether
+   BrightTime calls it.
+3. Record an accepted risk only with a reason and a date to look again. Images:
+   `.trivyignore.yaml`, with `statement` and `expired_at`. Packages: a `NuGetAuditSuppress` in
+   `Directory.Build.props`, with `Reason` and `Until`. The entry lapses on its date, and
+   `SupplyChainTests` fails until it is looked at.
+
+**Trivy itself.** Trivy's GitHub Actions were hijacked on 2026-03-19 (GHSA-69fq-xp46-6x23). The
+workflow pins the action to a commit and the binary to a release; move them on purpose, to an
+immutable release, and never to a tag. The binary must stay at 0.71.1 or later
+(GHSA-mcj4-mphf-j9ff).
+
+To run the scans locally, the workflow's steps work with the `ghcr.io/aquasecurity/trivy` image
+at the same version, given the Docker socket. Build with `--pull` first (`docker compose build
+--pull`): a cached base image is only as new as its last pull, and the one on a laptop can be
+weeks behind the tag.
+
 ## Payments
 
 Without Stripe, payments use the **manual gateway**: a family's payment waits until an admin marks
@@ -359,3 +392,4 @@ the inbox and push only.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.
 - SMS (Q9).
 - A tenant-provisioning tool.
+- Signed images and an attested SBOM, which wait for a registry and a release pipeline.

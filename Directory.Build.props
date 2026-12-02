@@ -29,6 +29,29 @@
     <UseArtifactsOutput>true</UseArtifactsOutput>
   </PropertyGroup>
 
+  <!--
+    Known vulnerabilities fail the restore (D157). Every package is checked, transitive ones
+    too, against nuget.org's advisories, from low severity up; with warnings as errors,
+    NU1901 to NU1904 stop the build. These are the SDK's defaults today, written down so a
+    later SDK or a stray override can't loosen them. A restore that does nothing (assets
+    already up to date) checks nothing, so the supply-chain workflow also runs weekly.
+  -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+  </PropertyGroup>
+
+  <!--
+    Accepted risks: an advisory we can't fix yet, kept only while it is true. Each needs a
+    Reason (why it doesn't reach us, or what stands in for the fix) and an Until date, when
+    it is looked at again; SupplyChainTests fails on one without them or past its date.
+      <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-xxxx-xxxx-xxxx"
+                          Reason="..." Until="2027-01-31" />
+  -->
+  <ItemGroup>
+  </ItemGroup>
+
   <PropertyGroup>
     <!--
       CS1591  missing XML comment on a public member. We want the doc file for

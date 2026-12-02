@@ -69,7 +69,10 @@ The full suite is 1227 tests (at D66), all passing against PostgreSQL 18.6 and P
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+`.github/workflows/ci.yml` runs on every push to `main`, every pull request, and every Monday at
+06:00 UTC. The weekly run is for NuGet's audit (D157): a restore fails on any package with a
+known advisory, but only a restore that does something checks, so a new advisory against
+packages that haven't changed waits for the next run.
 
 | Job | Does |
 |---|---|
@@ -79,6 +82,18 @@ The full suite is 1227 tests (at D66), all passing against PostgreSQL 18.6 and P
 | finder query plans | Runs the seven finder scenarios at 50,000 listings, fails on a sequential scan of `listing_search` or estimates off by more than 10×, and keeps the plans |
 | accessibility | The E2E gate against a PostGIS service, keeping traces of failures |
 | web and API suites | Both suites against a PostGIS 18-3.6 service, with the `C.UTF-8` collation and 300 connections (D70) |
+| backup and point-in-time restore | `deploy/backup/drill.sh`: a base backup and WAL of a seeded source, restored to a moment into a clean server and fingerprinted (D154) |
+
+`.github/workflows/supply-chain.yml` runs on the same triggers (D157):
+
+| Job | Does |
+|---|---|
+| image api, web, jobs, seed | Builds the image from `deploy/`, keeps a CycloneDX SBOM and a report of every known vulnerability, and fails on a HIGH or CRITICAL one that has a fix |
+| Dockerfiles | Trivy's configuration checks on `deploy/`, failing on HIGH or CRITICAL |
+
+Accepted risks go in `.trivyignore.yaml` (images) or as `NuGetAuditSuppress` in
+`Directory.Build.props` (packages), each with a reason and a date it lapses; `SupplyChainTests`
+fails on one without them. Every action not from `actions/` is pinned to a commit.
 
 The build job sets no `BRIGHTTIME_TEST_CONNECTION`: there the integration suite runs on
 Testcontainers and the database suites skip, because their own jobs run them.

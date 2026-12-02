@@ -1,0 +1,102 @@
+name: supply chain
+
+# The container images (D157): each is built as deploy/ builds it, then
+#   - an SBOM (CycloneDX) of everything in it, OS packages and .NET assemblies alike;
+#   - a report of every known vulnerability, any severity, fixed or not;
+#   - the gate: a HIGH or CRITICAL vulnerability that has a fix fails the job.
+# Accepted risks are in .trivyignore.yaml, each with a statement and a date it expires.
+# NuGet packages are audited by every restore (Directory.Build.props); ci.yml runs weekly too
+# so an advisory published between pushes is caught.
+#
+# Trivy's own actions were hijacked on 2026-03-19 (GHSA-69fq-xp46-6x23): tags were force-pushed
+# to credential stealers. So the action is pinned by commit to an immutable release made after
+# it, and the Trivy binary to an immutable release past the database path traversal fixed in
+# 0.71.1 (GHSA-mcj4-mphf-j9ff). Move both deliberately, never to a tag.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Mondays 06:00 UTC: new advisories against images that haven't changed.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: image ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, web, jobs, seed]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build -f deploy/${{ matrix.image }}.Dockerfile -t brighttime-${{ matrix.image }}:scan .
+
+      - name: SBOM
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, immutable
+        with:
+          version: v0.76.2
+          scan-type: image
+          image-ref: brighttime-${{ matrix.image }}:scan
+          format: cyclonedx
+          output: sbom-${{ matrix.image }}.cdx.json
+
+      - name: Every known vulnerability
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, immutable
+        with:
+          version: v0.76.2
+          skip-setup-trivy: true
+          scan-type: image
+          image-ref: brighttime-${{ matrix.image }}:scan
+          scanners: vuln
+          format: json
+          output: vulnerabilities-${{ matrix.image }}.json
+          exit-code: "0"
+
+      - name: No fixable HIGH or CRITICAL
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, immutable
+        with:
+          version: v0.76.2
+          skip-setup-trivy: true
+          scan-type: image
+          image-ref: brighttime-${{ matrix.image }}:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          format: table
+          exit-code: "1"
+
+      - name: Keep the SBOM and the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supply-chain-${{ matrix.image }}
+          path: |
+            sbom-${{ matrix.image }}.cdx.json
+            vulnerabilities-${{ matrix.image }}.json
+          if-no-files-found: warn
+
+  dockerfiles:
+    name: Dockerfiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No HIGH or CRITICAL misconfiguration
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0, immutable
+        with:
+          version: v0.76.2
+          scan-type: config
+          scan-ref: deploy
+          severity: HIGH,CRITICAL
+          trivyignores: .trivyignore.yaml
+          format: table
+          exit-code: "1"

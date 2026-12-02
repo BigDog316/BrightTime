@@ -1,0 +1,17 @@
+# Accepted risks for the image and Dockerfile scans (D157, .github/workflows/supply-chain.yml).
+#
+# Only for a finding we can't fix yet, kept only while it is true. Each entry needs:
+#   id          the CVE, GHSA or Trivy check (AVD-DS-0002, ...)
+#   statement   why it doesn't reach us, or what stands in for the fix
+#   expired_at  when it is looked at again; Trivy reports it again from that day
+# SupplyChainTests fails on an entry without a statement or a date, or past its date.
+#
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     paths: ["usr/lib/x86_64-linux-gnu/libexample.so.1"]
+#     statement: Reached only through ..., which BrightTime never calls.
+#     expired_at: 2027-01-31
+
+vulnerabilities: []
+
+misconfigurations: []

@@ -6255,6 +6255,70 @@ Tests:
   not again, rotate, disable, revoke; a provider's admin is refused the page.
 - `RolePermissionTests` and `ModuleBoundaryTests` for `api_clients.manage` and Integrations.
 
+### D150 — Widgets for partners' pages (**proposed**)
+
+M8's second slice: plan/06's widget builder. Sam chose on 2026-12-02: an iframe from the website;
+a search, a collection or one listing; presets, an accent and a live preview.
+
+- **An iframe, not a script that calls the API.** A widget is a page of the website,
+  `/embed/{key}`, which a partner frames. So:
+  - no API key sits in the partner's page, and the public API needs no CORS (still not added);
+  - the widget is the website's own search, cards and wording, in every language, accessible as
+    the site is, and changes with it;
+  - the partner's page can't reach into it, nor it into theirs.
+- **Who may frame it.** The widget's page sends `Content-Security-Policy: frame-ancestors 'self'`
+  and the widget's listed sites (1 to 20 origins, https or loopback http, normalised as keys'
+  origins are, `WebOrigin`), and no `X-Frame-Options`. **Every other website page now sends
+  `frame-ancestors 'self'`** (`UseEmbedFraming`), where before nothing stopped another site
+  framing them: a hardening, so nobody can dress the county's pages up in theirs.
+- **What a widget is** (`integration.widget_config`, in the Integrations module, `WidgetConfigs`):
+  - a key `w` and 12 hex digits (`ck_widget_key`), a title (1 to 120 characters, the frame's
+    name for screen readers and the widget's heading), and the **API key it belongs to**, which
+    must be live when made or changed. Its views are counted under that key, as calls are, at
+    route `/embed/{key}` (the pattern, not the widget), and **revoking or disabling the key
+    switches its widgets off** with it;
+  - **a search**: fixed categories (up to 10, from the vocabulary), a neighbourhood, an age, free
+    only, kinds of listing. Readers can still type words, and give an age or ask for free ones
+    where the widget doesn't fix them. Results page within the frame; "See all" opens `/search`;
+  - **a collection** (a published one, by slug) or **one listing** (a published one), shown as
+    cards. A widget of one kind keeps only that kind's presets;
+  - an **accent** colour for links and buttons, refused unless it reads at 4.5:1 against white
+    (`widget.accent_contrast`, with the ratio); widgets are always light, whatever the reader's
+    setting, so that check holds;
+  - a **language**, or the reader's own (`?lang=`);
+  - switched on and off; made and changed audited (`integration.widget.created`, `.changed`).
+- **The page in the frame** has no sign-in, no live connection and none of the website's scripts
+  (no `blazor.web.js`, import map or preloads): only `embed-frame.js`, which tells the partner's
+  page its height. Links open the county's site in a new tab (`<base target="_blank">`); its own
+  form and pager stay in the frame. A credit line names the county's site. A widget that's off,
+  unknown or under a dead key is a 404.
+- **The snippet** a partner pastes: the iframe (titled, `loading="lazy"`, `data-brighttime-widget`)
+  and `embed.js`, which fits each such frame to the height its own page reports, only from that
+  frame's window and the site's origin, between 120 and 6,000 pixels. Without the script the frame
+  is 600 pixels tall and scrolls.
+- **The builder**, **Widgets** in the console (`api_clients.manage`, as keys are): each widget with
+  its live preview (the saved widget, in a frame, with `?preview=1`, not counted) and its snippet;
+  make, change, switch off and on. In the API: `/organiser/widgets` (GET, POST, `PUT /{id}`,
+  `/{id}/disable`, `/{id}/enable`), and `GET /public/widgets/{key}`, anonymous or with any key:
+  what a live widget shows and where its frame and script are, for a partner building their own.
+- **Not in this:** a map and a calendar widget (the schema's kinds allow them); a preview of
+  unsaved changes; partners making their own widgets; a style beyond the accent.
+
+68 catalogue keys in six languages, as drafts.
+Tests:
+- `WidgetApiTests`:
+  - a search widget with a category, free only and an accent, read by anyone; switched off it's a
+    404, on again it's back; revoking its key makes it a 404 and the list says the key isn't live;
+  - a collection and a listing widget take published ones; changing one changes what's read;
+    unknown categories, neighbourhoods, ages, accents (malformed, or too light with its ratio), no
+    sites or an http one, an unknown kind or collection, and a key that isn't live are refused;
+    a family adult can't manage widgets.
+- `WidgetConsoleTests`: the organiser makes a key, then a widget (a light accent refused first),
+  with its preview and snippet; anyone opens it, framed only by the county's site and its two
+  sites, with no `X-Frame-Options`, links opening outside, its accent, and none of the website's
+  scripts; one view counted, the preview not; `/search` only by the county's site; an unknown or
+  switched-off widget is a 404; a provider's admin is refused the builder.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

@@ -1,0 +1,288 @@
+@page "/embed/{Key}"
+@layout Layout.EmbedLayout
+@using BrightTime.Infrastructure.Tenancy
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Integrations.Traffic
+@using BrightTime.Modules.Integrations.Widgets
+@using BrightTime.Modules.Opportunities.Contracts
+@using BrightTime.Modules.Opportunities.Search
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Paging
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.SharedKernel.Text
+@using BrightTime.SharedKernel.Time
+@using BrightTime.Web.Composition
+@using BrightTime.Hosting.Tenancy
+@using Microsoft.AspNetCore.WebUtilities
+@inject IServiceProvider Services
+@inject ITenantContext Tenant
+@inject NavigationManager Navigation
+
+@*
+    A widget (D150), in an iframe on a partner's site: a search with the widget's filters fixed, a
+    curated collection, or one listing. Links open the county's site in a new tab; the search form
+    and its pager stay in the frame. Only the widget's sites may frame it, and only while it and its
+    API client are live; each view is counted under that client.
+*@
+@if (_widget is { } w)
+{
+    <PageTitle>@w.Label</PageTitle>
+
+    <div class="embed-widget" style="@AccentStyle">
+        <h1 class="embed-title" dir="auto">@w.Label</h1>
+
+        @if (w.Kind == WidgetKinds.Search)
+        {
+            <form method="get" action="@($"/embed/{w.Key}")" target="_self" role="search" class="embed-form">
+                @if (Lang is { Length: > 0 })
+                {
+                    <input type="hidden" name="lang" value="@Lang" />
+                }
+                @if (Preview)
+                {
+                    <input type="hidden" name="preview" value="1" />
+                }
+                <div class="field">
+                    <label for="q">@T["finder.field.text"]</label>
+                    <input id="q" name="q" type="search" maxlength="200" value="@Q" />
+                </div>
+                @if (w.Presets.Age is null)
+                {
+                    <div class="field">
+                        <label for="age">@T["finder.field.age"]</label>
+                        <input id="age" name="age" type="number" min="0" max="30" inputmode="numeric" value="@Age"
+                               aria-invalid="@(_errors.ContainsKey("age") ? "true" : null)" aria-describedby="@(_errors.ContainsKey("age") ? "err-age" : null)" />
+                        @if (_errors.TryGetValue("age", out Phrase? ageError))
+                        {
+                            <p class="field-error" id="err-age">@T[ageError]</p>
+                        }
+                    </div>
+                }
+                @if (!w.Presets.FreeOnly)
+                {
+                    <label class="check">
+                        <input type="checkbox" name="free" value="1" checked="@(Free is "1" or "true" or "on")" />
+                        @T["finder.field.free"]
+                    </label>
+                }
+                <div class="actions">
+                    <button type="submit">@T["finder.search"]</button>
+                </div>
+            </form>
+            @if (_errors.TryGetValue("q", out Phrase? textError))
+            {
+                <p class="field-error" role="alert">@T[textError]</p>
+            }
+
+            <section aria-labelledby="embed-results" class="results">
+                <h2 id="embed-results">@T.Format(_page.NextCursor is null && After is null ? "finder.results.count" : "finder.results.showing", ("count", _items.Count))</h2>
+                @Cards(_items, showReasons: true)
+                @if (_page.NextCursor is { } cursor)
+                {
+                    <nav class="pager" aria-label="@T["finder.results.pages"]">
+                        <a rel="next" target="_self" href="@Href(cursor)">@T["finder.results.more"]</a>
+                    </nav>
+                }
+            </section>
+            <p class="embed-more"><a href="@SiteSearchHref">@T["widget.embed.see_all"]</a></p>
+        }
+        else if (w.Kind == WidgetKinds.Collection)
+        {
+            @if (_collection?.Description is { Length: > 0 } description)
+            {
+                <p class="lead" dir="auto">@description</p>
+            }
+            @Cards(_items, showReasons: false)
+            @if (_collection is { } c)
+            {
+                <p class="embed-more"><a href="@($"/collections/{Uri.EscapeDataString(c.Slug)}{LangQuery}")">@T["widget.embed.see_collection"]</a></p>
+            }
+        }
+        else
+        {
+            @Cards(_items, showReasons: false)
+        }
+
+        <p class="embed-credit">@T.Format("widget.embed.from", ("site", Site))</p>
+    </div>
+}
+
+@code {
+    [Parameter] public string Key { get; set; } = string.Empty;
+
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    [SupplyParameterFromQuery(Name = "age")] public string? Age { get; set; }
+
+    [SupplyParameterFromQuery(Name = "free")] public string? Free { get; set; }
+
+    [SupplyParameterFromQuery(Name = "after")] public string? After { get; set; }
+
+    [SupplyParameterFromQuery(Name = "lang")] public string? Lang { get; set; }
+
+    /// <summary>The builder's own preview, which isn't counted as a view.</summary>
+    [SupplyParameterFromQuery(Name = "preview")] public string? PreviewFlag { get; set; }
+
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private WidgetView? _widget;
+    private CollectionView? _collection;
+    private FinderPage _page = FinderPage.Empty;
+    private List<(FinderItem Item, string? Note)> _items = [];
+    private IReadOnlyDictionary<OrganisationId, OrganisationLink> _links = new Dictionary<OrganisationId, OrganisationLink>();
+    private IReadOnlyDictionary<string, Phrase> _errors = new Dictionary<string, Phrase>();
+
+    private bool Preview => PreviewFlag == "1";
+
+    private string AccentStyle => _widget?.Accent is { } accent ? $"--bt-accent: {accent}" : "";
+
+    private string LangQuery => Lang is { Length: > 0 } ? "?lang=" + Uri.EscapeDataString(Lang) : "";
+
+    private string Site => Services.GetService<SiteContext>()?.BaseUrl?.Host ?? HttpContext?.Request.Host.Host ?? "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        WidgetConfigs? widgets = Services.GetService<WidgetConfigs>();
+        _widget = widgets is null || Key.Length != 13 ? null : await widgets.FindLiveAsync(Key);
+        if (_widget is not { } w)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (HttpContext is { } http)
+        {
+            http.Response.Headers.ContentSecurityPolicy = EmbedFraming.For(w.AllowedOrigins);
+        }
+
+        IListingFinder finder = Services.GetRequiredService<IListingFinder>();
+        if (w.Kind == WidgetKinds.Search)
+        {
+            await SearchAsync(w, finder);
+        }
+        else if (w.Kind == WidgetKinds.Collection)
+        {
+            _collection = await Services.GetRequiredService<ICurationQueries>().GetCollectionAsync(w.Presets.Collection ?? "", Tenant.Locale.Code);
+            if (_collection is { } c)
+            {
+                List<Guid> order = [.. c.Entries.Take(PageSize.Max).Select(e => e.ListingId)];
+                FinderPage found = await finder.SearchAsync(new SearchQuery { TenantId = Tenant.TenantId.Value, ListingIds = order, PageSize = new PageSize(PageSize.Max) });
+                Dictionary<Guid, FinderItem> byId = found.Items.ToDictionary(i => i.ListingId.Value);
+                _items = [.. c.Entries.Where(e => byId.ContainsKey(e.ListingId)).Select(e => (byId[e.ListingId], e.CuratorNote))];
+            }
+        }
+        else
+        {
+            ListingDetail? listing = await Services.GetRequiredService<IListingDetails>().GetPublishedAsync(Tenant.TenantId, w.Presets.Listing ?? "", Tenant.Locale.Code);
+            if (listing is not null)
+            {
+                FinderPage found = await finder.SearchAsync(new SearchQuery { TenantId = Tenant.TenantId.Value, ListingIds = [listing.Id.Value], PageSize = new PageSize(1) });
+                _items = [.. found.Items.Select(i => (i, (string?)null))];
+            }
+        }
+
+        _links = await Services.GetRequiredService<IOrganisationProfiles>().GetLinksAsync([.. _items.Select(i => i.Item.OrganisationId)]);
+
+        if (!Preview)
+        {
+            Services.GetService<ApiTrafficCounter>()?.Count(Tenant.TenantId.Value, w.ClientId, Services.GetRequiredService<IClock>().UtcNow, "/embed/{key}", StatusCodes.Status200OK);
+        }
+    }
+
+    private async Task SearchAsync(WidgetView w, IListingFinder finder)
+    {
+        Dictionary<string, string[]> values = new(StringComparer.Ordinal);
+        void Add(string key, string? value)
+        {
+            if (!string.IsNullOrEmpty(value))
+            {
+                values[key] = [value];
+            }
+        }
+
+        Add("q", Q);
+        Add("age", w.Presets.Age is { } fixedAge ? fixedAge.ToString(System.Globalization.CultureInfo.InvariantCulture) : Age);
+        Add("free", w.Presets.FreeOnly ? "1" : Free);
+        Add("after", After);
+        if (w.Presets.Kinds is { Count: > 0 } kinds)
+        {
+            values["kind"] = [.. kinds];
+        }
+
+        FinderRequestParse parse = FinderRequestParser.Parse(values, Tenant.TenantId.Value, Tenant.Locale);
+        _errors = parse.FieldErrors;
+        if (parse.Query is not { } query)
+        {
+            return;
+        }
+
+        if (w.Presets.Categories is { Count: > 0 } categories)
+        {
+            query = query with { AnyFacets = [.. categories.Select(c => "cat:" + c)] };
+        }
+
+        if (w.Presets.Neighbourhood is { } code
+            && (await Services.GetRequiredService<IGeographyQueries>().GetNeighbourhoodListAsync(Tenant.Locale.Code)).FirstOrDefault(n => n.Code == code) is { } hood)
+        {
+            query = query with { AllFacets = [.. query.AllFacets ?? [], ListingFacets.NeighbourhoodToken(hood.Id)] };
+        }
+
+        _page = await finder.SearchAsync(query);
+        _items = [.. _page.Items.Select(i => (i, (string?)null))];
+    }
+
+    /// <summary>The next page, in the frame.</summary>
+    private string Href(string after) => QueryHelpers.AddQueryString($"/embed/{_widget!.Key}", Query(includeAfter: false).Append(new("after", after)));
+
+    /// <summary>The same search on the county's own finder, in a new tab.</summary>
+    private string SiteSearchHref
+    {
+        get
+        {
+            WidgetPresets p = _widget!.Presets;
+            List<KeyValuePair<string, string?>> query = [.. Query(includeAfter: false).Where(q => q.Key != "preview")];
+            query.AddRange((p.Kinds ?? []).Select(k => new KeyValuePair<string, string?>("kind", k)));
+            if (p.Neighbourhood is { } hood)
+            {
+                query.Add(new("hood", hood));
+            }
+
+            return QueryHelpers.AddQueryString("/search", query);
+        }
+    }
+
+    private IEnumerable<KeyValuePair<string, string?>> Query(bool includeAfter)
+    {
+        WidgetPresets p = _widget!.Presets;
+        (string, string?)[] pairs =
+        [
+            ("q", Q),
+            ("age", p.Age?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? Age),
+            ("free", p.FreeOnly ? "1" : Free),
+            ("lang", Lang),
+            ("preview", Preview ? "1" : null),
+            ("after", includeAfter ? After : null),
+        ];
+        return pairs.Where(x => !string.IsNullOrEmpty(x.Item2)).Select(x => new KeyValuePair<string, string?>(x.Item1, x.Item2));
+    }
+
+    private RenderFragment Cards(IReadOnlyList<(FinderItem Item, string? Note)> items, bool showReasons) => __builder =>
+    {
+        if (items.Count == 0)
+        {
+            <p class="empty">@T["finder.results.none"]</p>
+            return;
+        }
+
+        <ol class="listing-list">
+            @foreach ((FinderItem item, string? note) in items)
+            {
+                <li class="listing">
+                    <ListingCard Item="item" Lang="@Lang" ShowReasons="showReasons" ShowDeadline="!showReasons" Note="@note"
+                                 Organisation="@_links.GetValueOrDefault(item.OrganisationId)" />
+                </li>
+            }
+        </ol>
+    };
+}

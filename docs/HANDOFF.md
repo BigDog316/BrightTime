@@ -467,6 +467,15 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   account. Enrollment publishes `FamilyNamesChanged` when a member is added, changed or linked;
   on the worker, Learning makes a shown portfolio private if its name now carries one, and tells
   the young person why.
+- **Widgets for partners' pages** (D150):
+  - Organisers make widgets at **Widgets**: a search with fixed filters, a collection or one
+    listing, with an accent, a language and the sites it may be shown on, under one of their API
+    keys. Each shows its live preview and the snippet a partner pastes.
+  - The widget is the website's `/embed/{key}` page in an iframe: framed only by the county's
+    site and the widget's sites, none of the website's scripts, links opening on the county's
+    site, views counted under its key. `GET /public/widgets/{key}` describes a live one.
+  - Every other website page may now be framed only by the county's site. Rebuild the compose
+    volume: the widget table changed.
 - **Partners' keys for the public API** (D149, M8's first slice):
   - Organisers (and platform admins) make keys at **Public API keys**, shown once and kept as a
     hash; rotate, disable, enable, revoke, all audited.
@@ -653,6 +662,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D149 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01).
+D150 (widgets for partners' pages) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

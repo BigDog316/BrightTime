@@ -37,6 +37,9 @@ var app = builder.Build();
 // client address and scheme rather than the reverse proxy's.
 app.UseClientNetwork();
 
+// Who may frame the site's pages (D150): widgets their partners' sites, everything else only this site.
+app.UseEmbedFraming();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);

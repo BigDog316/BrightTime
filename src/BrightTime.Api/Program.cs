@@ -91,6 +91,7 @@ v1.MapSurveyEndpoints();
 v1.MapSupplyEndpoints();
 v1.MapDashboardEndpoints();
 v1.MapApiClientEndpoints();
+v1.MapWidgetEndpoints();
 v1.MapPaymentEndpoints();
 v1.MapReportEndpoints();
 v1.MapPortfolioEndpoints();

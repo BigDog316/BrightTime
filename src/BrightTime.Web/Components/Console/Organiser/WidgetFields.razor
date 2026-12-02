@@ -1,0 +1,138 @@
+@* What an organiser writes about a widget (D150): whose it is, what it shows, how it looks and where it may be shown. *@
+@using BrightTime.Modules.Integrations.Widgets
+@using BrightTime.Modules.Opportunities.Contracts
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Primitives
+
+<div class="field">
+    <label for="@($"{Prefix}-client")">@T["widget.field.client"]</label>
+    <select id="@($"{Prefix}-client")" name="@($"{Prefix}-client")" required>
+        @foreach (ApiClientSummary c in Clients.Where(c => c.IsLive || c.Id == Widget?.ClientId))
+        {
+            <option value="@c.Id" selected="@(c.Id == Widget?.ClientId)">@c.Name</option>
+        }
+    </select>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-label")">@T["widget.field.label"]</label>
+    <input id="@($"{Prefix}-label")" name="@($"{Prefix}-label")" type="text" maxlength="@WidgetConfigs.MaxLabel" required dir="auto" value="@Widget?.Label"
+           aria-describedby="@($"{Prefix}-label-hint")" />
+    <p id="@($"{Prefix}-label-hint")" class="hint">@T["widget.field.label_hint"]</p>
+</div>
+<fieldset>
+    <legend>@T["widget.field.kind"]</legend>
+    @foreach (string kind in WidgetKinds.Built)
+    {
+        string id = $"{Prefix}-kind-{kind}";
+        <div class="check">
+            <input id="@id" name="@($"{Prefix}-kind")" type="radio" value="@kind" checked="@((Widget?.Kind ?? WidgetKinds.Search) == kind)" />
+            <label for="@id">@T["widget.kind." + kind]</label>
+        </div>
+    }
+</fieldset>
+
+<fieldset>
+    <legend>@T["widget.field.search"]</legend>
+    <p class="hint">@T["widget.field.search_hint"]</p>
+    @if (Categories.Count > 0)
+    {
+        <fieldset>
+            <legend>@T["widget.field.categories"]</legend>
+            @foreach (VocabularyTerm term in Categories)
+            {
+                string id = $"{Prefix}-cat-{term.Code}";
+                <div class="check">
+                    <input id="@id" name="@($"{Prefix}-category")" type="checkbox" value="@term.Code" checked="@(Widget?.Presets.Categories?.Contains(term.Code) == true)" />
+                    <label for="@id">@term.Name</label>
+                </div>
+            }
+        </fieldset>
+    }
+    @if (Neighbourhoods.Count > 0)
+    {
+        <div class="field">
+            <label for="@($"{Prefix}-hood")">@T["widget.field.neighbourhood"]</label>
+            <select id="@($"{Prefix}-hood")" name="@($"{Prefix}-hood")">
+                <option value="">@T["finder.field.anywhere"]</option>
+                @foreach (NeighbourhoodEntry n in Neighbourhoods)
+                {
+                    <option value="@n.Code" selected="@(n.Code == Widget?.Presets.Neighbourhood)">@n.Name</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="field">
+        <label for="@($"{Prefix}-age")">@T["widget.field.age"]</label>
+        <input id="@($"{Prefix}-age")" name="@($"{Prefix}-age")" type="number" min="@WidgetConfigs.MinAge" max="@WidgetConfigs.MaxAge" inputmode="numeric" value="@Widget?.Presets.Age" />
+    </div>
+    <div class="check">
+        <input id="@($"{Prefix}-free")" name="@($"{Prefix}-free")" type="checkbox" value="1" checked="@(Widget?.Presets.FreeOnly == true)" />
+        <label for="@($"{Prefix}-free")">@T["widget.field.free"]</label>
+    </div>
+    <fieldset>
+        <legend>@T["widget.field.kinds"]</legend>
+        @foreach (string kind in WidgetConfigs.ListingKinds)
+        {
+            string id = $"{Prefix}-lk-{kind}";
+            <div class="check">
+                <input id="@id" name="@($"{Prefix}-listing-kind")" type="checkbox" value="@kind" checked="@(Widget?.Presets.Kinds?.Contains(kind) == true)" />
+                <label for="@id">@T["finder.kind_filter." + kind]</label>
+            </div>
+        }
+    </fieldset>
+</fieldset>
+
+<div class="field">
+    <label for="@($"{Prefix}-collection")">@T["widget.field.collection"]</label>
+    <select id="@($"{Prefix}-collection")" name="@($"{Prefix}-collection")">
+        <option value="">@T["widget.field.none"]</option>
+        @foreach (CollectionSummary c in Collections)
+        {
+            <option value="@c.Slug" selected="@(c.Slug == Widget?.Presets.Collection)">@c.Title</option>
+        }
+    </select>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-listing")">@T["widget.field.listing"]</label>
+    <input id="@($"{Prefix}-listing")" name="@($"{Prefix}-listing")" type="text" maxlength="@Slug.MaxLength" dir="ltr" value="@Widget?.Presets.Listing"
+           aria-describedby="@($"{Prefix}-listing-hint")" />
+    <p id="@($"{Prefix}-listing-hint")" class="hint">@T["widget.field.listing_hint"]</p>
+</div>
+
+<div class="field">
+    <label for="@($"{Prefix}-accent")">@T["widget.field.accent"]</label>
+    <input id="@($"{Prefix}-accent")" name="@($"{Prefix}-accent")" type="text" maxlength="7" dir="ltr" pattern="#[0-9a-fA-F]{6}" value="@Widget?.Accent"
+           aria-describedby="@($"{Prefix}-accent-hint")" />
+    <p id="@($"{Prefix}-accent-hint")" class="hint">@T["widget.field.accent_hint"]</p>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-locale")">@T["widget.field.locale"]</label>
+    <select id="@($"{Prefix}-locale")" name="@($"{Prefix}-locale")">
+        <option value="">@T["widget.field.locale_reader"]</option>
+        @foreach (Locale l in Locale.Supported)
+        {
+            <option value="@l.Code" lang="@l.Code" selected="@(l.Code == Widget?.Locale)">@l.NativeName</option>
+        }
+    </select>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-origins")">@T["widget.field.origins"]</label>
+    <textarea id="@($"{Prefix}-origins")" name="@($"{Prefix}-origins")" rows="3" dir="ltr" required aria-describedby="@($"{Prefix}-origins-hint")">@(Widget is null ? "" : string.Join("\n", Widget.AllowedOrigins))</textarea>
+    <p id="@($"{Prefix}-origins-hint")" class="hint">@T.Format("widget.field.origins_hint", ("max", WidgetConfigs.MaxOrigins))</p>
+</div>
+
+@code {
+    /// <summary>Prefixes every field's name and id, so several forms can share a page.</summary>
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+
+    /// <summary>The widget being changed, or null for a new one.</summary>
+    [Parameter] public WidgetView? Widget { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<ApiClientSummary> Clients { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<VocabularyTerm> Categories { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<NeighbourhoodEntry> Neighbourhoods { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<CollectionSummary> Collections { get; set; } = [];
+}

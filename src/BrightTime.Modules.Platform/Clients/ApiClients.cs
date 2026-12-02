@@ -2,9 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using BrightTime.Infrastructure.Auditing;
 using BrightTime.Infrastructure.Tenancy;
+using BrightTime.Modules.Platform.Contracts;
 using BrightTime.Modules.Platform.Persistence;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
+using BrightTime.SharedKernel.Text;
 using BrightTime.SharedKernel.Time;
 using Microsoft.EntityFrameworkCore;
 
@@ -51,7 +53,7 @@ public sealed record ApiClientRecord(
 /// the secret's SHA-256 is kept. Rotating issues a new key and the old one stops; disabling stops it
 /// until enabled again; revoking stops it for good. Every change is audited.
 /// </summary>
-public sealed class ApiClients(PlatformDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock)
+public sealed class ApiClients(PlatformDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock) : IApiClientDirectory
 {
     public const string Created = "platform.api_client.created";
     public const string Changed = "platform.api_client.changed";
@@ -204,6 +206,14 @@ public sealed class ApiClients(PlatformDbContext db, ITenantContext tenant, Audi
             : null;
     }
 
+    public async Task<IReadOnlyList<ApiClientSummary>> ListClientsAsync(CancellationToken cancellationToken = default) =>
+        [.. (await ListAsync(cancellationToken).ConfigureAwait(false)).Select(Summary)];
+
+    public async Task<ApiClientSummary?> FindClientAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await FindAsync(id, cancellationToken).ConfigureAwait(false) is { } found ? Summary(found) : null;
+
+    private static ApiClientSummary Summary(ApiClientView c) => new(c.Id, c.Name, c.ClientId, c.IsEnabled && c.RevokedAt is null);
+
     public async Task<ApiClientView?> FindAsync(Guid id, CancellationToken cancellationToken = default)
     {
         ApiClientRecord? found = await db.InTransactionAsync(ct =>
@@ -259,17 +269,7 @@ public sealed class ApiClients(PlatformDbContext db, ITenantContext tenant, Audi
     }
 
     /// <summary>An origin as browsers send it: scheme, host and port, lowercase, no path; https, or http for localhost.</summary>
-    public static string? Origin(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        if (!Uri.TryCreate(text.Trim(), UriKind.Absolute, out Uri? uri) || uri.AbsolutePath != "/" || uri.Query.Length > 0 || uri.Fragment.Length > 0
-            || !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
-        {
-            return null;
-        }
-
-        return uri.GetLeftPart(UriPartial.Authority).ToLowerInvariant();
-    }
+    public static string? Origin(string text) => WebOrigin.Normalise(text);
 
     private static string[] Origins(IReadOnlyList<string>? origins) =>
         [.. (origins ?? []).Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => Origin(o)!).Distinct(StringComparer.Ordinal)];

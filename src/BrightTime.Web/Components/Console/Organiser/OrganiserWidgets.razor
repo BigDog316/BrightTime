@@ -1,0 +1,182 @@
+@page "/organiser/widgets"
+@using BrightTime.Hosting.Tenancy
+@using BrightTime.Modules.Integrations.Widgets
+@using BrightTime.Modules.Opportunities.Contracts
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.ApiClientsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    The widget builder (D150): widgets partners put on their own pages, each belonging to a public
+    API client. Each shows its live preview (the saved widget, as a partner's page would) and the
+    snippet to copy.
+*@
+<PageTitle>@T["widget.title"] · BrightTime</PageTitle>
+
+<h1>@T["widget.title"]</h1>
+<p class="hint">@T["widget.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is { Length: > 0 } && T.Has("widget.done." + Done))
+    {
+        <p class="notice success" role="status">@T["widget.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    @if (!_clients.Any(c => c.IsLive))
+    {
+        <p>@T["widget.no_clients"] <a href="/organiser/api-clients">@T["widget.no_clients_link"]</a></p>
+    }
+
+    <h2>@T["widget.list.heading"]</h2>
+    @if (_widgets.Count == 0)
+    {
+        <p>@T["widget.none"]</p>
+    }
+    @foreach (WidgetView w in _widgets)
+    {
+        Guid id = w.Id;
+        <article class="widget" aria-labelledby="@($"w-{id}")">
+            <h3 id="@($"w-{id}")"><span dir="auto">@w.Label</span> · @T["widget.kind." + w.Kind] · @T["widget.state." + State(w)]</h3>
+            <p>@T.Format("widget.belongs", ("client", w.ClientName)) · @T["widget.shown_on"] <span dir="ltr">@string.Join(", ", w.AllowedOrigins)</span></p>
+            @if (!w.ClientLive)
+            {
+                <p class="notice">@T["widget.client_off"]</p>
+            }
+
+            <h4>@T["widget.preview"]</h4>
+            <iframe class="widget-preview" src="@PreviewSrc(w)" title="@T.Format("widget.preview_of", ("label", w.Label))" loading="lazy"></iframe>
+
+            <p><label for="@($"snippet-{id}")">@T["widget.snippet"]</label></p>
+            <textarea id="@($"snippet-{id}")" class="widget-snippet" rows="4" readonly dir="ltr" spellcheck="false" aria-describedby="@($"snippet-hint-{id}")">@Snippet(w)</textarea>
+            <p id="@($"snippet-hint-{id}")" class="hint">@T["widget.snippet_hint"]</p>
+
+            <form method="post" @formname="@("enable-" + id)" @onsubmit="() => SetEnabledAsync(id, !w.IsEnabled)" class="inline-form">
+                <AntiforgeryToken />
+                <button type="submit" class="secondary-button">@T[w.IsEnabled ? "widget.disable" : "widget.enable"]</button>
+            </form>
+            <details>
+                <summary>@T["widget.change"]</summary>
+                <form method="post" @formname="@("save-" + id)" @onsubmit="() => SaveAsync(id)">
+                    <AntiforgeryToken />
+                    <WidgetFields Prefix="@($"s{id:N}")" Widget="w" Clients="_clients" Categories="_categories" Neighbourhoods="_hoods" Collections="_collections" />
+                    <button type="submit">@T["widget.save"]</button>
+                </form>
+            </details>
+        </article>
+    }
+
+    @if (_clients.Any(c => c.IsLive))
+    {
+        <h2 id="new-widget">@T["widget.new.heading"]</h2>
+        <form method="post" @formname="create" @onsubmit="CreateAsync" aria-labelledby="new-widget">
+            <AntiforgeryToken />
+            <WidgetFields Prefix="new" Clients="_clients" Categories="_categories" Neighbourhoods="_hoods" Collections="_collections" />
+            <button type="submit">@T["widget.new.submit"]</button>
+        </form>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<WidgetView> _widgets = [];
+    private IReadOnlyList<ApiClientSummary> _clients = [];
+    private IReadOnlyList<VocabularyTerm> _categories = [];
+    private IReadOnlyList<NeighbourhoodEntry> _hoods = [];
+    private IReadOnlyList<CollectionSummary> _collections = [];
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        string locale = T.Locale.Code;
+        _widgets = await Get<WidgetConfigs>().ListAsync();
+        _clients = await Get<IApiClientDirectory>().ListClientsAsync();
+        _categories = await Get<ITaxonomyQueries>().GetVocabularyAsync("category", locale);
+        _hoods = await Get<IGeographyQueries>().GetNeighbourhoodListAsync(locale);
+        _collections = await Get<ICurationQueries>().ListCollectionsAsync(locale, featuredOnly: false);
+    }
+
+    private static string State(WidgetView w) => w.IsEnabled && w.ClientLive ? "live" : "off";
+
+    private Uri Base => Get<SiteContext>().BaseUrl ?? new Uri($"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}/");
+
+    private static string LangQuery(WidgetView w, char lead) => w.Locale is { } l ? $"{lead}lang={Uri.EscapeDataString(l)}" : "";
+
+    private static string PreviewSrc(WidgetView w) => $"/embed/{w.Key}?preview=1{LangQuery(w, '&')}";
+
+    /// <summary>What a partner pastes: the iframe, and the script that fits it to the widget's height.</summary>
+    private string Snippet(WidgetView w)
+    {
+        string frame = new Uri(Base, $"/embed/{w.Key}{LangQuery(w, '?')}").ToString();
+        string script = new Uri(Base, "/embed.js").ToString();
+        string title = System.Net.WebUtility.HtmlEncode(w.Label);
+        return $"<iframe src=\"{frame}\" title=\"{title}\" data-brighttime-widget loading=\"lazy\" style=\"width:100%;height:600px;border:0\"></iframe>\n"
+            + $"<script src=\"{script}\" async></script>";
+    }
+
+    private WidgetInput Input(string prefix)
+    {
+        IFormCollection form = HttpContext.Request.Form;
+        string Value(string name) => form[prefix + "-" + name].ToString();
+        int? age = int.TryParse(Value("age"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int a) ? a : null;
+        string kind = Value("kind");
+        WidgetPresets presets = new(
+            [.. form[prefix + "-category"].Where(s => s is not null).Select(s => s!)],
+            Value("hood") is { Length: > 0 } hood ? hood : null,
+            age,
+            Value("free") == "1",
+            [.. form[prefix + "-listing-kind"].Where(s => s is not null).Select(s => s!)],
+            Value("collection") is { Length: > 0 } collection ? collection : null,
+            Value("listing") is { Length: > 0 } listing ? listing : null);
+        return new WidgetInput(
+            Guid.TryParse(Value("client"), out Guid client) ? client : null,
+            Value("label"),
+            kind,
+            presets,
+            Value("accent"),
+            Value("locale"),
+            Value("origins").Split(['\n', '\r', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    private async Task CreateAsync()
+    {
+        Result<WidgetView> made = await Get<WidgetConfigs>().CreateAsync(Input("new"), Actor);
+        await FinishAsync(made.IsSuccess ? Result.Success() : Result.Failure(made.Error!), "created");
+    }
+
+    private async Task SaveAsync(Guid id) => await FinishAsync(await Get<WidgetConfigs>().SaveAsync(id, Input($"s{id:N}")), "saved");
+
+    private async Task SetEnabledAsync(Guid id, bool enabled) => await FinishAsync(await Get<WidgetConfigs>().SetEnabledAsync(id, enabled), enabled ? "enabled" : "disabled");
+
+    private async Task FinishAsync(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/widgets?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+        await LoadAsync();
+    }
+}

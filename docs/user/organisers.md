@@ -415,6 +415,24 @@ get their own limit and you see their traffic.
 - The table shows each key's last 24 hours: calls, those refused, those over its limit, and the
   last call, and calls made without a key. Every change to a key is in the audit log.
 
+## Widgets
+
+A widget puts the county's programs on a partner's own page: **Widgets** makes them.
+
+- **Make a widget**: which API key it belongs to (its views are counted under that key), a title,
+  and what it shows:
+  - **a search**, with what's fixed for everyone who uses it: categories, a neighbourhood, an
+    age, free ones only, kinds of listing. Readers can still type words, and give an age or ask
+    for free ones if you don't fix them;
+  - **a collection**, or **one listing** (what follows /listings/ in its address).
+- **How it looks**: an accent colour for links and buttons, dark enough to read against white
+  (the page says so if it isn't), and a language, or the reader's own.
+- **Where it may be shown**: the partner's sites, like https://library.example.org. Any other site
+  gets an empty frame.
+- Each widget shows a **preview**, as a partner's page would, and the **snippet** to give the
+  partner. They paste it where the widget should go; links in it open the county's site.
+- **Switch off** a widget to empty it on every page; disabling or revoking its key does the same.
+
 ## Supply and need
 
 **Supply and need** shows where the county has fewest places for young people. For each

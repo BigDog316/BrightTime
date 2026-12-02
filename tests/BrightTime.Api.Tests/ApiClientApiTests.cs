@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BrightTime.Api.Public;
+using BrightTime.Modules.Integrations.Traffic;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 

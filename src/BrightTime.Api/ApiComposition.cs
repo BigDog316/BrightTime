@@ -167,12 +167,11 @@ public static class ApiComposition
 
         // Partners' keys on the public API and its request counts (D149).
         services.AddScoped<BrightTime.Modules.Platform.Clients.ApiClients>();
+        services.AddScoped<BrightTime.Modules.Platform.Contracts.IApiClientDirectory>(sp => sp.GetRequiredService<BrightTime.Modules.Platform.Clients.ApiClients>());
         services.AddBrightTimeDbContext<BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext>(app,
             BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.SchemaName, BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Integrations.IntegrationsServices.AddIntegrations(services);
-        services.AddSingleton<ApiTrafficCounter>();
-        services.AddSingleton<ApiTrafficFlusher>();
-        services.AddHostedService(sp => sp.GetRequiredService<ApiTrafficFlusher>());
+        BrightTime.Modules.Integrations.IntegrationsServices.AddApiTraffic(services);
         services.AddScoped<Me.RecordLog>();
         services.AddScoped<Me.Schedule>();
 

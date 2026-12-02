@@ -1,35 +1,57 @@
 @using BrightTime.Infrastructure.Tenancy
 @inject ITenantContext Tenant
 <!DOCTYPE html>
-<html lang="@Tenant.Locale.Code" dir="@Tenant.Locale.Direction">
+@* A widget (D150) is always light, whatever the partner's page or the reader's setting: its accent is checked against white. *@
+<html lang="@Tenant.Locale.Code" dir="@Tenant.Locale.Direction" data-theme="@(IsEmbed ? "light" : null)">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <base href="/" />
-    <ResourcePreloader />
+    @* In a widget, links open the county's site in a new tab; its own form and pager say _self. *@
+    <base href="/" target="@(IsEmbed ? "_blank" : null)" />
+    @* A widget loads no framework script, so it needs neither the preloads nor the import map that name them. *@
+    @if (!IsEmbed)
+    {
+        <ResourcePreloader />
+    }
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["BrightTime.Web.styles.css"]" />
-    <ImportMap />
+    @if (!IsEmbed)
+    {
+        <ImportMap />
+    }
     <HeadOutlet />
 </head>
 
 <body>
     <Routes />
-    @* The passkey script's messages, in the page's language. Serialised, so it is data, never markup. *@
-    <script type="application/json" id="passkey-text">@((MarkupString)PasskeyText)</script>
-    <ReconnectModal />
-    <script src="@Assets["passkeys.js"]"></script>
-    <script src="@Assets["_framework/blazor.web.js"]"></script>
-    @* After blazor.web.js, which defines Blazor: focus after in-page navigations (focus.js). *@
-    <script src="@Assets["focus.js"]"></script>
-    @* The consent link page: carries the token from the link's fragment to its form (consent-link.js). *@
-    <script src="@Assets["consent-link.js"]"></script>
+    @if (IsEmbed)
+    {
+        @* A widget needs no sign-in, passkeys or live connection: only telling its frame how tall it is. *@
+        <script src="@Assets["embed-frame.js"]"></script>
+    }
+    else
+    {
+        @* The passkey script's messages, in the page's language. Serialised, so it is data, never markup. *@
+        <script type="application/json" id="passkey-text">@((MarkupString)PasskeyText)</script>
+        <ReconnectModal />
+        <script src="@Assets["passkeys.js"]"></script>
+        <script src="@Assets["_framework/blazor.web.js"]"></script>
+        @* After blazor.web.js, which defines Blazor: focus after in-page navigations (focus.js). *@
+        <script src="@Assets["focus.js"]"></script>
+        @* The consent link page: carries the token from the link's fragment to its form (consent-link.js). *@
+        <script src="@Assets["consent-link.js"]"></script>
+    }
 </body>
 
 </html>
 
 @code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    /// <summary>A widget's page (D150), shown in an iframe on a partner's site.</summary>
+    private bool IsEmbed => HttpContext?.Request.Path.StartsWithSegments(BrightTime.Web.Composition.EmbedFraming.Path, StringComparison.OrdinalIgnoreCase) == true;
+
     /// <summary>JSON with HTML-sensitive characters escaped (System.Text.Json's default encoder), so it cannot close the script element.</summary>
     private string PasskeyText => System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
     {

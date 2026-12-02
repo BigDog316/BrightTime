@@ -125,7 +125,12 @@ create table widget_config (
   allowed_origins text[] not null default '{}',
   is_enabled    boolean not null default true,
   created_at    timestamptz not null default now(),
+  -- D150: who made it and when it last changed.
+  created_by    uuid,
+  updated_at    timestamptz not null default now(),
   constraint ux_widget_key unique (tenant_id, widget_key),
+  constraint ck_widget_key check (widget_key ~ '^w[0-9a-f]{12}$'),
+  constraint ck_widget_label check (length(btrim(label)) between 1 and 120),
   constraint ck_widget_kind check (widget_kind in ('search','collection','map','calendar','single_listing')),
   constraint ck_widget_origins check (cardinality(allowed_origins) > 0)
 );

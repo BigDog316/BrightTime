@@ -1401,3 +1401,52 @@ svg.bar {
 svg.bar rect {
     fill: var(--bt-accent);
 }
+
+/* ---- Widgets (D150) ---------------------------------------------------- */
+/* In a partner's iframe: no site chrome, a 16px gutter, the widget's accent on links and buttons. */
+
+main.embed {
+    max-width: none;
+    margin: 0;
+    padding: 16px;
+}
+
+.embed-title {
+    font-size: 1.375rem;
+    margin: 0 0 12px;
+}
+
+.embed-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: end;
+    margin-bottom: 16px;
+}
+
+.embed-form .field {
+    margin: 0;
+}
+
+.embed-more,
+.embed-credit {
+    margin-top: 16px;
+}
+
+.embed-credit {
+    color: var(--bt-muted);
+    font-size: 0.875rem;
+}
+
+.widget-preview {
+    width: 100%;
+    height: 560px;
+    border: 1px solid var(--bt-line);
+    border-radius: 8px;
+}
+
+.widget-snippet {
+    width: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875rem;
+}

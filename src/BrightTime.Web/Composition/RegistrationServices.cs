@@ -83,6 +83,9 @@ public static class RegistrationServices
         services.AddBrightTimeDbContext<BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext>(connection,
             BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.SchemaName, BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Integrations.IntegrationsServices.AddIntegrations(services);
+        // Widget views are counted under their client, as the API's calls are (D150).
+        BrightTime.Modules.Integrations.IntegrationsServices.AddApiTraffic(services);
+        services.AddScoped<BrightTime.Modules.Platform.Contracts.IApiClientDirectory>(sp => sp.GetRequiredService<BrightTime.Modules.Platform.Clients.ApiClients>());
         return services;
     }
 }

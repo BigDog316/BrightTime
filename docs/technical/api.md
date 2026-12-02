@@ -123,6 +123,7 @@ sites refuses a call from a browser on another (`Origin`): 403 `api_client.origi
 | `GET /public/badges/{slug}` | A credential's standing (`valid`, `expired`, `revoked`), with the credential and its JWT. `no-store`, `noindex` |
 | `GET /public/badges/{slug}/ob2` | The OB 2.0 hosted assertion, or `410 Gone` with `revoked: true` and the reason |
 | `GET /public/playlists`, `GET /public/playlists/{slug}` | Published playlists: steps, estimated hours, the badge at the end, and any badge needed to start (D67). A step to attend names its activity: `listingTitle`, and `listingSlug` while it's published (D79) |
+| `GET /public/widgets/{key}` | A live widget (D150), anonymous or with any key: `key`, `label`, `kind` (`search`, `collection`, `single_listing`), `presets` (`categories`, `neighbourhood`, `age`, `freeOnly`, `kinds`, `collection`, `listing`), `accent`, `locale`, and the website's `embedUrl` and `scriptUrl`. A widget that's off, unknown or under a disabled or revoked key is a 404 |
 | `GET /terms` | The current terms of use, with their hash |
 
 ## Your account
@@ -386,5 +387,7 @@ Organisations' listings, sites, staff and profile are managed in the web console
 | `POST /organiser/api-clients` | `{ name, contactEmail, scopes, ratePerMinute, allowedOrigins }` → 201 `{ client, key }`, the only time the key is shown (`no-store`). `PUT /{id}` changes the same fields; the key stays |
 | `POST /organiser/api-clients/{id}/rotate` | A new key, `{ client, key }`; the old one stops at once |
 | `POST /organiser/api-clients/{id}/disable`, `/enable`, `/revoke` | Stops a key until enabled; starts it again; stops it for good (`api_client.revoked` after) |
+| `GET /organiser/widgets` | With `api_clients.manage` (D150): each widget (`id`, `key`, `clientId`, `clientName`, `clientLive`, `label`, `kind`, `presets`, `accent`, `locale`, `allowedOrigins`, `isEnabled`, `createdAt`) |
+| `POST /organiser/widgets` | `{ clientId, label, kind, presets, accent, locale, allowedOrigins }` → 201, the widget. `PUT /{id}` changes the same fields; `POST /{id}/disable` and `/enable` switch it off and on. Refusals are `widget.*`: `client` (not a live key), `categories`, `neighbourhood`, `age`, `kinds`, `collection`, `listing`, `accent`, `accent_contrast` (with `ratio`), `locale`, `origins` |
 | `POST /organiser/guardian-links/{id}/attest` | A network organiser confirms a signed consent form (`consent.attest_signed_form`) |
 | `POST /webhooks/payments/{provider}` | The payment provider's webhook (`stripe`). Believed only by its signature; applied by the worker |

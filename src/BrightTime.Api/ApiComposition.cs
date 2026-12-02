@@ -233,6 +233,10 @@ public static class ApiComposition
 
         AddTokens(services, configuration, environment);
 
+        // A county's August opening queues its application writes rather than exhausting the pool (D155).
+        services.AddSingleton(_ => new Applications.RegistrationAdmission(
+            configuration.GetSection(Applications.RegistrationAdmissionOptions.SectionName).Get<Applications.RegistrationAdmissionOptions>() ?? new()));
+
         int publicPerMinute = Math.Max(1, configuration.GetValue("Api:PublicRequestsPerMinute", 300));
         int perMinute = Math.Max(1, configuration.GetValue("Auth:SignInAttemptsPerMinute", 10));
         int reportsPerHour = Math.Max(1, configuration.GetValue("Moderation:PublicReportsPerHour", 10));

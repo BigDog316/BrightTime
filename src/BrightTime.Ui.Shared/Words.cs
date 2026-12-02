@@ -47,6 +47,7 @@ public static class Words
             { Status: 401 } => t["app.error.signed_out"],
             { Status: 429 } => t["app.error.too_many"],
             { Code: ApiProblem.UnclearedCode } => Uncleared(t, problem),
+            { Code: ApiProblem.RegistrationBusyCode } => t.Format("error.registration.busy", ("seconds", problem.RetryAfter(15))),
             { Code: { } code } when t.Has("error." + code) => t["error." + code],
             _ => t["site.error.body"],
         };

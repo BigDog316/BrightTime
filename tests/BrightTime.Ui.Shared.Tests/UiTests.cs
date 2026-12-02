@@ -106,6 +106,32 @@ public sealed class UiTests
     }
 
     [Fact]
+    public async Task A_busy_opening_says_the_answers_are_kept_and_when_to_try_again()
+    {
+        const string Application = "0b0b0000-0000-0000-0000-00000000000b";
+        using FakeApi api = new FakeApi()
+            .Json(HttpMethod.Get, "public/tenant", FakeApi.Tenant)
+            .Json(HttpMethod.Post, "auth/token", FakeApi.Tokens)
+            .Json(HttpMethod.Get, "me", FakeApi.Me("adult"))
+            .Json(HttpMethod.Get, "me/capabilities", FakeApi.Capabilities)
+            .Json(HttpMethod.Post, $"applications/{Application}/submit", """
+                {"type":"urn:brighttime:problem:registration.busy","title":"English title","status":503,"retryAfter":20,"traceId":"00-abc"}
+                """, HttpStatusCode.ServiceUnavailable);
+        await using ServiceProvider app = api.Services();
+        await app.GetRequiredService<AppState>().StartAsync(Ct);
+        (await app.GetRequiredService<AppSession>().SignInAsync("family@example.net", "pw", Ct)).ShouldBeNull();
+        Text t = app.GetRequiredService<Text>();
+
+        ApiProblem problem = (await app.GetRequiredService<BrightTimeApi>().SubmitApplicationAsync(Guid.Parse(Application), [], null, Ct)).Problem.ShouldNotBeNull();
+        problem.Code.ShouldBe(ApiProblem.RegistrationBusyCode);
+        problem.RetryAfter(15).ShouldBe(20);
+        Words.Problem(t, problem).ShouldBe("Lots of families are applying right now. Your answers are kept; try again in 20 seconds.");
+
+        // An older server's problem without the seconds still says something sensible.
+        Words.Problem(t, new ApiProblem("urn:brighttime:problem:registration.busy", null, 503)).ShouldEndWith("try again in 15 seconds.");
+    }
+
+    [Fact]
     public async Task Only_a_refused_password_reads_as_a_wrong_password()
     {
         using FakeApi api = new FakeApi().Json(HttpMethod.Get, "public/tenant", FakeApi.Tenant);

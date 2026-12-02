@@ -42,13 +42,15 @@ public static class ApplicationEndpoints
         applications.MapPost("/{id:guid}/offer/accept", TakeOfferAsync).Changes().Produces<ApplicationView>();
         applications.MapPost("/{id:guid}/offer/decline", DeclineOfferAsync).Changes();
         applications.MapGet("/{id:guid}/waivers", WaiversAsync).Reads().Produces<IReadOnlyList<ApplicationWaiver>>();
-        applications.MapPost("/{id:guid}/waivers/{waiverId:guid}/sign", SignAsync).Changes().Produces<SignatureView>();
+        applications.MapPost("/{id:guid}/waivers/{waiverId:guid}/sign", SignAsync).Changes(Waivers.SignedAction).Produces<SignatureView>();
         return api;
     }
 
     private static RouteHandlerBuilder Reads(this RouteHandlerBuilder builder) => builder.WithMetadata(new YouthRecordAttribute(Modules.Enrollment.Applications.Applications.Read));
 
-    private static RouteHandlerBuilder Changes(this RouteHandlerBuilder builder) => builder.WithMetadata(new YouthRecordAttribute(Modules.Enrollment.Applications.Applications.Changed));
+    /// <summary>A write: audited, and admitted a few at a time when a county's families all apply at once (D155).</summary>
+    private static RouteHandlerBuilder Changes(this RouteHandlerBuilder builder, string action = Modules.Enrollment.Applications.Applications.Changed) =>
+        builder.WithMetadata(new YouthRecordAttribute(Modules.Enrollment.Applications.Applications.Changed)).Admitted(action);
 
     private static async Task<IResult> CreateAsync(NewApplicationRequest body, HttpRequest request, ClaimsPrincipal user, Modules.Enrollment.Applications.Applications applications, AuditTrail audit, CancellationToken ct)
     {

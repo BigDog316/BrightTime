@@ -6,6 +6,8 @@
 - [Health and the worker](#health-and-the-worker)
 - [Keys](#keys)
 - [Backups and restores](#backups-and-restores)
+- [Load testing](#load-testing)
+- [Connection budget](#connection-budget)
 - [Payments](#payments)
 - [Push notifications](#push-notifications)
 - [Mail](#mail)
@@ -192,6 +194,110 @@ PostGIS. Run it by hand from the repository root; `DRILL_PULL=never` uses only i
 already has. On a laptop the restore takes about 5 seconds for the seed's 24,000 rows; time a
 restore of production's size before relying on a recovery time.
 
+## Load testing
+
+`tools/BrightTime.Load` (D155) is a console tool with plain HttpClient and no packages. It runs
+two kinds of test; `dotnet run --project tools/BrightTime.Load -c Release -- help` lists the options. It
+exits 0 when the run met its thresholds, 1 when it didn't, and 2 for a usage mistake.
+
+**`finder`: people searching at once.** `--users` requests are in flight at all times. Each one
+starts the next as it ends, for `--duration` seconds after `--warmup` seconds of ramping up, which
+isn't counted.
+- With `--web`, it requests the website's `/search`, with a random mix of words (including a
+  misspelling), kind, age, free and sort, and `/listings/{slug}`.
+- With `--api`, it requests the public API's `/api/v1/public/listings` and `/listings/{slug}`.
+
+It reports p50, p95, p99 and maximum latency, requests per second, failures (5xx or no answer)
+and 429s for each kind. The run fails when any kind's p95 or p99 is over `--p95-ms` (1000) or
+`--p99-ms` (3000), when more than `--max-errors` (0.1%) failed, or when anything was rate limited.
+A 429 means the run measured the limiter, not the service.
+- Anonymous API calls are limited to `Api:PublicRequestsPerMinute` per network. Raise that for
+  the run, or send a partner `--api-key` with a high enough rate.
+- The website's pages aren't rate limited.
+
+**`opening`: the August opening.** `--tokens` is a file with one line per family:
+`<access token>,<member id>[,<listing id>]`. Every family applies at once, or spread over
+`--spread` seconds, with its own Idempotency-Key. When told the county is busy, it waits for
+`Retry-After` (give or take half) and tries again. The run fails when any family gets another
+error, or hasn't got through after `--give-up` seconds. Afterwards, check that each member has
+exactly one application.
+
+**Running it on staging.** The expected peak is 200 searches at once for a county of about
+250,000, in the evening after the registration emails go out, so 50 times that is 10,000.
+- One machine won't hold 10,000 connections well. Run several copies, each with a share of
+  `--users`, from machines near the staging network.
+- Size the database pools first (below).
+- Watch `pg_stat_activity` and the hosts' CPU while it runs, and the
+  `brighttime.registration.running`, `.waiting` and `.refused` meters during an opening.
+- `--connect <ip>` sends every connection to one address while keeping the URL's name, for TLS
+  and the tenant, like curl's `--resolve`. Use it to test one server behind the load balancer,
+  or `kettle.localhost` on Windows, which doesn't resolve it.
+
+**A laptop baseline.** Measured on 2026-12-02. Load tool, Release hosts and the scratch database
+were all on one laptop, so these numbers are a floor and not a capacity:
+
+| Run | Requests a second | Search p50 / p95 | Listing page p50 / p95 | Errors |
+|---|---|---|---|---|
+| `finder`, 20 users | 324 | 34 / 47 ms | 107 / 142 ms | 0 |
+| `finder`, 200 users | 482 | 202 / 256 ms | 788 / 912 ms | 0 |
+
+A listing page costs about three times a search.
+
+The `opening` run had 400 families, against a gate of 8 running, 32 waiting, a 5-second wait and
+a 3-second Retry-After:
+- every family got through, with one application each;
+- 360 families were told "busy" 486 times;
+- they got through at p50 4.4 s, p95 8.2 s, at most 9.1 s, in at most 4 tries.
+
+**Don't load-test the compose stack.** It runs in Development, which logs every SQL command to
+the container's console, and under load that console serialises requests. At 20 users it
+stalled for seconds.
+
+## Connection budget
+
+A surge fills every connection pool. Whether it then queues or fails depends on whether the
+pools fit in the database.
+- When an Npgsql pool is full, the next request waits up to the connection string's `Timeout`
+  (15 seconds) for a connection. That shows up as latency.
+- When the server itself is out of connections, Postgres refuses the request (`53300`) and the
+  family gets an error.
+
+Without a budget, the opening run above gave 8 families of 200 a 500. Every pool had grown to its
+default of 100, and together they passed the server's 300.
+
+**Count the pools, not the connection strings.** Each process makes two pools from each
+connection string it uses: Entity Framework's, and the `NpgsqlDataSource` for the same string.
+Each pool can grow to `Maximum Pool Size`, and the default is 100. So each pool can hold:
+
+| Host | Connection string | Pools | Used by |
+|---|---|---|---|
+| Api | `ConnectionStrings:App` | 2 | Module contexts, the audit trail and health |
+| Api | `ConnectionStrings:Auth` | 2 | Every signed-in request, to load its principal |
+| Web | `Finder:ConnectionString` | 2 | Pages and search |
+| Web | `Auth:ConnectionString` | 2 | Sign-in and the console's principal |
+| Jobs | `ConnectionStrings:Jobs` | 1 | The worker |
+
+Set `Maximum Pool Size` on every connection string so that 2 × size, summed over every host,
+every connection string and every instance, stays under the server's `max_connections`. Leave
+some for migrations, backups (`pg_basebackup` takes two) and people.
+
+A sketch for one instance of each host, on a server with `max_connections = 200`:
+
+| Connection string | `Maximum Pool Size` | Connections at most |
+|---|---|---|
+| Api App | 25 | 50 |
+| Api Auth | 15 | 30 |
+| Web Finder | 25 | 50 |
+| Web Auth | 5 | 10 |
+| Jobs | 20 | 20 |
+| **Total** | | **160** |
+
+That leaves 40 for everything else. Halve the sizes for two instances of a host.
+
+Keep `Registration:Admission:Concurrent` below the API's App pool size, so application writes
+leave connections for reads. The opening run above passed with the API's pools at 20: at most 40
+app and 20 auth connections, against 300.
+
 ## Payments
 
 Without Stripe, payments use the **manual gateway**: a family's payment waits until an admin marks
@@ -249,3 +355,5 @@ the inbox and push only.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.
 - SMS (Q9).
 - A tenant-provisioning tool.
+- One connection pool per connection string. Each process makes two today; see
+  [Connection budget](#connection-budget).

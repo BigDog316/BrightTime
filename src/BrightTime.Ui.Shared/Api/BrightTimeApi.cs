@@ -746,6 +746,7 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
                     string[]? values = p.Value.ValueKind switch
                     {
                         JsonValueKind.String => [p.Value.GetString()!],
+                        JsonValueKind.Number => [p.Value.GetRawText()],
                         JsonValueKind.Array when p.Value.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String) =>
                             [.. p.Value.EnumerateArray().Select(v => v.GetString()!)],
                         _ => null,

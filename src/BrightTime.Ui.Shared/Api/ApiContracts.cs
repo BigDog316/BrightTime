@@ -685,6 +685,18 @@ public sealed record ApiProblem(string Type, string? Title, int Status, IReadOnl
     /// <summary>The county's clearance rules refused this person here (D99), with the kinds <c>missing</c> and <c>expired</c>.</summary>
     public const string UnclearedCode = "clearances.not_current";
 
+    /// <summary>Too many families applying at once (D155), with <c>retryAfter</c> in seconds; nothing was lost.</summary>
+    public const string RegistrationBusyCode = "registration.busy";
+
+    /// <summary>
+    /// The seconds the server asked the app to wait (<c>retryAfter</c>), or
+    /// <paramref name="otherwise"/>.
+    /// </summary>
+    public int RetryAfter(int otherwise) =>
+        Argument("retryAfter") is [{ } value] && int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int seconds) && seconds > 0
+            ? seconds
+            : otherwise;
+
     /// <summary>The app could not reach the server.</summary>
     public const string OfflineType = "urn:brighttime:app:offline";
 

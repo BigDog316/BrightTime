@@ -56,4 +56,7 @@
     <Project Path="tests/BrightTime.Ui.Shared.Tests/BrightTime.Ui.Shared.Tests.csproj" />
     <Project Path="tests/BrightTime.Web.Tests/BrightTime.Web.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/BrightTime.Load/BrightTime.Load.csproj" />
+  </Folder>
 </Solution>

@@ -6509,6 +6509,77 @@ the taking later.
 
 No code or catalogue changes. Tests: the drill itself, which fails on any mismatch, in CI.
 
+### D155 — Load testing, and admission control for the August opening (**proposed**)
+
+M8's seventh slice: plan/09's "load testing: the finder at 50x expected concurrent search;
+registration admission control under a simulated August opening", and T22. Sam chose on
+2026-12-02:
+- the load tool together with admission control;
+- a bounded gate with a fair retry, not a numbered waiting room, since the order families arrive
+  in decides no seats;
+- 200 searches at once as the expected peak, for a county of about 250,000 in the evening after
+  the registration emails. So 50 times that, 10,000, for the staging run.
+
+**Admission** (`RegistrationAdmission`, `.Admitted()`):
+- It covers every application write: create, saving answers, submit, withdraw, accepting or
+  declining an offer, and signing a waiver.
+- Each tenant has its own gate, so one county's surge never holds another's.
+- A write runs at once if one of `Registration:Admission:Concurrent` places (32) is free.
+- Otherwise it waits in a queue of up to `:Queue` (256), first come first served, for up to
+  `:MaxWaitSeconds` (10).
+- If the queue is full, or the wait runs out, it is refused: a 503 problem `registration.busy`
+  with `retryAfter` and a `Retry-After` header (`:RetryAfterSeconds`, 15).
+- A refusal is recorded in the audit log, as a refusal of the endpoint's action.
+- Nothing is lost. Answers are saved as they are typed, and the app retries with the same
+  Idempotency-Key. Creating an application again with the same key returns the same
+  application.
+- Meters: `brighttime.registration.running`, `.waiting` and `.refused` (with the reason).
+
+**The app** reads a problem's numeric members as arguments, and words `registration.busy` as
+"Lots of families are applying right now. Your answers are kept; try again in N seconds."
+
+**The load tool** (`tools/BrightTime.Load`, plain HttpClient, no packages; operations.md
+"Load testing") has two runs:
+- `finder`: a random mix of filters on the website's search and listing pages and the public
+  API's, with p50, p95, p99 and maximum latency, failures and 429s per kind, and thresholds.
+- `opening`: families from a tokens file apply at once and retry after `Retry-After`.
+
+`--connect` stands in for curl's `--resolve`.
+
+**Laptop baseline:**
+- 200 searches in flight: 482 requests a second, search p95 256 ms, listing page p95 912 ms, no
+  errors.
+- 400 families against a gate of 8: every one through, with one application each, at p95 8.2 s.
+
+**What the opening run found.** The gate guards the write, but the work around it doesn't wait
+at the gate. Every signed-in request opens an auth connection for its principal, and the audit
+flush opens another. With every pool at Npgsql's default of 100, 8 families of 200 got a 500,
+because Postgres had no connections left (`53300`).
+
+Each process also makes **two pools per connection string**: Entity Framework's
+`UseNpgsql(string)`, and the explicit `NpgsqlDataSource` for the same string. A
+`Maximum Pool Size` therefore counts twice.
+
+operations.md now has a connection budget: the pools listed, a formula, and a sketch for
+`max_connections = 200`. With the API's pools at 20, the same run passed.
+
+Making it one pool per connection string is left as its own change.
+
+**Not in this:**
+- running at 10,000 (that is staging's);
+- a busy page on the website (families apply in the app);
+- turning a database out of connections into a 503 everywhere. The audit flush needs a
+  connection too, so with the pool truly exhausted a clean 503 can't be promised. The budget is
+  the fix.
+
+Tests:
+- `RegistrationAdmissionTests`: the limit, first come first served, a full queue, a long wait, a
+  family that gives up, and counties apart.
+- `RegistrationOpeningTests`: 10 families against 2 places and 4 waiting. The 4 that waited get
+  through, the 6 others get 503 with Retry-After, every family has one application after
+  retrying with its key, and the refusals are audited.
+- `UiTests`: the app's words.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

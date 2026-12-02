@@ -5,6 +5,7 @@
     <PackageReference Include="Shouldly" />
     <!-- TestImages encodes real JPEGs (D106). -->
     <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup>

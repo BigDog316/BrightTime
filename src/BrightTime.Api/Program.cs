@@ -20,6 +20,7 @@ using BrightTime.Api.Workforce;
 using BrightTime.Hosting.Auditing;
 using BrightTime.Hosting.Auth;
 using BrightTime.Hosting.Health;
+using BrightTime.Hosting.Security;
 using BrightTime.Hosting.Tenancy;
 
 // The API host: the mobile app's surface (docs/plan/05). JSON only, bearer tokens, and the
@@ -31,6 +32,8 @@ WebApplication app = builder.Build();
 
 // First: everything after it needs the real client address and scheme.
 app.UseClientNetwork();
+// The headers on everything (D153): JSON, files and pictures that nothing may run, frame or refer from.
+app.UseSecurityHeaders(new SecurityHeaderOptions { ReferrerPolicy = "no-referrer", ContentSecurityPolicy = SecurityHeaders.ApiContentSecurityPolicy });
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 if (!app.Environment.IsDevelopment())

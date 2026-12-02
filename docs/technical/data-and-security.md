@@ -189,6 +189,19 @@ old key is retired, not deleted, so older credentials still verify.
   account. A child under 13 exists only as a profile on a guardian's account until a guardian
   consents (email plus, or an organiser-attested signed form, D31) and, at 13, hands it over (D35).
 
+## Headers
+
+Both hosts send `nosniff`, a `Permissions-Policy` that switches off the camera, microphone,
+location, payment and USB, and HSTS outside Development (D153).
+
+- **The website** enforces a content security policy (`ContentSecurity`): scripts and styles from
+  this site only, plus what carries the page's nonce (Blazor's import map, a widget's accent); no
+  inline handlers or style attributes; forms post only to this site and the external sign-in
+  providers; framed only by this site, or a widget by its listed sites (D150). It also sends
+  `Referrer-Policy: strict-origin-when-cross-origin` and `Cross-Origin-Opener-Policy: same-origin`.
+- **The API** sends `default-src 'none'; frame-ancestors 'none'` and `no-referrer` on everything.
+- **The E2E gate** fails on anything the policy refuses, in both engines.
+
 ## Permissions
 
 Three separate questions, all of which must be yes ([plan/04](../plan/04-roles-and-permissions.md)):

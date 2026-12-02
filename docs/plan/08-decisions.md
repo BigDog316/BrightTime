@@ -6416,6 +6416,62 @@ Tests:
 - `WidgetApiTests`: a map of a collection keeps only the collection, one of a search its presets,
   one fixing a neighbourhood refused; an unknown kind is still refused.
 
+### D153 — Security headers and an enforced content security policy (**proposed**)
+
+M8's fifth slice, the first of its hardening: plan/09's "CSP, security headers". Sam chose on
+2026-12-02: enforce the policy from the start, with a nonce, and fail the E2E gate on anything it
+refuses; limit form posts to this site and the external sign-in providers; the standard header
+set on both hosts, with no CORP and no HSTS preload.
+
+- **The website's policy** (`ContentSecurity`, replacing D150's `EmbedFraming`), on every page:
+  `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…'; img-src 'self' data:;
+  font-src 'self'; connect-src 'self'` plus the host's own socket (`ws:`/`wss:`, which 'self'
+  doesn't cover everywhere; in Development also `localhost:*` for the browser refresh);
+  `frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'` plus each external
+  provider's origin; and `frame-ancestors` as D150 has it. No `unsafe-inline`, no `unsafe-eval`,
+  no third-party origin.
+  - **The nonce** is 16 random bytes in hex, made on first use per request (`ContentSecurity.Nonce`),
+    so the markup and the header agree whichever comes first. Hex, because Razor encodes `+` in
+    an attribute.
+  - **What carries it:** Blazor's import map, the one inline script that runs (`<ImportMap nonce>`),
+    and a widget's accent, now a nonce'd `<style>` rule instead of a `style` attribute. The survey
+    introduction's `style` became the `.pre-line` class, so no page has a style attribute. The
+    passkey script's messages are a JSON data block, which never runs.
+  - **form-action** follows a form's redirect, so the external sign-in form needs each provider
+    in `Auth:External`: its authority's origin, read at start-up. A provider whose authorisation
+    endpoint is on another host than its authority would need that host added.
+  - **Other responses** (files, feeds, downloads) keep only `frame-ancestors`; a response that sets
+    a policy of its own keeps it (pictures: `default-src 'none'; sandbox`, D103).
+  - **A widget's page** says who may frame it with `ContentSecurity.AllowFramingBy`, and the
+    header is written when the response starts.
+- **On both hosts** (`SecurityHeaders`, in Hosting): `X-Content-Type-Options: nosniff`;
+  `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()` (no page asks
+  for them; passkeys keep their default, this site only). The website sends
+  `Referrer-Policy: strict-origin-when-cross-origin` (pages with a token in their address already
+  say `no-referrer` themselves) and `Cross-Origin-Opener-Policy: same-origin`. The API sends
+  `no-referrer` and `default-src 'none'; frame-ancestors 'none'` on everything. HSTS stays as it
+  was, on both outside Development. No `Cross-Origin-Resource-Policy`: partners' pages frame the
+  widgets and badge verifiers load the issuer images from elsewhere. No HSTS preload: it is close
+  to irreversible for a domain, so it belongs to whoever deploys it.
+- **The proxy adds none** (`deploy/nginx/dev.conf`): its fixed policy would have been enforced as
+  well as the site's, refusing the import map and every widget's framing.
+- **The gate.** Every E2E test fails if the browser reports a refusal on the console
+  (`SiteFixture.RunAsync`), in Chromium and WebKit, so a page that needs something the policy
+  doesn't allow fails CI. `ContentSecurityTests` is the control: a planted inline script doesn't
+  run and a planted style attribute doesn't apply, and the gate hears both.
+- **Not in this:** a report endpoint (`report-to`); Trusted Types, which Blazor doesn't support;
+  CORS for the public API (D149 deferred it to widgets, which are iframes and need none).
+
+No catalogue keys. Tests:
+- `SecurityHeadersWebTests`: a search page's and a console page's policy, directive by directive,
+  with a fresh nonce each time and the import map carrying it; no script without a source or the
+  nonce, no style attribute; the provider in `form-action`; the standard headers; a file has only
+  `frame-ancestors 'self'`; a widget's page lets its site frame it, sends no `X-Frame-Options`, and
+  sets its accent with the nonce.
+- `SecurityHeadersApiTests`: JSON, a feed and a problem all locked down, no Referer, no opener policy.
+- `ContentSecurityTests` (E2E) and the gate in every E2E test; `WidgetConsoleTests` now reads
+  `frame-ancestors` out of the fuller policy.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

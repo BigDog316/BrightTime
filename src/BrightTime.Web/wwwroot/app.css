@@ -1500,3 +1500,8 @@ main.embed {
     color: var(--bt-muted);
     font-size: 0.875rem;
 }
+
+/* Text whose line breaks are its author's (a survey's introduction). */
+.pre-line {
+    white-space: pre-line;
+}

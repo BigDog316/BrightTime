@@ -29,8 +29,15 @@
 @if (_widget is { } w)
 {
     <PageTitle>@w.Label</PageTitle>
+    @if (w.Accent is { } accent && HttpContext is { } page)
+    {
+        @* The accent is checked as #rrggbb (D150); a nonce'd rule, as the page allows no style attribute (D153). *@
+        <HeadContent>
+            <style nonce="@ContentSecurity.Nonce(page)">.embed-widget { --bt-accent: @accent; }</style>
+        </HeadContent>
+    }
 
-    <div class="embed-widget" style="@AccentStyle">
+    <div class="embed-widget">
         <h1 class="embed-title" dir="auto">@w.Label</h1>
 
         @if (w.Kind == WidgetKinds.Search)
@@ -223,8 +230,6 @@
 
     private bool Preview => PreviewFlag == "1";
 
-    private string AccentStyle => _widget?.Accent is { } accent ? $"--bt-accent: {accent}" : "";
-
     private string LangQuery => Lang is { Length: > 0 } ? "?lang=" + Uri.EscapeDataString(Lang) : "";
 
     private string Site => Services.GetService<SiteContext>()?.BaseUrl?.Host ?? HttpContext?.Request.Host.Host ?? "";
@@ -241,7 +246,7 @@
 
         if (HttpContext is { } http)
         {
-            http.Response.Headers.ContentSecurityPolicy = EmbedFraming.For(w.AllowedOrigins);
+            ContentSecurity.AllowFramingBy(http, w.AllowedOrigins);
         }
 
         IListingFinder finder = Services.GetRequiredService<IListingFinder>();

@@ -24,8 +24,11 @@ public sealed class WidgetConsoleTests(ConsoleFixture db)
 
     private static string Shown(string html) => WebUtility.HtmlDecode(html).Replace("⁨", "", StringComparison.Ordinal).Replace("⁩", "", StringComparison.Ordinal);
 
+    /// <summary>Who may frame the response: the page's policy has more in it (D153), which <c>SecurityHeadersWebTests</c> checks.</summary>
     private static string Csp(HttpResponseMessage response) =>
-        response.Headers.TryGetValues("Content-Security-Policy", out IEnumerable<string>? values) ? string.Join(";", values) : "";
+        response.Headers.TryGetValues("Content-Security-Policy", out IEnumerable<string>? values)
+            ? string.Join(";", values).Split(';', StringSplitOptions.TrimEntries).FirstOrDefault(d => d.StartsWith("frame-ancestors", StringComparison.Ordinal)) ?? ""
+            : "";
 
     // Counted under the route, as API calls are, so a partner's widgets don't add a row each.
     private Task<long> ViewsAsync(Guid client) =>

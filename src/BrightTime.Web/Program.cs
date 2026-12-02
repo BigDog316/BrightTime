@@ -37,8 +37,10 @@ var app = builder.Build();
 // client address and scheme rather than the reverse proxy's.
 app.UseClientNetwork();
 
-// Who may frame the site's pages (D150): widgets their partners' sites, everything else only this site.
-app.UseEmbedFraming();
+// The headers on everything (D153), and the content security policy: what a page may run, style,
+// post to and be framed by (widgets by their partners' sites, D150; everything else only this site).
+app.UseSecurityHeaders(new SecurityHeaderOptions { OpenerPolicy = "same-origin" });
+app.UseContentSecurity(app.Environment.IsDevelopment());
 
 if (!app.Environment.IsDevelopment())
 {

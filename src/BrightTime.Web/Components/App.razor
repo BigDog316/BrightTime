@@ -18,7 +18,8 @@
     <link rel="stylesheet" href="@Assets["BrightTime.Web.styles.css"]" />
     @if (!IsEmbed)
     {
-        <ImportMap />
+        @* The one inline script that runs: its nonce is the page's (D153). *@
+        <ImportMap nonce="@Nonce" />
     }
     <HeadOutlet />
 </head>
@@ -50,7 +51,9 @@
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
     /// <summary>A widget's page (D150), shown in an iframe on a partner's site.</summary>
-    private bool IsEmbed => HttpContext?.Request.Path.StartsWithSegments(BrightTime.Web.Composition.EmbedFraming.Path, StringComparison.OrdinalIgnoreCase) == true;
+    private bool IsEmbed => HttpContext?.Request.Path.StartsWithSegments(BrightTime.Web.Composition.ContentSecurity.EmbedPath, StringComparison.OrdinalIgnoreCase) == true;
+
+    private string? Nonce => HttpContext is { } http ? BrightTime.Web.Composition.ContentSecurity.Nonce(http) : null;
 
     /// <summary>JSON with HTML-sensitive characters escaped (System.Text.Json's default encoder), so it cannot close the script element.</summary>
     private string PasskeyText => System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>

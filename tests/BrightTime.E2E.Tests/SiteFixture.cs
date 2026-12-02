@@ -106,14 +106,43 @@ public sealed class SiteFixture : IAsyncLifetime
     /// only if they fail, at <c>artifacts/e2e-traces/&lt;test&gt;.zip</c>. Open one with
     /// <c>pwsh artifacts/bin/BrightTime.E2E.Tests/debug/playwright.ps1 show-trace &lt;zip&gt;</c>.
     /// </summary>
-    public async Task RunAsync(string engine, Func<IPage, Task> steps, bool javaScript = true)
+    /// <remarks>
+    /// The content security policy gate (D153): anything the page's policy refused, which the
+    /// browser reports on the console, fails the steps, unless the test takes the refusals itself.
+    /// </remarks>
+    public async Task RunAsync(string engine, Func<IPage, Task> steps, bool javaScript = true, Action<IReadOnlyList<string>>? refusals = null)
     {
         ArgumentNullException.ThrowIfNull(steps);
         IPage page = await NewPageAsync(engine, javaScript);
+        List<string> refused = [];
+        page.Console += (_, message) =>
+        {
+            if (message.Text.Contains("Content Security Policy", StringComparison.OrdinalIgnoreCase))
+            {
+                lock (refused)
+                {
+                    refused.Add(message.Text);
+                }
+            }
+        };
         await page.Context.Tracing.StartAsync(new TracingStartOptions { Screenshots = true, Snapshots = true });
         try
         {
             await steps(page);
+            string[] seen;
+            lock (refused)
+            {
+                seen = [.. refused];
+            }
+
+            if (refusals is not null)
+            {
+                refusals(seen);
+            }
+            else
+            {
+                seen.ShouldBeEmpty($"the content security policy refused something on {engine}: {string.Join(" | ", seen)}");
+            }
         }
         catch
         {

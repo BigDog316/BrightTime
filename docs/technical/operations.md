@@ -83,8 +83,8 @@ There is no production deployment yet. What one needs, from what is built:
 - **A reverse proxy** in front of Web and Api, like `deploy/nginx/dev.conf`. It must:
   - route `/api/` (and `/hubs/`) to Api and everything else to Web;
   - pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`;
-  - add the security headers in that file (a strict CSP with no third-party origins,
-    `nosniff`, `no-referrer`, `DENY` framing);
+  - add no security headers of its own: Web and Api send them (D153), and a second policy from
+    the proxy would be enforced too, refusing the website's nonce'd script and its widgets' framing;
   - keep query strings out of the access log;
   - terminate TLS, with HSTS.
 

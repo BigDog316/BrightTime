@@ -6472,7 +6472,7 @@ No catalogue keys. Tests:
 - `ContentSecurityTests` (E2E) and the gate in every E2E test; `WidgetConsoleTests` now reads
   `frame-ancestors` out of the fuller policy.
 
-### D154 — Backups, point-in-time restore, and the drill (**proposed**)
+### D154 — Backups, point-in-time restore, and the drill (**accepted 2026-12-02**)
 
 M8's sixth slice: plan/09's "backup and restore drill, PITR verification", and its acceptance
 "restore from backup into a clean environment verified". Sam chose on 2026-12-02: the drill now,

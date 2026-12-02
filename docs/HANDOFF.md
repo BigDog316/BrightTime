@@ -467,6 +467,11 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   account. Enrollment publishes `FamilyNamesChanged` when a member is added, changed or linked;
   on the worker, Learning makes a shown portfolio private if its name now carries one, and tells
   the young person why.
+- **The M7 report** ([m7-report.md](m7-report.md)), not yet signed off. All three acceptance
+  criteria are met and tested: 30 assets offline, the desert score explained by its drivers, and
+  the readonly role reaching no fact table. Weigh: the rollup outside the modules (D144) and the
+  desert score's fixed weights (D143). Open: a map (Q7), search logging for unmet demand, and
+  who signs data-use agreements.
 - **The family dashboard** (D148):
   - The app's Home shows a household's owner one card per young person: programs they're in and
     waiting for, the next meeting, deadlines, and what to do (drafts, offers, waivers, fees), each

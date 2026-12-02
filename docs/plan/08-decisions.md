@@ -6416,7 +6416,7 @@ Tests:
 - `WidgetApiTests`: a map of a collection keeps only the collection, one of a search its presets,
   one fixing a neighbourhood refused; an unknown kind is still refused.
 
-### D153 — Security headers and an enforced content security policy (**proposed**)
+### D153 — Security headers and an enforced content security policy (**accepted 2026-12-02**)
 
 M8's fifth slice, the first of its hardening: plan/09's "CSP, security headers". Sam chose on
 2026-12-02: enforce the policy from the start, with a nonce, and fail the E2E gate on anything it

@@ -6633,7 +6633,7 @@ Tests:
     one EF used, with no tenant left on it.
 - With Entity Framework given back its own pool, all three fail.
 
-### D157 — Supply-chain scanning: NuGet audit, the images, and the actions (**proposed**)
+### D157 — Supply-chain scanning: NuGet audit, the images, and the actions (**accepted 2026-12-02**)
 
 M8's hardening: plan/09's "dependency and container scanning, SBOM". Sam chose on 2026-12-02
 scanning with Trivy, and NuGet's own audit for packages.

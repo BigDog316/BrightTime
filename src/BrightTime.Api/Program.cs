@@ -42,6 +42,7 @@ if (!app.Environment.IsDevelopment())
 app.UseWhen(context => !HostTenancy.IsHealthProbe(context.Request), branch => branch.UseHttpsRedirection());
 
 app.UseMiddleware<ApiTenantMiddleware>();
+app.UseMiddleware<BrightTime.Api.Public.ApiKeyMiddleware>();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<ActorMiddleware>();
@@ -89,6 +90,7 @@ v1.MapFieldEndpoints();
 v1.MapSurveyEndpoints();
 v1.MapSupplyEndpoints();
 v1.MapDashboardEndpoints();
+v1.MapApiClientEndpoints();
 v1.MapPaymentEndpoints();
 v1.MapReportEndpoints();
 v1.MapPortfolioEndpoints();

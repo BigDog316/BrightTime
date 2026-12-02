@@ -37,6 +37,8 @@ public sealed class ModuleBoundaryTests
         ["Landscape"] = ["Platform", "Identity", "Directory", "Opportunities"],
         // D144: the rollups and suppressed reads; the facts come in from the rollup outside the modules.
         ["Analytics"] = ["Platform", "Identity"],
+        // D149: the public API's request counts; rostering, imports and widgets later (plan/01 lets it reach further).
+        ["Integrations"] = ["Platform", "Identity", "Directory", "Opportunities", "Enrollment", "Analytics"],
     };
 
     private static IEnumerable<Assembly> ModuleAssemblies =>

@@ -72,7 +72,8 @@ Generate a symmetric key with `openssl rand -base64 32`, and an RSA key with
 | `Auth:External:<name>:DisplayName`, `:Authority`, `:ClientId`, `:ClientSecret` | ● | | | An external OIDC provider, such as Google. The authority is its https issuer |
 | `Auth:AppCallback` | ● | | `org.brighttime.app://external` | Where the web hands the app its one-time code (D41) |
 | `Passkeys:AppOrigins` | ● | ● | | The app's origins (`android:apk-key-hash:…`), accepted by the shared relying party |
-| `Api:PublicRequestsPerMinute` | | ● | `300` | The public routes' limit per client address |
+| `Api:PublicRequestsPerMinute` | | ● | `300` | The public routes' limit per client address, for calls without a partner's key |
+| `PublicApi:FlushSeconds` | | ● | `15` | How often the public routes' request counts are written for the API keys page (D149), 1 to 300 |
 
 ## The app's links
 

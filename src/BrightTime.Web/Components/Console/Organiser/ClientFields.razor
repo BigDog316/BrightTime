@@ -1,0 +1,39 @@
+@* What an organiser writes about a public API client (D149): its name, contact, scopes, limit and origins. *@
+@using BrightTime.Modules.Platform.Clients
+
+<div class="field">
+    <label for="@($"{Prefix}-name")">@T["apiclients.field.name"]</label>
+    <input id="@($"{Prefix}-name")" name="@($"{Prefix}-name")" type="text" maxlength="200" required dir="auto" value="@Client?.Name" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-contact")">@T["apiclients.field.contact"]</label>
+    <input id="@($"{Prefix}-contact")" name="@($"{Prefix}-contact")" type="email" maxlength="254" dir="ltr" value="@Client?.ContactEmail" />
+</div>
+<fieldset>
+    <legend>@T["apiclients.field.scopes"]</legend>
+    @foreach (string scope in ApiScopes.All)
+    {
+        string id = $"{Prefix}-scope-{scope.Replace('.', '-')}";
+        <div class="check">
+            <input id="@id" name="@($"{Prefix}-scope")" type="checkbox" value="@scope" checked="@(Client?.Scopes.Contains(scope) ?? scope == ApiScopes.Listings)" />
+            <label for="@id">@T["apiclients.scope." + scope]</label>
+        </div>
+    }
+</fieldset>
+<div class="field">
+    <label for="@($"{Prefix}-rate")">@T["apiclients.field.rate"]</label>
+    <input id="@($"{Prefix}-rate")" name="@($"{Prefix}-rate")" type="number" min="1" max="6000" required value="@(Client?.RatePerMinute ?? 60)" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-origins")">@T["apiclients.field.origins"]</label>
+    <textarea id="@($"{Prefix}-origins")" name="@($"{Prefix}-origins")" rows="3" dir="ltr" aria-describedby="@($"{Prefix}-origins-hint")">@(Client is null ? "" : string.Join("\n", Client.AllowedOrigins))</textarea>
+    <p id="@($"{Prefix}-origins-hint")" class="hint">@T.Format("apiclients.field.origins_hint", ("max", ApiClients.MaxOrigins))</p>
+</div>
+
+@code {
+    /// <summary>Prefixes every field's name and id, so several forms can share a page.</summary>
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+
+    /// <summary>The client being changed, or null for a new one.</summary>
+    [Parameter] public ApiClientView? Client { get; set; }
+}

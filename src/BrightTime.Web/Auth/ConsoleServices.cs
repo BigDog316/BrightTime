@@ -62,6 +62,7 @@ public static class ConsoleServices
     public const string TransitPolicy = "console.transit";
     public const string ResearchPolicy = "console.research";
     public const string ResearchApprovalPolicy = "console.research_approval";
+    public const string ApiClientsPolicy = "console.api_clients";
 
     private const string AuthDataSourceKey = "auth";
 
@@ -124,6 +125,7 @@ public static class ConsoleServices
             .AddPolicy(TransitPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Transit.Load)))
             .AddPolicy(ResearchPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Research.Request)))
             .AddPolicy(ResearchApprovalPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Research.Approve)))
+            .AddPolicy(ApiClientsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.ApiClients.Manage)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))

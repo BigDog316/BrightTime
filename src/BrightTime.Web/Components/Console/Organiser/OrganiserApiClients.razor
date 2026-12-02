@@ -1,0 +1,220 @@
+@page "/organiser/api-clients"
+@using BrightTime.Modules.Integrations.Traffic
+@using BrightTime.Modules.Platform.Clients
+@using BrightTime.SharedKernel.Ids
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.SharedKernel.Time
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.ApiClientsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    The public API's partner keys (D149): every client the county has made, live ones first, with
+    what each did in the last 24 hours. A key is shown on the page that makes or rotates it and
+    never again; only its hash is kept. Disabling stops a key until it's enabled; revoking stops it
+    for good.
+*@
+<PageTitle>@T["apiclients.title"] · BrightTime</PageTitle>
+
+<h1>@T["apiclients.title"]</h1>
+<p class="hint">@T["apiclients.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is { Length: > 0 } && T.Has("apiclients.done." + Done))
+    {
+        <p class="notice success" role="status">@T["apiclients.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+    @if (_issued is not null)
+    {
+        <section class="notice success issued-key" role="status" aria-labelledby="issued-heading">
+            <h2 id="issued-heading">@T.Format("apiclients.issued.heading", ("name", _issued.Client.Name))</h2>
+            <p>@T["apiclients.issued.once"]</p>
+            <p><label for="issued-key">@T["apiclients.issued.key"]</label></p>
+            <input id="issued-key" type="text" readonly value="@_issued.Key" class="key-field" dir="ltr" spellcheck="false" autocomplete="off" />
+            <p class="hint">@T["apiclients.issued.how"] <code dir="ltr">X-Api-Key: @_issued.Client.ClientId.…</code></p>
+        </section>
+    }
+
+    <h2>@T["apiclients.list.heading"]</h2>
+    @if (_page.Count == 0)
+    {
+        <p>@T["apiclients.none"]</p>
+    }
+    else
+    {
+        <table class="data-table">
+            <caption>@T["apiclients.list.caption"]</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@T["apiclients.col.client"]</th>
+                    <th scope="col">@T["apiclients.col.scopes"]</th>
+                    <th scope="col">@T["apiclients.col.rate"]</th>
+                    <th scope="col">@T["apiclients.col.state"]</th>
+                    <th scope="col">@T["apiclients.col.requests"]</th>
+                    <th scope="col">@T["apiclients.col.refused"]</th>
+                    <th scope="col">@T["apiclients.col.throttled"]</th>
+                    <th scope="col">@T["apiclients.col.last_seen"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ((ApiClientView c, ApiClientTraffic? day) in _page)
+                {
+                    <tr>
+                        <th scope="row"><span dir="auto">@c.Name</span><br /><code dir="ltr">@c.ClientId</code></th>
+                        <td>@string.Join(", ", c.Scopes.Select(s => T["apiclients.scope." + s].ToString()))</td>
+                        <td>@T.Number(c.RatePerMinute)</td>
+                        <td>@T["apiclients.state." + State(c)]</td>
+                        <td>@T.Number(day?.Requests ?? 0)</td>
+                        <td>@T.Number(day?.Refused ?? 0)</td>
+                        <td>@T.Number(day?.Throttled ?? 0)</td>
+                        <td>@(day?.LastSeen is { } seen ? T.DateTime(seen) : T["apiclients.never"])</td>
+                    </tr>
+                }
+                <tr>
+                    <th scope="row">@T["apiclients.anonymous"]</th>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td>@T.Number(_anonymous?.Requests ?? 0)</td>
+                    <td>@T.Number(_anonymous?.Refused ?? 0)</td>
+                    <td>@T.Number(_anonymous?.Throttled ?? 0)</td>
+                    <td>@(_anonymous?.LastSeen is { } anySeen ? T.DateTime(anySeen) : T["apiclients.never"])</td>
+                </tr>
+            </tbody>
+        </table>
+
+        @foreach ((ApiClientView c, ApiClientTraffic? _) in _page.Where(p => p.Client.RevokedAt is null))
+        {
+            Guid id = c.Id;
+            <article class="api-client" aria-labelledby="@($"c-{id}")">
+                <h3 id="@($"c-{id}")"><span dir="auto">@c.Name</span> · @T["apiclients.state." + State(c)]</h3>
+                <p>@T.Format("apiclients.key_changed", ("day", T.DateShort(c.KeyRotatedAt ?? c.CreatedAt)))@if (c.ContactEmail is { } contact)
+                    {
+                        <text> · @T["apiclients.contact"] <span dir="ltr">@contact</span></text>
+                    }</p>
+                @if (c.AllowedOrigins.Count > 0)
+                {
+                    <p>@T["apiclients.origins"] <span dir="ltr">@string.Join(", ", c.AllowedOrigins)</span></p>
+                }
+                <form method="post" @formname="@("rotate-" + id)" @onsubmit="() => RotateAsync(id)" class="inline-form">
+                    <AntiforgeryToken />
+                    <button type="submit">@T["apiclients.rotate"]</button>
+                </form>
+                <form method="post" @formname="@("enable-" + id)" @onsubmit="() => SetEnabledAsync(id, !c.IsEnabled)" class="inline-form">
+                    <AntiforgeryToken />
+                    <button type="submit" class="secondary-button">@T[c.IsEnabled ? "apiclients.disable" : "apiclients.enable"]</button>
+                </form>
+                <form method="post" @formname="@("revoke-" + id)" @onsubmit="() => RevokeAsync(id)" class="inline-form">
+                    <AntiforgeryToken />
+                    <button type="submit" class="secondary-button">@T["apiclients.revoke"]</button>
+                </form>
+                <details>
+                    <summary>@T["apiclients.change"]</summary>
+                    <form method="post" @formname="@("save-" + id)" @onsubmit="() => SaveAsync(id)">
+                        <AntiforgeryToken />
+                        <ClientFields Prefix="@($"s{id:N}")" Client="c" />
+                        <button type="submit">@T["apiclients.save"]</button>
+                    </form>
+                </details>
+            </article>
+        }
+    }
+
+    <h2 id="new-heading">@T["apiclients.new.heading"]</h2>
+    <form method="post" @formname="create" @onsubmit="CreateAsync" aria-labelledby="new-heading">
+        <AntiforgeryToken />
+        <ClientFields Prefix="new" Client="null" />
+        <button type="submit">@T["apiclients.new.submit"]</button>
+    </form>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private List<(ApiClientView Client, ApiClientTraffic? Day)> _page = [];
+    private ApiClientTraffic? _anonymous;
+    private ApiClientIssued? _issued;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        IReadOnlyList<ApiClientView> clients = await Get<ApiClients>().ListAsync();
+        IReadOnlyList<ApiClientTraffic> traffic = await Get<ApiRequestMetrics>().SinceAsync(Get<IClock>().UtcNow.AddHours(-24));
+        _anonymous = traffic.FirstOrDefault(t => t.ClientId is null);
+        _page = [.. clients.Select(c => (c, traffic.FirstOrDefault(t => t.ClientId == c.Id)))];
+    }
+
+    private static string State(ApiClientView c) => c.RevokedAt is not null ? "revoked" : c.IsEnabled ? "live" : "disabled";
+
+    private ApiClientInput Input(string prefix)
+    {
+        IFormCollection form = HttpContext.Request.Form;
+        int? rate = int.TryParse(form[prefix + "-rate"].ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int r) ? r : null;
+        return new ApiClientInput(
+            form[prefix + "-name"].ToString(),
+            form[prefix + "-contact"].ToString(),
+            [.. form[prefix + "-scope"].Where(s => s is not null).Select(s => s!)],
+            rate,
+            form[prefix + "-origins"].ToString().Split(['\n', '\r', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    private async Task CreateAsync()
+    {
+        Result<ApiClientIssued> made = await Get<ApiClients>().CreateAsync(Input("new"), Actor);
+        await ShowKeyAsync(made);
+    }
+
+    private async Task RotateAsync(Guid id) => await ShowKeyAsync(await Get<ApiClients>().RotateAsync(id));
+
+    private async Task SaveAsync(Guid id) => await FinishAsync(await Get<ApiClients>().SaveAsync(id, Input($"s{id:N}")), "saved");
+
+    private async Task SetEnabledAsync(Guid id, bool enabled) => await FinishAsync(await Get<ApiClients>().SetEnabledAsync(id, enabled), enabled ? "enabled" : "disabled");
+
+    private async Task RevokeAsync(Guid id) => await FinishAsync(await Get<ApiClients>().RevokeAsync(id), "revoked");
+
+    // The key goes on this response, not a redirect: it's never put in a URL, and never shown again.
+    private async Task ShowKeyAsync(Result<ApiClientIssued> issued)
+    {
+        if (issued.IsSuccess)
+        {
+            _issued = issued.Value;
+            HttpContext.Response.Headers.CacheControl = "no-store";
+        }
+        else
+        {
+            _problem = T.Error(issued.Error!);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task FinishAsync(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/api-clients?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+        await LoadAsync();
+    }
+}

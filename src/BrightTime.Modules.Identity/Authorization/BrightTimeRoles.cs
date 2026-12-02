@@ -182,6 +182,7 @@ public static class BrightTimeRoles
                 Permissions.Research.Request,
                 Permissions.Research.Approve,
                 Permissions.Analytics.Refresh,
+                Permissions.ApiClients.Manage,
                 Permissions.Gigs.Post,
                 Permissions.Gigs.Decide,
             ],
@@ -204,6 +205,7 @@ public static class BrightTimeRoles
                 Permissions.Organisations.Suspend,
                 Permissions.Audit.Read,
                 Permissions.SubjectRequests.Fulfil,
+                Permissions.ApiClients.Manage,
             ],
         };
 

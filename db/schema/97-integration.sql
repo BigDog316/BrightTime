@@ -138,7 +138,9 @@ create table api_request_metric (
   endpoint      text not null,
   status_class  smallint not null,
   request_count int not null default 0,
-  p95_ms        int
+  p95_ms        int,
+  -- D149: the class (2, 3, 4, 5), with too-many-requests (429) kept apart from the other 4xx.
+  constraint ck_api_request_metric_status check (status_class in (2, 3, 4, 5, 429))
 );
 create unique index ux_api_request_metric
   on api_request_metric (tenant_id,

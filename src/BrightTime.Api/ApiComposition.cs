@@ -164,6 +164,15 @@ public static class ApiComposition
         services.AddBrightTimeDbContext<BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext>(app,
             BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.SchemaName, BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.MigrationsHistoryTable);
         BrightTime.Rollup.RollupServices.AddAnalyticsRollup(services);
+
+        // Partners' keys on the public API and its request counts (D149).
+        services.AddScoped<BrightTime.Modules.Platform.Clients.ApiClients>();
+        services.AddBrightTimeDbContext<BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext>(app,
+            BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.SchemaName, BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.MigrationsHistoryTable);
+        BrightTime.Modules.Integrations.IntegrationsServices.AddIntegrations(services);
+        services.AddSingleton<ApiTrafficCounter>();
+        services.AddSingleton<ApiTrafficFlusher>();
+        services.AddHostedService(sp => sp.GetRequiredService<ApiTrafficFlusher>());
         services.AddScoped<Me.RecordLog>();
         services.AddScoped<Me.Schedule>();
 
@@ -236,9 +245,14 @@ public static class ApiComposition
                 rejected.HttpContext.Response.Headers.RetryAfter = "60";
                 return ValueTask.CompletedTask;
             };
-            o.AddPolicy(PublicEndpoints.RateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
-                ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = publicPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // A partner's key is limited at its own rate (D149), keyed with the rate so a changed limit starts afresh; anonymous calls by network.
+            o.AddPolicy(PublicEndpoints.RateLimit, http => ApiKeyMiddleware.ClientOf(http) is { } client
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    "client:" + client.Id.ToString("N") + ":" + client.RatePerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = client.RatePerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+                : RateLimitPartition.GetFixedWindowLimiter(
+                    ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = publicPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.AddPolicy(SignInLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                 ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));

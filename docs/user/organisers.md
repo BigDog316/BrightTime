@@ -399,6 +399,22 @@ Researchers (and you) can ask for de-identified data about young people's partic
 - Only the person who asked can download it, for 30 days. **Withdraw** deletes it sooner. Every
   request, decision and download is in the audit log.
 
+## Public API keys
+
+Partners who show the county's programs on their own sites or apps (a library, a parks app) read
+them through the public API. They don't need a key, but with one, from **Public API keys**, they
+get their own limit and you see their traffic.
+
+- **Make a key**: who it's for, a contact, what it can read (programs, organisations, categories,
+  neighbourhoods and places, collections), how many calls a minute, and, if it's used from a web
+  page, the sites it's used on. Nothing about young people can be chosen.
+- **The key is shown once.** Copy it and give it to the partner safely; it isn't kept. If it's
+  lost, **Rotate the key**: the partner gets a new one, and the old one stops.
+- **Disable** stops a key until you **Enable** it; **Revoke** stops it for good. Either takes
+  effect within a minute.
+- The table shows each key's last 24 hours: calls, those refused, those over its limit, and the
+  last call, and calls made without a key. Every change to a key is in the audit log.
+
 ## Supply and need
 
 **Supply and need** shows where the county has fewest places for young people. For each

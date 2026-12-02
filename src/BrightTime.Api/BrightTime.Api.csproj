@@ -33,6 +33,7 @@
     <ProjectReference Include="../BrightTime.Modules.Landscape/BrightTime.Modules.Landscape.csproj" />
     <ProjectReference Include="../BrightTime.Reporting/BrightTime.Reporting.csproj" />
     <ProjectReference Include="../BrightTime.Rollup/BrightTime.Rollup.csproj" />
+    <ProjectReference Include="../BrightTime.Modules.Integrations/BrightTime.Modules.Integrations.csproj" />
   </ItemGroup>
 
 </Project>

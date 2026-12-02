@@ -77,6 +77,12 @@ public static class RegistrationServices
         services.AddBrightTimeDbContext<BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext>(connection,
             BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.SchemaName, BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.MigrationsHistoryTable);
         BrightTime.Rollup.RollupServices.AddAnalyticsRollup(services);
+
+        // The public API's partner keys and their traffic (D149).
+        services.AddScoped<BrightTime.Modules.Platform.Clients.ApiClients>();
+        services.AddBrightTimeDbContext<BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext>(connection,
+            BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.SchemaName, BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.MigrationsHistoryTable);
+        BrightTime.Modules.Integrations.IntegrationsServices.AddIntegrations(services);
         return services;
     }
 }

@@ -12,6 +12,8 @@
     <Project Path="src/BrightTime.Modules.Directory/BrightTime.Modules.Directory.csproj" />
     <Project Path="src/BrightTime.Modules.Analytics.Contracts/BrightTime.Modules.Analytics.Contracts.csproj" />
     <Project Path="src/BrightTime.Modules.Analytics/BrightTime.Modules.Analytics.csproj" />
+    <Project Path="src/BrightTime.Modules.Integrations.Contracts/BrightTime.Modules.Integrations.Contracts.csproj" />
+    <Project Path="src/BrightTime.Modules.Integrations/BrightTime.Modules.Integrations.csproj" />
     <Project Path="src/BrightTime.Modules.Attendance.Contracts/BrightTime.Modules.Attendance.Contracts.csproj" />
     <Project Path="src/BrightTime.Modules.Attendance/BrightTime.Modules.Attendance.csproj" />
     <Project Path="src/BrightTime.Modules.Enrollment.Contracts/BrightTime.Modules.Enrollment.Contracts.csproj" />

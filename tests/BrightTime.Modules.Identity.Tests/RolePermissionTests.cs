@@ -145,6 +145,8 @@ public sealed class RolePermissionTests
             (Permissions.Dashboards.Provider, [BrightTimeRoles.ProgramStaff, BrightTimeRoles.ProviderAdmin]),
             (Permissions.Research.Request, [BrightTimeRoles.NetworkOrganiser, BrightTimeRoles.Researcher]),
             (Permissions.Research.Approve, [BrightTimeRoles.NetworkOrganiser]),
+            // Partner keys for the public API (D149): the county, and platform operations.
+            (Permissions.ApiClients.Manage, [BrightTimeRoles.NetworkOrganiser, BrightTimeRoles.PlatformAdmin]),
         ];
         foreach ((string permission, string[] roles) in expected)
         {

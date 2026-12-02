@@ -200,6 +200,12 @@ public static class Permissions
         public const string Refresh = "analytics.refresh";
     }
 
+    public static class ApiClients
+    {
+        /// <summary>Making, changing, rotating and revoking the public API's partner keys, and seeing their traffic (docs/plan/04, D149): the county's network organisers and platform admins.</summary>
+        public const string Manage = "api_clients.manage";
+    }
+
     public static class Research
     {
         /// <summary>Asking for a de-identified, k-anonymous research extract, with a purpose (docs/plan/04, D146): researchers and the county's network organisers.</summary>
@@ -364,7 +370,7 @@ public static class Permissions
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
         Census.Load, Transit.Load, Dashboards.Ecosystem, Dashboards.Provider,
-        Research.Request, Research.Approve, Analytics.Refresh,
+        Research.Request, Research.Approve, Analytics.Refresh, ApiClients.Manage,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

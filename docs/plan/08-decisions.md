@@ -6183,6 +6183,78 @@ Tests:
 - `FamilyCardsScreenTests`: the cards on Home with each to-do linking to its application, and a
   young person's record so far.
 
+### D149 — Partners' keys for the public API, and its traffic (**proposed**)
+
+M8's first slice: plan/06's "API clients" screen, without the widget builder. Sam chose on
+2026-12-01: keys optional, scoped and faster; one key, shown once and hashed; traffic counted per
+minute and shown on the page.
+
+- **Keys are optional.** `/api/v1/public` stays anonymous, limited by network address as before
+  (`Api:PublicRequestsPerMinute`). A partner with a key sends it as `X-Api-Key` and gets:
+  - **its own limit**, 1 to 6,000 calls a minute, in place of the shared one, reported in
+    `X-RateLimit-Limit`;
+  - **its traffic counted** under its name, for the county to see.
+- **The key.** `{client id}.{secret}`: the client id is `bt` and 16 hex digits, the secret 32
+  random bytes (base64url). It is shown once, on the response that makes or rotates it (`no-store`,
+  never in a URL). Only the secret's SHA-256 is kept (`secret_hash`), compared in constant time. A
+  hash rather than a slow KDF because the secret is 256 random bits: nothing to guess, and every
+  call checks it.
+- **Checked on every keyed call** (`ApiKeyMiddleware`, after the tenant and before the limiter):
+  - the client must be this tenant's (RLS: a key from another county finds nothing), enabled,
+    not revoked, and its secret's hash must match; otherwise 401 `api_client.invalid`;
+  - its **scopes** must cover the route: each public route names the one it needs
+    (`RequireApiScope`): `listings.read` for listings, their forms and eligibility;
+    `collections.read`; `geography.read` for neighbourhoods and assets; `orgs.read`;
+    `taxonomy.read`. `/public/tenant` is open to any key. Otherwise 403 `api_client.scope`;
+  - **a public route that names no scope refuses keyed calls**: the showcase, portfolios, badges,
+    issuers, playlists, reports and surveys stay anonymous-only, so a key reaches nothing that
+    touches a young person, as `ck_api_client_scopes` already says for the schema;
+  - if the client lists **origins**, a call carrying another `Origin` is 403 `api_client.origin`.
+    Calls without one (servers) aren't affected. CORS for browsers comes with the widget builder.
+- **Lookups are cached for 30 seconds**, unknown ids too. A change made through the API host takes
+  effect at once there; one made in the console, within the 30 seconds. The page says "within a
+  minute".
+- **Managing keys** (`api_clients.manage`: network organisers and platform admins, as plan/04 has
+  it): **Public API keys** in the console and `/organiser/api-clients` in the API. Make (name,
+  contact email, scopes, limit, up to 20 origins), change (the key stays), rotate (a new key; the
+  old one stops), disable and enable, revoke (for good: the hash is forgotten, and it can't be
+  enabled or rotated again). Every change is audited (`platform.api_client.created`, `.changed`,
+  `.rotated`, `.revoked`). New columns: `created_by`, `key_rotated_at`, `updated_at`, and a check
+  that a live client has a hash.
+- **Traffic.** Every public call, keyed or not, is counted in the API host by tenant, client
+  (none for anonymous), minute, route pattern (never the path, which can carry what a partner
+  typed) and status class: 2 to 5, with 429 kept apart (`ck_api_request_metric_status`). Every
+  15 seconds (`PublicApi:FlushSeconds`) and at shutdown the counts are added to
+  `integration.api_request_metric`; rows older than 30 days are forgotten, once an hour. Counts
+  that can't be written are dropped, with a log line. The page shows each client's last 24 hours:
+  calls, refused, over the limit, last call; and calls without a key.
+- **A new module, Integrations** (plan/01's), holding only the request counts so far
+  (`ApiRequestMetrics`); rostering, imports and widgets come later. The hosts put the page
+  together from Platform's clients and Integrations' counts.
+- **Not in this:**
+  - the widget builder and CORS (next);
+  - the `ical.read` scope's calendar feed: the scope can be chosen, but no public route serves it
+    yet;
+  - a key in a query string (it would end up in logs), several keys per client, and expiry dates;
+  - a separate OpenAPI document for partners;
+  - p95 latency, which the table has room for.
+
+61 catalogue keys in six languages, as drafts.
+Tests:
+- `ApiClientApiTests`:
+  - a key for programs only, from one site, at three a minute: shown once with only its hash kept;
+    reads listings and the tenant, refused organisations and the showcase (`api_client.scope`) and
+    another site (`api_client.origin`); the fourth call let through is a 429 while anonymous calls
+    go on; the page counts 7 calls, 3 refused and 1 held back;
+  - a malformed key, another secret and an unknown client are 401; rotating stops the old key at
+    once; disable and enable; a change of scopes takes effect at once; revoking forgets the hash,
+    and enable or rotate after it is `api_client.revoked`; everything audited;
+  - a family adult can't manage keys; a youth scope, a limit over 6,000 and an http origin are
+    refused; the schema refuses a youth scope by `ck_api_client_scopes`.
+- `ApiClientsConsoleTests`: make a key (one with nothing to read refused first), shown once and
+  not again, rotate, disable, revoke; a provider's admin is refused the page.
+- `RolePermissionTests` and `ModuleBoundaryTests` for `api_clients.manage` and Integrations.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

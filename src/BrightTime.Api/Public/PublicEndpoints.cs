@@ -5,6 +5,7 @@ using BrightTime.Modules.Directory.Contracts;
 using BrightTime.Modules.Enrollment.Eligibility;
 using BrightTime.Modules.Enrollment.Forms;
 using BrightTime.Modules.Opportunities.Contracts;
+using BrightTime.Modules.Platform.Clients;
 using BrightTime.Modules.Platform.Contracts;
 using BrightTime.Modules.Platform.Tenancy;
 using BrightTime.SharedKernel.Ids;
@@ -48,18 +49,19 @@ public static class PublicEndpoints
                 return result;
             });
 
-        pub.MapGet("/listings", SearchAsync);
-        pub.MapGet("/listings/{slug}", ListingAsync);
-        pub.MapGet("/listings/{slug}/form", ListingFormAsync);
-        pub.MapGet("/listings/{slug}/eligibility", ListingEligibilityAsync);
-        pub.MapGet("/collections", CollectionsAsync);
-        pub.MapGet("/collections/{slug}", CollectionAsync);
-        pub.MapGet("/neighbourhoods", NeighbourhoodsAsync);
-        pub.MapGet("/neighbourhoods/{code}", NeighbourhoodAsync);
-        pub.MapGet("/organisations/{slug}", OrganisationAsync);
-        pub.MapGet("/taxonomy/{vocabulary}", TaxonomyAsync);
-        pub.MapGet("/assets", BrightTime.Api.Landscape.AssetEndpoints.PublicAsync);
-        pub.MapGet("/tenant", Tenant);
+        // The scope each route needs when called with a partner's key (D149).
+        pub.MapGet("/listings", SearchAsync).RequireApiScope(ApiScopes.Listings);
+        pub.MapGet("/listings/{slug}", ListingAsync).RequireApiScope(ApiScopes.Listings);
+        pub.MapGet("/listings/{slug}/form", ListingFormAsync).RequireApiScope(ApiScopes.Listings);
+        pub.MapGet("/listings/{slug}/eligibility", ListingEligibilityAsync).RequireApiScope(ApiScopes.Listings);
+        pub.MapGet("/collections", CollectionsAsync).RequireApiScope(ApiScopes.Collections);
+        pub.MapGet("/collections/{slug}", CollectionAsync).RequireApiScope(ApiScopes.Collections);
+        pub.MapGet("/neighbourhoods", NeighbourhoodsAsync).RequireApiScope(ApiScopes.Geography);
+        pub.MapGet("/neighbourhoods/{code}", NeighbourhoodAsync).RequireApiScope(ApiScopes.Geography);
+        pub.MapGet("/organisations/{slug}", OrganisationAsync).RequireApiScope(ApiScopes.Organisations);
+        pub.MapGet("/taxonomy/{vocabulary}", TaxonomyAsync).RequireApiScope(ApiScopes.Taxonomy);
+        pub.MapGet("/assets", BrightTime.Api.Landscape.AssetEndpoints.PublicAsync).RequireApiScope(ApiScopes.Geography);
+        pub.MapGet("/tenant", Tenant).RequireApiScope(ApiScope.Any);
         return api;
     }
 

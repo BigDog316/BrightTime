@@ -507,7 +507,14 @@ create table api_client (
   is_enabled     boolean not null default true,
   created_at     timestamptz not null default now(),
   revoked_at     timestamptz,
+  -- D149: who made it, and when its key last changed (the secret itself is never kept).
+  created_by     uuid,
+  key_rotated_at timestamptz,
+  updated_at     timestamptz not null default now(),
   constraint ux_api_client_client_id unique (client_id),
+  constraint ck_api_client_name check (length(btrim(name)) between 1 and 200),
+  constraint ck_api_client_rate check (rate_limit_per_min between 1 and 6000),
+  constraint ck_api_client_secret check (revoked_at is not null or secret_hash is not null),
   -- Hard stop: the public API may never be granted a youth-data scope.
   constraint ck_api_client_scopes
     check (scopes <@ array['listings.read','orgs.read','taxonomy.read','geography.read','collections.read','ical.read'])

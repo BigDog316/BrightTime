@@ -24,7 +24,8 @@ by area. In Development the host also serves the full OpenAPI document at `/api/
 - **Tenant.** The host name selects the tenant. A request to an unknown host is a 404.
 - **Auth.** `Authorization: Bearer <access token>` on every route not marked *public*. Public routes
   are anonymous and rate-limited per client address (`Api:PublicRequestsPerMinute`, 300 by
-  default); a refused request is a 429 with `Retry-After: 60`.
+  default); a refused request is a 429 with `Retry-After: 60`. A partner may send a key the county
+  issued instead (see [Partner keys](#partner-keys)).
 - **Language.** `?locale=`, then the signed-in person's own language, then `Accept-Language`, then
   the tenant's default. The response states the one used in `Content-Language`.
 - **JSON.** camelCase. Instants are ISO 8601 with an offset, always UTC. Dates are `yyyy-MM-dd`.
@@ -86,6 +87,18 @@ app's `Words.Problem` does. Values a message needs travel as extensions on the p
 ## Public reads
 
 All anonymous and rate-limited.
+
+### Partner keys
+
+A partner the county has given a key (D149) sends it on public reads as `X-Api-Key: {client id}.{secret}`.
+The call is then limited at the partner's own rate (in `X-RateLimit-Limit`) and counted under its
+name. A key that's wrong, disabled or revoked is a 401 `api_client.invalid`, even where the call
+would work without it. Each route needs a scope: `listings.read` for `/public/listings` and what's
+under it, `collections.read`, `geography.read` (`/public/neighbourhoods`, `/public/assets`),
+`orgs.read` (`/public/organisations`) and `taxonomy.read`; `/public/tenant` takes any key. Any other
+public route (portfolios, badges, issuers, playlists, the showcase, reports, surveys) refuses a
+keyed call, as does a route outside the key's scopes: 403 `api_client.scope`. A key that lists
+sites refuses a call from a browser on another (`Origin`): 403 `api_client.origin`.
 
 | Route | |
 |---|---|
@@ -369,5 +382,9 @@ Organisations' listings, sites, staff and profile are managed in the web console
 
 | Route | |
 |---|---|
+| `GET /organiser/api-clients` | With `api_clients.manage` (D149; network organisers, platform admins): `{ clients, anonymous }`, each client (`id`, `name`, `clientId`, `scopes`, `ratePerMinute`, `allowedOrigins`, `contactEmail`, `isEnabled`, `createdAt`, `keyRotatedAt`, `revokedAt`) with `lastDay`: `requests`, `refused`, `throttled`, `failed`, `lastSeen` over 24 hours |
+| `POST /organiser/api-clients` | `{ name, contactEmail, scopes, ratePerMinute, allowedOrigins }` → 201 `{ client, key }`, the only time the key is shown (`no-store`). `PUT /{id}` changes the same fields; the key stays |
+| `POST /organiser/api-clients/{id}/rotate` | A new key, `{ client, key }`; the old one stops at once |
+| `POST /organiser/api-clients/{id}/disable`, `/enable`, `/revoke` | Stops a key until enabled; starts it again; stops it for good (`api_client.revoked` after) |
 | `POST /organiser/guardian-links/{id}/attest` | A network organiser confirms a signed consent form (`consent.attest_signed_form`) |
 | `POST /webhooks/payments/{provider}` | The payment provider's webhook (`stripe`). Believed only by its signature; applied by the worker |

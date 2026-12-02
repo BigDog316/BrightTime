@@ -6580,7 +6580,7 @@ Tests:
   retrying with its key, and the refusals are audited.
 - `UiTests`: the app's words.
 
-### D156 — One connection pool per connection string (**proposed**)
+### D156 — One connection pool per connection string (**accepted 2026-12-02**)
 
 M8's eighth slice, and the change D155 left: Sam chose on 2026-12-02 to make each process's
 pools one per connection string, re-run the opening to prove it, and update the budget.

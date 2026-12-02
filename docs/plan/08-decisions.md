@@ -6472,6 +6472,43 @@ No catalogue keys. Tests:
 - `ContentSecurityTests` (E2E) and the gate in every E2E test; `WidgetConsoleTests` now reads
   `frame-ancestors` out of the fuller policy.
 
+### D154 — Backups, point-in-time restore, and the drill (**proposed**)
+
+M8's sixth slice: plan/09's "backup and restore drill, PITR verification", and its acceptance
+"restore from backup into a clean environment verified". Sam chose on 2026-12-02: the drill now,
+with PostgreSQL's own tools (no pgBackRest, no new dependency); a managed host's PITR may replace
+the taking later.
+
+- **Taking** (`deploy/backup/base-backup.sh`): `pg_basebackup` in tar format, gzipped, with the WAL
+  it needs streamed alongside and a SHA-256 manifest, then `pg_verifybackup` over every file (not
+  the WAL, which a tar backup can't have parsed in place; the restore replays it). WAL archiving
+  is the server's `archive_command`, to storage off the host; `archive_timeout = 60` bounds the loss.
+- **Restoring** (`deploy/backup/restore.sh`): into an empty directory only; the base and its WAL
+  unpacked, a `restore_command` reading the archive, `recovery.signal`, and with a moment,
+  `recovery_target_time` and `recovery_target_action = 'promote'`. The restored server opens on a
+  new timeline and must get a new archive location before it takes writes.
+- **Checking** (`deploy/backup/fingerprint.sql`): every permanent table's row count and a digest of
+  its rows (each row digested, the digests sorted, so physical order doesn't matter), one line per
+  table. Two databases with the same lines hold the same data. Run as a superuser, which row-level
+  security hides nothing from.
+- **The drill** (`deploy/backup/drill.sh`, and a CI job, `restore-drill`, on every push): a source
+  server archiving its WAL and seeded from db/schema; a marker, the base backup; a second marker,
+  only in the archive; the source's fingerprint and the target moment; after it, a third marker
+  and a change to a collection, which the fingerprint must see (the control); the WAL switched and
+  archived, the source stopped. Then a clean server from the image alone, restored to the target.
+  It passes when every table matches the source's fingerprint at the target, the first two
+  markers are there and the third isn't, the change isn't, the timeline is new, every module
+  table still has row-level security and `brighttime_app` still can't bypass it, and PostGIS
+  answers. Locally: 184 tables, 24,030 rows, promoted in about 5 seconds.
+- **Keys are not in the database.** A restore is readable only with the same `Security:Keys`
+  (the data keys and the data-protection ring's key); operations.md says to back up the vault
+  apart from the database.
+- **Retention** stays open (Q4); operations.md says 14 days until it's answered.
+- **Not in this:** shipping backups off the host (deployment's, with the object store);
+  encrypting backups at rest beyond what the storage does; timing a restore at production size.
+
+No code or catalogue changes. Tests: the drill itself, which fails on any mismatch, in CI.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

@@ -5,6 +5,7 @@
 - [Deploying](#deploying)
 - [Health and the worker](#health-and-the-worker)
 - [Keys](#keys)
+- [Backups and restores](#backups-and-restores)
 - [Payments](#payments)
 - [Push notifications](#push-notifications)
 - [Mail](#mail)
@@ -149,6 +150,48 @@ What each key is for is in [data-and-security.md](data-and-security.md#encryptio
 | Badge signing (`Security:SigningKeys`) | Replace the PEM. The next award retires the old key (it stays in the DID document) and publishes the new one. Older credentials still verify |
 | A compromised badge key | Mark its `learning.issuer_key` row `compromised`, which drops it from the DID document, then replace the PEM. Credentials it signed stop verifying, which is the point |
 
+## Backups and restores
+
+Point-in-time recovery from PostgreSQL's own tools (D154): a base backup each night and every WAL
+segment archived, so the database can come back as it stood at any moment since the oldest base
+backup kept. The scripts are in `deploy/backup/`. A managed PostgreSQL's own PITR can replace the
+taking; the drill's checks still apply to what it restores.
+
+**Taking them.**
+- On the server: `wal_level = replica`, `archive_mode = on`, and an `archive_command` that copies
+  each segment to durable storage off the database host and fails if the file is already there
+  (the drill's is `test ! -f /archive/%f && cp %p /archive/%f`). `archive_timeout = 60` caps how
+  much a lost server can lose at a minute of writes. Watch `pg_stat_archiver.failed_count`: while
+  the command fails, WAL piles up on the server and recovery stops at the last archived segment.
+- Nightly: `deploy/backup/base-backup.sh <new directory>`, as a role with `REPLICATION`. It writes
+  `base.tar.gz`, `pg_wal.tar.gz` and `backup_manifest`, and checks every file against the manifest
+  (`pg_verifybackup`). Copy the directory off the host too.
+- Keep base backups, and the WAL since the oldest one kept, for as long as you want to be able to
+  go back. How long is open question Q4 (retention); until it's answered, keep 14 days.
+
+**Restoring.**
+1. Stop whatever writes to the old server, if it's still up.
+2. `deploy/backup/restore.sh <base backup> <wal archive> <new data directory> ['<moment>']` into an
+   empty directory, as the postgres user. Without a moment it replays the whole archive.
+3. Start PostgreSQL on the new directory. It replays to the moment, stops before the first
+   transaction that committed after it, and opens on a new timeline. Give it its own
+   `archive_command` (a new location) before it takes writes.
+4. `psql -X -q -tA -F '|' -f deploy/backup/fingerprint.sql` against the restored database gives
+   every table's row count and digest; compare it with one taken before, when there is one.
+5. Point Web, Api and the worker at it, with **the same keys**: names and contact details are
+   encrypted in the database under the data keys, and the data-protection ring under
+   `Security:Keys:data-protection`. Without the key vault's keys, a restore can't be read. Back up
+   the vault apart from the database, and never in the same place.
+
+**The drill** (`deploy/backup/drill.sh`, a CI job on every push) does all of it with Docker: a
+seeded source archiving its WAL, a base backup, writes before and after a target moment, the
+source thrown away, a clean server restored to the target. It then checks that every table matches
+the source's fingerprint at the target, that what was written after it isn't there (and that the
+fingerprint would have seen it), the new timeline, row-level security on every module table, and
+PostGIS. Run it by hand from the repository root; `DRILL_PULL=never` uses only images Docker
+already has. On a laptop the restore takes about 5 seconds for the seed's 24,000 rows; time a
+restore of production's size before relying on a recovery time.
+
 ## Payments
 
 Without Stripe, payments use the **manual gateway**: a family's payment waits until an admin marks
@@ -200,8 +243,7 @@ the inbox and push only.
 ## Not yet in place
 
 - An upgrade path for a database holding data (above).
-- Backups, restores and retention. Retention periods are open question Q4; deletion versus audit is
-  Q5.
+- Retention periods (Q4), for backups as for data, and deletion versus audit (Q5).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.

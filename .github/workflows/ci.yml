@@ -304,3 +304,21 @@ jobs:
         env:
           BRIGHTTIME_TEST_CONNECTION: "Host=localhost;Port=5432;Database=brighttime;Username=postgres;Password=ci-only"
         run: dotnet test --project tests/BrightTime.Api.Tests -c Release --no-build
+
+  restore-drill:
+    name: backup and point-in-time restore
+    runs-on: ubuntu-latest
+    needs: schema
+    # M8's acceptance: a base backup and the WAL archive bring the database back, into a clean
+    # server, exactly as it stood at a chosen moment (deploy/backup/drill.sh, D154).
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - run: dotnet build src/BrightTime.Seed -c Release
+
+      - name: Drill
+        run: deploy/backup/drill.sh

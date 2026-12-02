@@ -262,6 +262,10 @@ takes you there.
    ends. You can stop sharing at any time under **Your household**.
 6. **Send the application.**
 
+When registration first opens, lots of families may be applying at once. If so, you're told to
+try again in a few seconds, and your answers are kept. Try again after that time: you can't end up
+with two applications for the same activity, however often you try.
+
 If the young person doesn't meet a rule that must be met, you're told before you send, and it
 can't be sent. If a rule can't be checked yet (no school grade, say), you're told which, and can
 add the details to your household or let the organisation decide.

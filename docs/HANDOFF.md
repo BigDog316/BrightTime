@@ -8,6 +8,22 @@ server work: D30 to D41; M3 from D42).
 
 ## State
 
+**Where things stand (2026-12-02, through D157).** M1 to M7 are built.
+- **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
+- **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
+- **M8 is under way:**
+  - done so far: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151),
+    security headers and CSP (D153), backups and the restore drill (D154), load testing and
+    admission (D155), one connection pool per connection string (D156), and supply-chain
+    scanning (D157);
+  - left: roster connectors and SSO, the accessibility audit, the store checklists, the vendor
+    pen test, and the runbooks (plan/09).
+- **The full suite** is 1575 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+  3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
+
+What follows is the record as it was built, oldest first at the top, with the latest slices
+gathered further down.
+
 M1 feature slices are built; the full suite passes (2026-10-20, after D35) against PostgreSQL 18.6 + PostGIS 3.6.4.
 They cover tenancy, the finder, consoles, sign-in, audit, localisation, provider management,
 organiser review, the tenant-isolation matrix, the finder plan gate, the outbox, the API host
@@ -467,6 +483,11 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   account. Enrollment publishes `FamilyNamesChanged` when a member is added, changed or linked;
   on the worker, Learning makes a shown portfolio private if its name now carries one, and tells
   the young person why.
+- **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
+  `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
+  (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
+  operation now makes its own. Any value written before the fix by concurrent requests may not
+  decrypt; nothing was in production.
 - **Supply-chain scanning** (D157):
   - NuGet's audit is explicit in `Directory.Build.props`: every package, transitive ones too,
     from low severity up, as build errors. `ci.yml` also runs weekly, so a new advisory is caught

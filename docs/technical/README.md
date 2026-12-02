@@ -1,7 +1,7 @@
 # Technical documentation
 
-How BrightTime is built and run, as of D66 (2026-10-22). This set describes the system as it is.
-For why it is that way, follow the decision numbers (D1 to D66) into
+How BrightTime is built and run, as of D157 (2026-12-02). This set describes the system as it is.
+For why it is that way, follow the decision numbers (D1 to D157) into
 [plan/08-decisions.md](../plan/08-decisions.md). For the plan as approved, see
 [plan/](../plan/README.md).
 
@@ -11,7 +11,7 @@ For why it is that way, follow the decision numbers (D1 to D66) into
 | [Data and security](data-and-security.md) | understand the schema, row-level security, encryption and keys, sign-in, permissions, audit and the youth-safety rules the database enforces |
 | [API reference](api.md) | call `/api/v1`: conventions, errors, paging, idempotency, and every route |
 | [Configuration](configuration.md) | configure a host: every setting, its default, and which hosts read it |
-| [Operations](operations.md) | run the stack, apply the schema, seed, keep the worker healthy, rotate keys, set up payments, push and mail |
+| [Operations](operations.md) | run the stack, apply the schema, seed, keep the worker healthy, rotate keys, back up and restore, load-test, size the connection pools, triage the supply-chain scans, set up payments, push and mail |
 | [Development](development.md) | build, test, and keep CI green, including the conventions the tests enforce |
 
 ## The system in one paragraph
@@ -34,4 +34,9 @@ keeps every youth-record table closed to a request with no signed-in actor. The 
 | Family profile, shares, forms, eligibility, applications, waivers, decisions | Server and provider console; in the app, the household and its shares (D71) and applying, waivers and offers (D72) | M3a |
 | Attendance (with offline sync), messaging, fees and payments (manual and Stripe), reports | Server, provider console and the app's offline roster; in the app, a family's fees and payments (D73, D74), messages (D75), and check-in codes and attendance (D76); no scanner for staff yet | M3b |
 | Participation and portfolio (D65), Open Badges (D66), playlists and gated listings (D67), portfolio exports as PDF, OB 3.0 and CLR 2.0 (D68), goals, skills and projects with staff approval (D69) | Server; in the app, a young person's portfolio and badges (D77) and their skills, projects and goals (D78) and playlists (D79), downloads (D81); on the website the pages their links open; in the provider console, reviewing young people's work (D82), endorsing skills (D84), badges (D85) and their images (D87), and writing playlists (D86); a revoked badge's reason in the app (D88); notifications when work is checked or a badge earned (D83) | M4 |
-| Community spaces, workforce, landscape, analytics, integrations | Schema only | M5 to M8 |
+| Attendance completing steps (D91), quizzes (D92), a guardian's view of the portfolio (D93), organiser collections and neighbourhood pages (D94, D95), who has seen my record (D96), my schedule (D97), staff clearances and their rules (D98 to D100), pending edits to published listings (D101), decisions emailed (D102), pictures and media kept in PostgreSQL (D103 to D112), typo tolerance (D113) | Server, consoles and the app | M4 |
+| Moderation: screening what people write (D117, D118), held messages and reports (D114 to D116, D121), muting and suspending (D119), media scanning (D123); spaces and posts (D120); challenges, feedback and rubrics (D122, D125); the showcase (D124, D126 to D128) | Server, consoles and the app | M5 |
+| Workforce: mentors and availability (D129), training (D130) and training badges (D135), the gig board (D131) and assignments (D132), hours (D133), the curriculum library (D134), notices (D136) | Server and consoles | M6 |
+| Landscape and analytics: the asset inventory (D137) and field collection in the app (D138, D139), surveys (D140), supply against need (D141), transit reach (D142), desert scores (D143); the ecosystem, provider and family dashboards (D144, D145, D147, D148); research exports (D146) | Server, consoles and the app | M7 |
+| Integrations and hardening: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151), security headers and CSP (D153), backups and the restore drill (D154), load testing and registration admission (D155), one pool per connection string (D156), supply-chain scanning (D157) | Server, consoles and CI | M8, under way |
+| Roster connectors (OneRoster, Ed-Fi) and school SSO (Clever, ClassLink); the accessibility audit; store submission; the pen test; runbooks | Not built | M8 |

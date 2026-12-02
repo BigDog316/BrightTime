@@ -65,7 +65,20 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
   `pwsh artifacts/bin/BrightTime.E2E.Tests/debug/playwright.ps1 install chromium webkit`.
   A failure leaves a trace in `artifacts/e2e-traces/`.
 
-The full suite is 1227 tests (at D66), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1575 tests (at D157), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+
+**Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
+native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a
+suspect test class in the SDK container, with a copy of the tree so the fixtures find
+`db/schema`:
+
+```bash
+MSYS_NO_PATHCONV=1 docker run --rm \
+  -e "BRIGHTTIME_TEST_CONNECTION=Host=host.docker.internal;Port=5434;Database=brighttime_main;Username=postgres;Trust Server Certificate=true" \
+  -v "$PWD:/src:ro" -v "$HOME/.nuget/packages:/root/.nuget/packages" \
+  mcr.microsoft.com/dotnet/sdk:10.0-noble bash -c \
+  'mkdir /work && tar -C /src --exclude=./artifacts --exclude=./.git -cf - . | tar -C /work -xf - && cd /work && dotnet test --project tests/BrightTime.Infrastructure.Tests'
+```
 
 ## CI
 

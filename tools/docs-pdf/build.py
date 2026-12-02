@@ -19,7 +19,7 @@ from playwright.sync_api import sync_playwright
 
 REPO, OUT = sys.argv[1], sys.argv[2]
 GITHUB = "https://github.com/BigDog316/BrightTime"
-EDITION = "As built through decision D66 \u00b7 22 October 2026"
+EDITION = "As built through decision D157 \u00b7 2 December 2026"
 FONTS = "C:/Windows/Fonts"
 
 NAVY = "#17324d"
@@ -43,14 +43,14 @@ BOOKS = [
     {
         "file": "BrightTime-Guide-for-Organisations.pdf",
         "title": "Guide for Organisations",
-        "subtitle": "Listings, registration, attendance, messages and reports in the console",
+        "subtitle": "Listings, registration, attendance, learning, mentors and dashboards in the console",
         "audience": "For owners, admins and staff of organisations that run activities",
         "chapters": [("docs/user/providers.md", None), ("docs/user/README.md", "About BrightTime")],
     },
     {
         "file": "BrightTime-Guide-for-Network-Organisers.pdf",
         "title": "Guide for Network Organisers",
-        "subtitle": "Vetting, review, taxonomy, wording and the audit log",
+        "subtitle": "Vetting, moderation, the landscape, dashboards, research and partners",
         "audience": "For the county\u2019s network organisers",
         "chapters": [("docs/user/organisers.md", None), ("docs/user/README.md", "About BrightTime")],
     },

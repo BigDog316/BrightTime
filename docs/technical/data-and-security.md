@@ -134,6 +134,10 @@ the database (`AesGcmFieldCipher`):
 - account phone numbers;
 - push device tokens.
 
+Each encryption and decryption makes its own `AesGcm`: an instance isn't thread-safe, and one
+shared across requests corrupted ciphertexts on Linux. The keys, not the cipher objects, are
+cached.
+
 Lookups on an encrypted value use a keyed **blind index** (for example
 `identity.app_user.phone_blind_index`, keyed by `platform.blind_index_key`).
 
@@ -202,6 +206,19 @@ location, payment and USB, and HSTS outside Development (D153).
 - **The API** sends `default-src 'none'; frame-ancestors 'none'` and `no-referrer` on everything.
 - **The E2E gate** fails on anything the policy refuses, in both engines.
 
+## Supply chain
+
+What BrightTime runs on is checked for known vulnerabilities (D157):
+- **NuGet packages**, transitive ones too, from low severity up. A finding fails the build, and
+  CI also runs weekly.
+- **The container images**, OS packages included. CI keeps an SBOM and a full report of each, and
+  fails on a HIGH or CRITICAL with a fix.
+- **Accepted risks** carry a reason and lapse on a date.
+- **Third-party GitHub Actions** run from a pinned commit, never a tag. Trivy's own were hijacked
+  in March 2026.
+
+[operations.md](operations.md#supply-chain) has what fails and how to triage it.
+
 ## Permissions
 
 Three separate questions, all of which must be yes ([plan/04](../plan/04-roles-and-permissions.md)):
@@ -265,6 +282,10 @@ result: an honest caller should be told why.
 
 - **Re-encryption on data key rotation** is described in the key provider's design but not built:
   adding a version keeps old data readable, and nothing rewrites it yet.
+- **Shared RSA signing keys.** `ConfiguredKeyVault` hands the same `RSA` instance to concurrent
+  signers. OpenSSL signing makes a fresh context per call, so this is probably safe, but .NET
+  doesn't promise it and no test proves it on Linux, as one now does for the field cipher.
+- **Signed images and an attested SBOM** wait for a registry and a release pipeline.
 - **Deletion versus audit** (Q5) and **retention periods** (Q4) are open. Nothing deletes subject
   data yet.
 - **Deleting organisations, listings or community reports** would fail against append-only tables

@@ -50,7 +50,7 @@ A one-shot **seed** container (`src/BrightTime.Seed`) loads the Kettle County te
 |---|---|
 | `src/BrightTime.SharedKernel` | Ids, `Result` and `Error`, paging cursors, `IClock`, privacy attributes (`[YouthData]`, `[YouthRecord]`), text helpers |
 | `src/BrightTime.Abstractions` | Interfaces for things outside the process: `IKeyVault`, payments, geocoding, storage, screening, reporting, messaging |
-| `src/BrightTime.Infrastructure` | EF base context and tenancy interceptor, outbox, job runner, audit trail, field encryption, key vault, email |
+| `src/BrightTime.Infrastructure` | EF base context and tenancy interceptor, one data source (pool) per connection string (D156), outbox, job runner, audit trail, field encryption, key vault, email |
 | `src/BrightTime.Hosting` | Shared host plumbing (above) |
 | `src/BrightTime.Localisation` | The six catalogues (`Strings/*.json`) and `Text`, with no ASP.NET dependency so the app can use them |
 | `src/BrightTime.Modules.<Name>` and `.Contracts` | One module each (below) |

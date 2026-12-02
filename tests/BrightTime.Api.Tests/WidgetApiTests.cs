@@ -173,6 +173,36 @@ public sealed class WidgetApiTests(ApiFixture api)
             allowedOrigins = new[] { Site },
         }), HttpStatusCode.BadRequest, "widget.collection");
 
+        // A map (D152) likewise, but its readers choose the neighbourhood, so it can't fix one.
+        JsonElement map = await JsonAsync(await MakeAsync(organiser, new
+        {
+            clientId = client,
+            label = "Near you",
+            kind = "map",
+            presets = new { collection, age = 9 },
+            allowedOrigins = new[] { Site },
+        }), HttpStatusCode.Created);
+        map.GetProperty("presets").GetProperty("collection").GetString().ShouldBe(collection);
+        (map.GetProperty("presets").TryGetProperty("age", out JsonElement mapAge) && mapAge.ValueKind != JsonValueKind.Null).ShouldBeFalse();
+        JsonElement searchMap = await JsonAsync(await MakeAsync(organiser, new
+        {
+            clientId = client,
+            label = "Free near you",
+            kind = "map",
+            presets = new { freeOnly = true, kinds = new[] { "program" } },
+            allowedOrigins = new[] { Site },
+        }), HttpStatusCode.Created);
+        searchMap.GetProperty("kind").GetString().ShouldBe("map");
+        searchMap.GetProperty("presets").GetProperty("freeOnly").GetBoolean().ShouldBeTrue();
+        await ProblemAsync(await MakeAsync(organiser, new
+        {
+            clientId = client,
+            label = "One place",
+            kind = "map",
+            presets = new { neighbourhood = "anywhere-at-all" },
+            allowedOrigins = new[] { Site },
+        }), HttpStatusCode.BadRequest, "widget.map_neighbourhood");
+
         object Search(object presets, string? accent = null, string[]? origins = null) =>
             new { clientId = client, label = "Search", kind = "search", presets, accent, allowedOrigins = origins ?? [Site] };
         await ProblemAsync(await MakeAsync(organiser, Search(new { categories = new[] { "not-a-category" } })), HttpStatusCode.BadRequest, "widget.categories");
@@ -185,7 +215,7 @@ public sealed class WidgetApiTests(ApiFixture api)
         lightProblem.GetProperty("ratio").GetDouble().ShouldBeLessThan(4.5);
         await ProblemAsync(await MakeAsync(organiser, Search(new { }, origins: [])), HttpStatusCode.BadRequest, "widget.origins");
         await ProblemAsync(await MakeAsync(organiser, Search(new { }, origins: ["http://library.example.org"])), HttpStatusCode.BadRequest, "widget.origins");
-        await ProblemAsync(await MakeAsync(organiser, new { clientId = client, label = "Map", kind = "map", allowedOrigins = new[] { Site } }), HttpStatusCode.BadRequest, "widget.kind");
+        await ProblemAsync(await MakeAsync(organiser, new { clientId = client, label = "Ticker", kind = "ticker", allowedOrigins = new[] { Site } }), HttpStatusCode.BadRequest, "widget.kind");
         await ProblemAsync(await MakeAsync(organiser, new { clientId = client, label = "Gone", kind = "collection", presets = new { collection = "no-such-collection" }, allowedOrigins = new[] { Site } }),
             HttpStatusCode.BadRequest, "widget.collection");
         await ProblemAsync(await MakeAsync(organiser, new { clientId = Guid.NewGuid(), label = "Whose", kind = "search", allowedOrigins = new[] { Site } }), HttpStatusCode.BadRequest, "widget.client");

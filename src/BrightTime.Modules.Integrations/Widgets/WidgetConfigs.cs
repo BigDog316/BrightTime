@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BrightTime.Modules.Integrations.Widgets;
 
-/// <summary>What a widget shows (D150, <c>ck_widget_kind</c>). The calendar is D151's; the map comes later.</summary>
+/// <summary>What a widget shows (D150, <c>ck_widget_kind</c>). The calendar is D151's, the map D152's.</summary>
 public static class WidgetKinds
 {
     public const string Search = "search";
@@ -25,7 +25,13 @@ public static class WidgetKinds
     /// <summary>The coming sessions, day by day, of a collection or of what its search presets find (D151).</summary>
     public const string Calendar = "calendar";
 
-    public static readonly string[] Built = [Search, Collection, Listing, Calendar];
+    /// <summary>The county's neighbourhoods with how many listings each has, of a collection or of its search presets (D152).</summary>
+    public const string Map = "map";
+
+    public static readonly string[] Built = [Search, Collection, Listing, Calendar, Map];
+
+    /// <summary>The kinds that show a collection when they name one, and otherwise their search presets'.</summary>
+    public static bool OfCollectionOrSearch(string kind) => kind is Calendar or Map;
 }
 
 /// <summary>
@@ -56,7 +62,7 @@ public sealed record WidgetRow(
 
 /// <summary>
 /// Embeddable widgets (D150, <c>integration.widget_config</c>): a search with preset filters, a
-/// curated collection, or one listing, which a partner's page shows in an iframe from the
+/// curated collection, one listing, a calendar (D151) or a map (D152), which a partner's page shows in an iframe from the
 /// county's website. Each belongs to a public API client and is shown only while that client is
 /// live; it may be framed only by the sites it lists. Organisers with <c>api_clients.manage</c>
 /// make and change them; every change is audited.
@@ -220,16 +226,16 @@ public sealed class WidgetConfigs(
 
         if (input.Kind is not { } kind || !WidgetKinds.Built.Contains(kind, StringComparer.Ordinal))
         {
-            return No("widget.kind", "Choose a search, a collection, one listing or a calendar.");
+            return No("widget.kind", "Choose a search, a collection, one listing, a calendar or a map.");
         }
 
         string locale = tenant.Locale.Code;
         WidgetPresets given = input.Presets ?? new WidgetPresets();
         WidgetPresets presets;
 
-        // A calendar shows a collection's sessions when it names one, and otherwise its search presets'.
-        bool ofCollection = kind == WidgetKinds.Collection || (kind == WidgetKinds.Calendar && !string.IsNullOrWhiteSpace(given.Collection));
-        if (kind == WidgetKinds.Search || (kind == WidgetKinds.Calendar && !ofCollection))
+        // A calendar or a map shows a collection when it names one, and otherwise its search presets'.
+        bool ofCollection = kind == WidgetKinds.Collection || (WidgetKinds.OfCollectionOrSearch(kind) && !string.IsNullOrWhiteSpace(given.Collection));
+        if (kind == WidgetKinds.Search || (WidgetKinds.OfCollectionOrSearch(kind) && !ofCollection))
         {
             string[] categories = [.. (given.Categories ?? []).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).Distinct(StringComparer.Ordinal)];
             if (categories.Length > MaxCategories)
@@ -247,6 +253,13 @@ public sealed class WidgetConfigs(
             }
 
             string? hood = given.Neighbourhood?.Trim() is { Length: > 0 } h ? h : null;
+
+            // The map is how its readers choose a neighbourhood, so it can't be fixed to one.
+            if (hood is not null && kind == WidgetKinds.Map)
+            {
+                return No("widget.map_neighbourhood", "A map lets its readers choose the neighbourhood: leave the neighbourhood as anywhere.");
+            }
+
             if (hood is not null && !(await geography.GetNeighbourhoodListAsync(locale, ct).ConfigureAwait(false)).Any(n => n.Code == hood))
             {
                 return No("widget.neighbourhood", "Choose a neighbourhood from the list.");

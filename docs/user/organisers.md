@@ -427,7 +427,10 @@ A widget puts the county's programs on a partner's own page: **Widgets** makes t
   - **a collection**, or **one listing** (what follows /listings/ in its address);
   - **a calendar**: the next four weeks' sessions, day by day, of a collection if you choose one,
     or else of a search with what you fix. It offers readers its own calendar feed to subscribe
-    to, which reaches 90 days ahead.
+    to, which reaches 90 days ahead;
+  - **a map of the neighbourhoods**: each with how many listings it has, of a collection if you
+    choose one, or else of a search with what you fix (but not a neighbourhood: readers choose
+    that on the map). Choosing an area lists its activities below the map.
 - **How it looks**: an accent colour for links and buttons, dark enough to read against white
   (the page says so if it isn't), and a language, or the reader's own.
 - **Where it may be shown**: the partner's sites, like https://library.example.org. Any other site

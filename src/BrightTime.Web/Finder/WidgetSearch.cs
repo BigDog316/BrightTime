@@ -4,11 +4,12 @@ using BrightTime.Modules.Integrations.Widgets;
 using BrightTime.Modules.Opportunities.Contracts;
 using BrightTime.Modules.Opportunities.Search;
 using BrightTime.Modules.Platform.Contracts;
+using BrightTime.SharedKernel.Paging;
 
 namespace BrightTime.Web.Finder;
 
 /// <summary>
-/// What a widget's presets ask of the finder (D150, D151): its search, with what a reader typed where
+/// What a widget's presets ask of the finder (D150 to D152): its search, with what a reader typed where
 /// the widget leaves a filter open, or its collection. The widget's frame and its calendar feed both
 /// come here.
 /// </summary>
@@ -59,6 +60,23 @@ public static class WidgetSearch
         }
 
         return parse with { Query = query };
+    }
+
+    /// <summary>
+    /// What a calendar or a map widget shows: its collection, or else its search presets, with a
+    /// reader's cursor when there is one. Null when its collection is gone.
+    /// </summary>
+    public static async Task<SearchQuery?> QueryAsync(
+        WidgetView widget, ITenantContext tenant, IGeographyQueries geography, ICurationQueries curation, string? after = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(widget);
+        if (widget.Presets.Collection is { } slug)
+        {
+            SearchQuery? query = (await CollectionAsync(slug, tenant, curation, ct).ConfigureAwait(false))?.Query;
+            return query is not null && Cursor.TryDecode(after, out Cursor cursor) ? query with { After = cursor } : query;
+        }
+
+        return (await ParseAsync(widget, null, null, null, after, tenant, geography, ct).ConfigureAwait(false)).Query;
     }
 
     /// <summary>A published collection and the finder query for its listings, or null when there's none at that slug.</summary>

@@ -59,26 +59,13 @@ public static class CalendarFeeds
                 return Results.NotFound();
             }
 
-            SearchQuery? query = await CalendarQueryAsync(widget, tenant, geography, curation, http.RequestAborted).ConfigureAwait(false);
+            SearchQuery? query = await WidgetSearch.QueryAsync(widget, tenant, geography, curation, ct: http.RequestAborted).ConfigureAwait(false);
             return query is null
                 ? Results.NotFound()
                 : await SendAsync(http, site, tenant, clock, query, widget.Label, $"{widget.Key}.ics").ConfigureAwait(false);
         });
 
         return endpoints;
-    }
-
-    /// <summary>What a calendar widget shows: its collection, or else its search presets. Null when its collection is gone.</summary>
-    public static async Task<SearchQuery?> CalendarQueryAsync(
-        WidgetView widget, ITenantContext tenant, IGeographyQueries geography, ICurationQueries curation, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(widget);
-        if (widget.Presets.Collection is { } slug)
-        {
-            return (await WidgetSearch.CollectionAsync(slug, tenant, curation, ct).ConfigureAwait(false))?.Query;
-        }
-
-        return (await WidgetSearch.ParseAsync(widget, null, null, null, null, tenant, geography, ct).ConfigureAwait(false)).Query;
     }
 
     private static async Task<IResult> SendAsync(HttpContext http, SiteContext site, ITenantContext tenant, IClock clock, SearchQuery query, string name, string fileName)

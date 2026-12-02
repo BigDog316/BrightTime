@@ -6384,6 +6384,38 @@ Tests:
 - `WidgetApiTests`: a calendar of a collection keeps only the collection, one of a search its
   presets, an unknown collection refused.
 
+### D152 — The map widget (**proposed**)
+
+M8's fourth slice: plan/06's last widget kind, the map. Sam chose on 2026-12-02: the map widget now,
+ahead of the security headers; choosing an area lists it in the frame.
+
+- **What it shows.** The county's own neighbourhood drawing (`NeighbourhoodMap`, D21's: no tiles,
+  no script, no site coordinates, only a count per area), each area with how many listings the
+  widget finds there, and the same areas as a list of links below it, the busiest first, with the
+  online-only count. Like the calendar (D151), it is of a collection when it names one (and then
+  keeps only that), and otherwise of its search presets, categories included
+  (`WidgetKinds.OfCollectionOrSearch`, `WidgetSearch.QueryAsync`, now shared by the calendar's
+  frame and feed).
+- **Choosing an area stays in the frame.** The areas' links (`NeighbourhoodMap` has a `Target` for
+  this; the embed page's `<base>` otherwise opens a new tab) go to `/embed/{key}?hood={code}`,
+  scrolled to the listings: the map with that area marked, then its listings, the same query
+  narrowed to the area, so the list holds what its count says, with More in the frame. A link to
+  the same on the county's site follows (`/search` with the area, or the collection's page). An
+  unknown area is the map alone. Each page counts as a view, as a search widget's pages do.
+- **It can't fix a neighbourhood** (`widget.map_neighbourhood`): the map is how its readers choose
+  one. That's checked before whether the area exists.
+- **Not in this:** a map of one organisation's sites, or of distance from a reader's address
+  (both would place sites, which D21 keeps off the map).
+
+2 catalogue keys in six languages, as drafts, and 4 widget strings changed to name the map.
+Tests:
+- `MapWidgetWebTests`: maps of a search and of a collection made in the console; each shows the
+  drawing with its areas linking within the frame; the busiest area lists as many listings as its
+  count (or a full first page), marked as the current one, with the link to the site's search for
+  it or the collection's page; an unknown area is the map alone.
+- `WidgetApiTests`: a map of a collection keeps only the collection, one of a search its presets,
+  one fixing a neighbourhood refused; an unknown kind is still refused.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

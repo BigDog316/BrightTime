@@ -22,7 +22,7 @@
             {
                 int count = CountOf(shape);
                 bool here = shape.Id == Highlight;
-                <a href="@Href(shape)" aria-label="@AreaLabel(shape, count)" aria-current="@(here ? "location" : null)">
+                <a href="@Href(shape)" target="@Target" aria-label="@AreaLabel(shape, count)" aria-current="@(here ? "location" : null)">
                     <path d="@Path(shape)" class="hood @Bucket(count) @(here ? "here" : null)" fill-rule="evenodd" clip-path="url(#@ClipId(shape))"><title>@AreaLabel(shape, count)</title></path>
                     @if (Counts is not null && !Compact)
                     {
@@ -56,6 +56,9 @@
     [Parameter] public string? Caption { get; set; }
 
     [Parameter] public string? Label { get; set; }
+
+    /// <summary>Where the areas' links open: a widget's map keeps them in its frame (D152).</summary>
+    [Parameter] public string? Target { get; set; }
 
     private double _minLon, _maxLat, _scale, _height;
 

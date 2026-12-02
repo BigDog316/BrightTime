@@ -21,8 +21,9 @@
 
 @*
     A widget (D150), in an iframe on a partner's site: a search with the widget's filters fixed, a
-    curated collection, one listing, or a calendar of the coming sessions (D151). Links open the county's site in a new tab; the search form
-    and its pager stay in the frame. Only the widget's sites may frame it, and only while it and its
+    curated collection, one listing, a calendar of the coming sessions (D151), or a map of the
+    county's neighbourhoods (D152). Links open the county's site in a new tab; the search form, the
+    map's areas and the pagers stay in the frame. Only the widget's sites may frame it, and only while it and its
     API client are live; each view is counted under that client.
 *@
 @if (_widget is { } w)
@@ -85,7 +86,7 @@
                     </nav>
                 }
             </section>
-            <p class="embed-more"><a href="@SiteSearchHref">@T["widget.embed.see_all"]</a></p>
+            <p class="embed-more"><a href="@SiteSearchHref(null)">@T["widget.embed.see_all"]</a></p>
         }
         else if (w.Kind == WidgetKinds.Collection)
         {
@@ -130,6 +131,50 @@
             }
             <CalendarSubscribe Feed="@($"/embed/{w.Key}/calendar.ics{LangQuery}")" HeadingId="embed-subscribe" />
         }
+        else if (w.Kind == WidgetKinds.Map)
+        {
+            @if (_shapes.Count == 0)
+            {
+                <p class="empty">@T["finder.results.none"]</p>
+            }
+            else
+            {
+                <p class="hint">@T["finder.map.hint"]</p>
+                <NeighbourhoodMap Shapes="_shapes" Counts="_counts" Href="@(h => MapHref(h.Code, null))" Target="_self"
+                                  Highlight="_hood?.Id" Label="@T["finder.map.heading"]" />
+                <ul class="hood-list">
+                    @foreach (NeighbourhoodShape h in _shapes.OrderByDescending(h => _counts.ByNeighbourhood.GetValueOrDefault(h.Id)).ThenBy(h => h.Name))
+                    {
+                        <li><a href="@MapHref(h.Code, null)" target="_self" aria-current="@(h.Id == _hood?.Id ? "location" : null)">@T.Format("map.area", ("name", h.Name), ("count", _counts.ByNeighbourhood.GetValueOrDefault(h.Id)))</a></li>
+                    }
+                    @if (_counts.OnlineOnly > 0)
+                    {
+                        <li>@T.Format("map.online", ("count", _counts.OnlineOnly))</li>
+                    }
+                </ul>
+            }
+            @if (_hood is { } hood)
+            {
+                <section aria-labelledby="embed-results" class="results">
+                    <h2 id="embed-results">@T.Format("map.area", ("name", hood.Name), ("count", _counts.ByNeighbourhood.GetValueOrDefault(hood.Id)))</h2>
+                    @Cards(_items, showReasons: w.Presets.Collection is null)
+                    @if (_page.NextCursor is { } cursor)
+                    {
+                        <nav class="pager" aria-label="@T["finder.results.pages"]">
+                            <a rel="next" target="_self" href="@MapHref(hood.Code, cursor)">@T["finder.results.more"]</a>
+                        </nav>
+                    }
+                </section>
+                @if (w.Presets.Collection is { } slug)
+                {
+                    <p class="embed-more"><a href="@($"/collections/{Uri.EscapeDataString(slug)}{LangQuery}")">@T["widget.embed.see_collection"]</a></p>
+                }
+                else
+                {
+                    <p class="embed-more"><a href="@SiteSearchHref(hood.Code)">@T["widget.embed.see_all"]</a></p>
+                }
+            }
+        }
         else
         {
             @Cards(_items, showReasons: false)
@@ -152,6 +197,9 @@
 
     [SupplyParameterFromQuery(Name = "lang")] public string? Lang { get; set; }
 
+    /// <summary>The neighbourhood a map's reader chose (D152).</summary>
+    [SupplyParameterFromQuery(Name = "hood")] public string? Hood { get; set; }
+
     /// <summary>The builder's own preview, which isn't counted as a view.</summary>
     [SupplyParameterFromQuery(Name = "preview")] public string? PreviewFlag { get; set; }
 
@@ -165,6 +213,9 @@
     private WidgetView? _widget;
     private CollectionView? _collection;
     private IReadOnlyList<FeedSession> _sessions = [];
+    private IReadOnlyList<NeighbourhoodShape> _shapes = [];
+    private NeighbourhoodCounts _counts = NeighbourhoodCounts.None;
+    private NeighbourhoodShape? _hood;
     private FinderPage _page = FinderPage.Empty;
     private List<(FinderItem Item, string? Note)> _items = [];
     private IReadOnlyDictionary<OrganisationId, OrganisationLink> _links = new Dictionary<OrganisationId, OrganisationLink>();
@@ -211,13 +262,17 @@
         }
         else if (w.Kind == WidgetKinds.Calendar)
         {
-            SearchQuery? query = await BrightTime.Web.Finder.CalendarFeeds.CalendarQueryAsync(
-                w, Tenant, Services.GetRequiredService<IGeographyQueries>(), Services.GetRequiredService<ICurationQueries>(), default);
+            SearchQuery? query = await BrightTime.Web.Finder.WidgetSearch.QueryAsync(
+                w, Tenant, Services.GetRequiredService<IGeographyQueries>(), Services.GetRequiredService<ICurationQueries>());
             if (query is not null && Services.GetService<ISessionFeeds>() is { } feeds)
             {
                 DateTimeOffset now = Services.GetRequiredService<IClock>().UtcNow;
                 _sessions = await feeds.SessionsAsync(query, now, now.AddDays(CalendarDays), CalendarMax, Tenant.Locale.Code);
             }
+        }
+        else if (w.Kind == WidgetKinds.Map)
+        {
+            await MapAsync(w, finder);
         }
         else
         {
@@ -250,24 +305,57 @@
         _items = [.. _page.Items.Select(i => (i, (string?)null))];
     }
 
+    /// <summary>
+    /// A map's counts over the whole county under its presets (or its collection), and the chosen
+    /// neighbourhood's listings: the same query narrowed to that area, so the list holds what its count says.
+    /// </summary>
+    private async Task MapAsync(WidgetView w, IListingFinder finder)
+    {
+        IGeographyQueries geography = Services.GetRequiredService<IGeographyQueries>();
+        SearchQuery? query = await BrightTime.Web.Finder.WidgetSearch.QueryAsync(w, Tenant, geography, Services.GetRequiredService<ICurationQueries>(), After);
+        if (query is null)
+        {
+            return;
+        }
+
+        _shapes = await geography.GetNeighbourhoodsAsync(Tenant.Locale.Code);
+        _counts = await finder.CountByNeighbourhoodAsync(query);
+        _hood = Hood is { Length: > 0 } code ? _shapes.FirstOrDefault(s => s.Code == code) : null;
+        if (_hood is { } hood)
+        {
+            _page = await finder.SearchAsync(query with { AllFacets = [.. query.AllFacets ?? [], ListingFacets.NeighbourhoodToken(hood.Id)] });
+            _items = [.. _page.Items.Select(i => (i, (string?)null))];
+        }
+    }
+
+    /// <summary>A neighbourhood on a map widget, or its next page, in the frame and scrolled to its listings.</summary>
+    private string MapHref(string hood, string? after)
+    {
+        List<KeyValuePair<string, string?>> query = [new("hood", hood)];
+        if (after is not null)
+        {
+            query.Add(new("after", after));
+        }
+
+        query.AddRange(Query(includeAfter: false).Where(q => q.Key is "lang" or "preview"));
+        return QueryHelpers.AddQueryString($"/embed/{_widget!.Key}", query) + "#embed-results";
+    }
+
     /// <summary>The next page, in the frame.</summary>
     private string Href(string after) => QueryHelpers.AddQueryString($"/embed/{_widget!.Key}", Query(includeAfter: false).Append(new("after", after)));
 
-    /// <summary>The same search on the county's own finder, in a new tab.</summary>
-    private string SiteSearchHref
+    /// <summary>The same search on the county's own finder, in a new tab; a map's in the neighbourhood its reader chose.</summary>
+    private string SiteSearchHref(string? chosen)
     {
-        get
+        WidgetPresets p = _widget!.Presets;
+        List<KeyValuePair<string, string?>> query = [.. Query(includeAfter: false).Where(q => q.Key != "preview")];
+        query.AddRange((p.Kinds ?? []).Select(k => new KeyValuePair<string, string?>("kind", k)));
+        if ((chosen ?? p.Neighbourhood) is { } hood)
         {
-            WidgetPresets p = _widget!.Presets;
-            List<KeyValuePair<string, string?>> query = [.. Query(includeAfter: false).Where(q => q.Key != "preview")];
-            query.AddRange((p.Kinds ?? []).Select(k => new KeyValuePair<string, string?>("kind", k)));
-            if (p.Neighbourhood is { } hood)
-            {
-                query.Add(new("hood", hood));
-            }
-
-            return QueryHelpers.AddQueryString("/search", query);
+            query.Add(new("hood", hood));
         }
+
+        return QueryHelpers.AddQueryString("/search", query);
     }
 
     private IEnumerable<KeyValuePair<string, string?>> Query(bool includeAfter)

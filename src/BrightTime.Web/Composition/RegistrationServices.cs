@@ -41,6 +41,7 @@ public static class RegistrationServices
 
         string connection = bound.ConnectionString!;
         services.AddScoped<IListingOccurrences, ListingOccurrences>();
+        services.AddScoped<ISessionFeeds, SessionFeeds>();
         services.AddFieldEncryption(configuration, environment.IsDevelopment());
 
         services.AddBrightTimeDbContext<EnrollmentDbContext>(connection, EnrollmentDbContext.SchemaName, EnrollmentDbContext.MigrationsHistoryTable);

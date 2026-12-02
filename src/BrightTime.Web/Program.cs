@@ -99,6 +99,7 @@ app.MapGet("/listings/{slug}/calendar.ics", async (
     return Results.File(System.Text.Encoding.UTF8.GetBytes(ics), ListingCalendar.ContentType, $"{listing.Slug}.ics");
 });
 app.MapSavedListings();
+app.MapCalendarFeeds();
 
 // Pictures on collections and neighbourhood pages (D103): clean, public media only.
 app.MapMedia();

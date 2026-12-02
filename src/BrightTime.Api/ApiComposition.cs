@@ -112,6 +112,7 @@ public static class ApiComposition
         services.AddSingleton<IListingFinder>(sp => new SqlListingFinder(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<IClock>()));
         services.AddScoped<IListingDetails, SqlListingDetails>();
         services.AddScoped<IListingOccurrences, ListingOccurrences>();
+        services.AddScoped<ISessionFeeds, SessionFeeds>();
         services.AddScoped<ICurationQueries, CurationQueries>();
         services.AddScoped<IOrganisationProfiles, OrganisationProfiles>();
         services.AddScoped<PersonalFinder>();

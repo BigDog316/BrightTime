@@ -185,6 +185,7 @@
                 }
             }
         </section>
+        <CalendarSubscribe Feed="@FeedPath" />
     }
 }
 
@@ -245,32 +246,11 @@
             return;
         }
 
-        SearchQuery query = Parse.Query!;
-        if (!string.IsNullOrWhiteSpace(Hood))
-        {
-            _hood = _hoods.FirstOrDefault(h => string.Equals(h.Code, Hood.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (_hood is null)
-            {
-                _notices.Add(Phrase.Of("finder.notice.unknown_neighbourhood"));
-            }
-            else
-            {
-                query = query with { AllFacets = [.. query.AllFacets ?? [], ListingFacets.NeighbourhoodToken(_hood.Id)] };
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(Org))
-        {
-            _organisation = await Organisations.GetAsync(Org.Trim());
-            if (_organisation is null)
-            {
-                _notices.Add(Phrase.Of("finder.notice.unknown_organisation"));
-            }
-            else
-            {
-                query = query with { OrganisationId = _organisation.Id.Value };
-            }
-        }
+        BrightTime.Web.Finder.SiteSearchFilters narrowed = await BrightTime.Web.Finder.SiteSearch.NarrowAsync(Parse.Query!, Hood, Org, _hoods, Organisations);
+        SearchQuery query = narrowed.Query;
+        _hood = narrowed.Hood;
+        _organisation = narrowed.Organisation;
+        _notices.AddRange(narrowed.Notices);
 
         if (IsMap)
         {
@@ -316,6 +296,13 @@
 
         return values;
     }
+
+    /// <summary>This search's calendar feed (D151): the same filters, without the page, view or sort.</summary>
+    private string FeedPath => QueryHelpers.AddQueryString(BrightTime.Web.Finder.CalendarFeeds.SearchPath,
+        RawValues(includeAfter: false).Where(p => p.Key != "sort")
+            .SelectMany(p => p.Value.Select(v => new KeyValuePair<string, string?>(p.Key, v)))
+            .Concat(new (string, string?)[] { ("hood", _hood?.Code), ("org", _organisation is null ? null : Org?.Trim()) }
+                .Where(p => p.Item2 is not null).Select(p => new KeyValuePair<string, string?>(p.Item1, p.Item2))));
 
     private const string Keep = "\u0000keep";
 

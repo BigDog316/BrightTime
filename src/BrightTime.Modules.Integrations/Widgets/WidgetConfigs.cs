@@ -15,14 +15,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BrightTime.Modules.Integrations.Widgets;
 
-/// <summary>What a widget shows (D150, <c>ck_widget_kind</c>). Map and calendar come later.</summary>
+/// <summary>What a widget shows (D150, <c>ck_widget_kind</c>). The calendar is D151's; the map comes later.</summary>
 public static class WidgetKinds
 {
     public const string Search = "search";
     public const string Collection = "collection";
     public const string Listing = "single_listing";
 
-    public static readonly string[] Built = [Search, Collection, Listing];
+    /// <summary>The coming sessions, day by day, of a collection or of what its search presets find (D151).</summary>
+    public const string Calendar = "calendar";
+
+    public static readonly string[] Built = [Search, Collection, Listing, Calendar];
 }
 
 /// <summary>
@@ -217,13 +220,16 @@ public sealed class WidgetConfigs(
 
         if (input.Kind is not { } kind || !WidgetKinds.Built.Contains(kind, StringComparer.Ordinal))
         {
-            return No("widget.kind", "Choose a search, a collection or one listing.");
+            return No("widget.kind", "Choose a search, a collection, one listing or a calendar.");
         }
 
         string locale = tenant.Locale.Code;
         WidgetPresets given = input.Presets ?? new WidgetPresets();
         WidgetPresets presets;
-        if (kind == WidgetKinds.Search)
+
+        // A calendar shows a collection's sessions when it names one, and otherwise its search presets'.
+        bool ofCollection = kind == WidgetKinds.Collection || (kind == WidgetKinds.Calendar && !string.IsNullOrWhiteSpace(given.Collection));
+        if (kind == WidgetKinds.Search || (kind == WidgetKinds.Calendar && !ofCollection))
         {
             string[] categories = [.. (given.Categories ?? []).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).Distinct(StringComparer.Ordinal)];
             if (categories.Length > MaxCategories)
@@ -259,7 +265,7 @@ public sealed class WidgetConfigs(
 
             presets = new WidgetPresets(categories.Length == 0 ? null : categories, hood, given.Age, given.FreeOnly, kinds.Length == 0 ? null : kinds);
         }
-        else if (kind == WidgetKinds.Collection)
+        else if (ofCollection)
         {
             if (given.Collection?.Trim() is not { Length: > 0 and <= Slug.MaxLength } slug
                 || await curation.GetCollectionAsync(slug, locale, ct).ConfigureAwait(false) is null)

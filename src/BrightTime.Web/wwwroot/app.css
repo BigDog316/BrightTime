@@ -1450,3 +1450,53 @@ main.embed {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.875rem;
 }
+
+/* ---- Calendar feeds and the calendar widget (D151) ---------------------- */
+
+.calendar-subscribe {
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid var(--bt-line);
+}
+
+.calendar-subscribe h2 {
+    font-size: 1.125rem;
+}
+
+.calendar-subscribe input[type="url"] {
+    display: block;
+    width: 100%;
+    max-width: 40rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875rem;
+}
+
+.embed-day h2 {
+    font-size: 1rem;
+    margin: 20px 0 8px;
+}
+
+.embed-sessions {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.embed-sessions li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--bt-line);
+}
+
+.embed-sessions time {
+    min-width: 9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.embed-place {
+    flex-basis: 100%;
+    color: var(--bt-muted);
+    font-size: 0.875rem;
+}

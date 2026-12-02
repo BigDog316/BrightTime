@@ -143,6 +143,36 @@ public sealed class WidgetApiTests(ApiFixture api)
         changed.GetProperty("label").GetString().ShouldBe("This autumn");
         changed.GetProperty("kind").GetString().ShouldBe("single_listing");
 
+        // A calendar (D151): of a collection, which then keeps only that; or of its search presets.
+        JsonElement calendar = await JsonAsync(await MakeAsync(organiser, new
+        {
+            clientId = client,
+            label = "Coming up",
+            kind = "calendar",
+            presets = new { collection, freeOnly = true },
+            allowedOrigins = new[] { Site },
+        }), HttpStatusCode.Created);
+        calendar.GetProperty("presets").GetProperty("collection").GetString().ShouldBe(collection);
+        calendar.GetProperty("presets").GetProperty("freeOnly").GetBoolean().ShouldBeFalse();
+        JsonElement searchCalendar = await JsonAsync(await MakeAsync(organiser, new
+        {
+            clientId = client,
+            label = "Free, coming up",
+            kind = "calendar",
+            presets = new { freeOnly = true, age = 12 },
+            allowedOrigins = new[] { Site },
+        }), HttpStatusCode.Created);
+        searchCalendar.GetProperty("presets").GetProperty("freeOnly").GetBoolean().ShouldBeTrue();
+        searchCalendar.GetProperty("presets").GetProperty("age").GetInt32().ShouldBe(12);
+        await ProblemAsync(await MakeAsync(organiser, new
+        {
+            clientId = client,
+            label = "Gone",
+            kind = "calendar",
+            presets = new { collection = "no-such-collection" },
+            allowedOrigins = new[] { Site },
+        }), HttpStatusCode.BadRequest, "widget.collection");
+
         object Search(object presets, string? accent = null, string[]? origins = null) =>
             new { clientId = client, label = "Search", kind = "search", presets, accent, allowedOrigins = origins ?? [Site] };
         await ProblemAsync(await MakeAsync(organiser, Search(new { categories = new[] { "not-a-category" } })), HttpStatusCode.BadRequest, "widget.categories");

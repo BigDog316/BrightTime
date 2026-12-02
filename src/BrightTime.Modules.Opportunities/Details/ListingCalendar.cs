@@ -42,9 +42,7 @@ public static class ListingCalendar
         {
             calendar.Events.Add(new CalendarEvent
             {
-                // Stable per session, so re-importing updates an event instead of duplicating it.
-                Uid = string.Create(CultureInfo.InvariantCulture,
-                    $"{listing.Id.Value:N}-{session.StartsAt.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}@brighttime"),
+                Uid = Uid(listing.Id.Value, session.StartsAt),
                 DtStamp = new CalDateTime(generatedAt.UtcDateTime),
                 Start = new CalDateTime(session.StartsAt.UtcDateTime),
                 End = new CalDateTime(session.EndsAt.UtcDateTime),
@@ -68,10 +66,60 @@ public static class ListingCalendar
         }
 
         ListingPlace place = listing.Places[0];
-        IEnumerable<string?> parts = place.IsAddressPublic
-            ? [place.Name, place.AddressLine1, place.AddressLine2, place.Locality, place.PostalCode]
-            : [place.Name, place.NeighbourhoodName];
+        return PublicPlace.Describe(place.Name, place.IsAddressPublic, place.AddressLine1, place.AddressLine2, place.Locality, place.PostalCode, place.NeighbourhoodName);
+    }
 
-        return string.Join(", ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+    /// <summary>Stable per session, so re-importing or refreshing updates an event instead of duplicating it.</summary>
+    internal static string Uid(Guid listingId, DateTimeOffset startsAt) =>
+        string.Create(CultureInfo.InvariantCulture, $"{listingId:N}-{startsAt.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}@brighttime");
+}
+
+/// <summary>
+/// A calendar feed (D151): the sessions of what a search or a collection finds, for a calendar app
+/// to subscribe to. Each session is its own event, in UTC, with the same UID the listing's own file
+/// gives it; the feed asks to be refreshed hourly.
+/// </summary>
+public static class FeedCalendar
+{
+    /// <summary>How far ahead a feed reaches.</summary>
+    public const int Days = 90;
+
+    /// <summary>How many sessions a feed holds at most, earliest first.</summary>
+    public const int MaxSessions = 1000;
+
+    /// <summary>How long one stamp lasts, so an unchanged feed keeps the same bytes for its cache's quarter hour.</summary>
+    private static readonly TimeSpan StampEvery = TimeSpan.FromMinutes(15);
+
+    public static string ToIcs(string name, IReadOnlyList<FeedSession> sessions, Func<FeedSession, Uri> pageUrl, DateTimeOffset generatedAt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(sessions);
+        ArgumentNullException.ThrowIfNull(pageUrl);
+
+        var calendar = new Ical.Net.Calendar { ProductId = "-//BrightTime//Calendar feed//EN" };
+        calendar.AddProperty("X-WR-CALNAME", name);
+        calendar.AddProperty("REFRESH-INTERVAL;VALUE=DURATION", "PT1H");
+        calendar.AddProperty("X-PUBLISHED-TTL", "PT1H");
+
+        // The stamp moves only once a quarter hour, so a feed that hasn't changed has the same bytes and ETag.
+        DateTimeOffset stamp = new(generatedAt.UtcTicks - (generatedAt.UtcTicks % StampEvery.Ticks), TimeSpan.Zero);
+        foreach (FeedSession session in sessions)
+        {
+            Uri page = pageUrl(session);
+            calendar.Events.Add(new CalendarEvent
+            {
+                Uid = ListingCalendar.Uid(session.ListingId, session.StartsAt),
+                DtStamp = new CalDateTime(stamp.UtcDateTime),
+                Start = new CalDateTime(session.StartsAt.UtcDateTime),
+                End = new CalDateTime(session.EndsAt.UtcDateTime),
+                Summary = session.Title,
+                Description = $"{session.Summary}\n\n{session.OrganisationName}\n{page}",
+                Location = session.Location,
+                Url = page,
+            });
+        }
+
+        return new CalendarSerializer().SerializeToString(calendar)
+            ?? throw new InvalidOperationException("The calendar serializer returned nothing.");
     }
 }

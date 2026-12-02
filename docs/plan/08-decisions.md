@@ -6319,6 +6319,71 @@ Tests:
   scripts; one view counted, the preview not; `/search` only by the county's site; an unknown or
   switched-off widget is a 404; a provider's admin is refused the builder.
 
+### D151 — Calendar feeds, and the calendar widget (**proposed**)
+
+M8's third slice: plan/05's `listings.ics` and plan/06's calendar widget. Sam chose on 2026-12-02:
+search and collection feeds with subscribe links on the website; each session in the next 90 days;
+the calendar widget in this slice.
+
+- **What a feed is.** The sessions starting in the next 90 days (`FeedCalendar.Days`) of what a
+  search or a collection finds, one event per session, earliest first, at most 1,000
+  (`FeedCalendar.MaxSessions`). It's what a listing's own `calendar.ics` already does (`ListingCalendar`):
+  - the sessions are the materialised occurrences, so exceptions, DST and cancellations are as the
+    page has them, written in UTC; no `RRULE` for a calendar app to read differently;
+  - each event's UID is the listing file's (`{listing}-{start}@brighttime`), so a refresh updates
+    an event instead of adding one;
+  - the place is what the page shows (`PublicPlace`, now shared with the listing file): a private
+    site is its name and neighbourhood, never its street address;
+  - each event has the listing's summary, organisation and page link;
+  - the feed is named (`X-WR-CALNAME`: the site's "programs and events", a collection's title, a
+    widget's label) and asks to be refreshed hourly (`REFRESH-INTERVAL`, `X-PUBLISHED-TTL`).
+- **The finder chooses the listings** (`ISessionFeeds`, `SessionFeeds` in Opportunities): the
+  search runs with the 90-day window, soonest first, up to 300 listings (three of its largest
+  pages), so a feed can never hold what the search page wouldn't list (unpublished, an unapproved
+  organisation's, expired). One query then reads those listings' sessions, checking published and
+  live again, and Directory and Platform give the places' names.
+- **Public listings only, so cached by anyone.** `Cache-Control: public, max-age=900` and a strong
+  ETag over the bytes; a matching `If-None-Match` is a 304 (`CalendarFeedResults`, in Hosting, for
+  both hosts). The stamp in the file moves once a quarter hour, so an unchanged feed keeps its ETag.
+  No personal feed: a secret address for a family's own schedule would be a long-lived bearer
+  token for where a child will be, synced to calendar providers' servers. The signed-in schedule
+  download (D97) stays a download.
+- **The API** (`CalendarFeedEndpoints`): `GET /public/listings.ics` with `/public/listings`'s own
+  filters (sort, cursor and limit are the feed's), a malformed one a 400; `GET
+  /public/collections/{slug}/calendar.ics`, 404 for an unknown collection. Anonymous, or with a key
+  holding `ical.read` (D149's scope, which now has its routes). Outside `/public`'s one-minute
+  cache filter, under the same rate limit.
+- **The website:** `/search/calendar.ics` with `/search`'s filters (its neighbourhood and
+  organisation lookups moved into `SiteSearch`, so the page and the feed can't disagree) and
+  `/collections/{slug}/calendar.ics`. The search results and a collection's page end with **Add
+  these to your calendar**: a `webcal:` link that opens the calendar app, and the `https` address
+  to copy (`CalendarSubscribe`).
+- **The calendar widget** (`ck_widget_kind` already allowed `calendar`): the next 28 days' sessions,
+  up to 60, day by day (the day's heading, each session's times, its listing linking out, its
+  place), with the subscribe link to the widget's own feed, `/embed/{key}/calendar.ics`, which
+  reaches the full 90 days. It shows a collection's sessions when it names one (and then keeps only
+  that), and otherwise its search presets', categories included, which `/search` can't express,
+  hence its own feed. The widget's presets turn into the finder's query in one place
+  (`WidgetSearch`), for the frame and the feed. A feed isn't a view, so its fetches aren't counted.
+- **Not in this:** a feed of a neighbourhood page or an organisation's page (both can use
+  `/search`'s `hood` and `org`); deadlines in feeds (the saved list's reminders have them); the map
+  widget.
+
+9 catalogue keys in six languages, as drafts, and 4 widget strings changed to name the calendar.
+Tests:
+- `CalendarFeedApiTests`:
+  - the search feed: 1,000 sessions, in order, from now to 90 days, distinct UIDs, named,
+    refreshing hourly, `public, max-age=900`; its ETag answers 304; a malformed filter is a 400;
+  - a private site is its name, not its street; a cancelled session drops out at once;
+  - a collection's feed is named for it, an unknown one is a 404; a key for listings only is
+    refused (`api_client.scope`), one with `ical.read` reads.
+- `CalendarFeedWebTests`: a search offers its feed (webcal and the address) and the feed holds
+  sessions linking to the county's listing pages, a malformed filter a 400; a collection's page and
+  feed, an unknown one a 404; calendar widgets of a collection and of a search show the coming
+  sessions day by day with their own feeds; a search widget and an unknown key have none.
+- `WidgetApiTests`: a calendar of a collection keeps only the collection, one of a search its
+  presets, an unknown collection refused.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

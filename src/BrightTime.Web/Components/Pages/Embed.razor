@@ -21,7 +21,7 @@
 
 @*
     A widget (D150), in an iframe on a partner's site: a search with the widget's filters fixed, a
-    curated collection, or one listing. Links open the county's site in a new tab; the search form
+    curated collection, one listing, or a calendar of the coming sessions (D151). Links open the county's site in a new tab; the search form
     and its pager stay in the frame. Only the widget's sites may frame it, and only while it and its
     API client are live; each view is counted under that client.
 *@
@@ -99,6 +99,37 @@
                 <p class="embed-more"><a href="@($"/collections/{Uri.EscapeDataString(c.Slug)}{LangQuery}")">@T["widget.embed.see_collection"]</a></p>
             }
         }
+        else if (w.Kind == WidgetKinds.Calendar)
+        {
+            @if (_sessions.Count == 0)
+            {
+                <p class="empty">@T.Format("widget.embed.no_sessions", ("days", CalendarDays))</p>
+            }
+            @foreach (IGrouping<string, FeedSession> day in _sessions.GroupBy(s => T.FileDay(s.StartsAt)))
+            {
+                <section class="embed-day" aria-labelledby="@($"day-{day.Key}")">
+                    <h2 id="@($"day-{day.Key}")"><time datetime="@day.Key">@T.DayLong(day.First().StartsAt)</time></h2>
+                    <ul class="embed-sessions">
+                        @foreach (FeedSession s in day)
+                        {
+                            <li>
+                                <time datetime="@s.StartsAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)">@T.Format("widget.embed.time_range", ("start", T.Time(s.StartsAt)), ("end", T.Time(s.EndsAt)))</time>
+                                <a href="@($"/listings/{Uri.EscapeDataString(s.Slug)}{LangQuery}")" dir="auto">@s.Title</a>
+                                @if (s.Location is { Length: > 0 } place)
+                                {
+                                    <span class="embed-place" dir="auto">@place</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+            @if (_sessions.Count == CalendarMax)
+            {
+                <p class="hint">@T.Format("widget.embed.first_sessions", ("count", CalendarMax))</p>
+            }
+            <CalendarSubscribe Feed="@($"/embed/{w.Key}/calendar.ics{LangQuery}")" HeadingId="embed-subscribe" />
+        }
         else
         {
             @Cards(_items, showReasons: false)
@@ -126,8 +157,14 @@
 
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
+    /// <summary>How far ahead a calendar widget looks, and how many sessions it shows at most; its feed reaches further.</summary>
+    private const int CalendarDays = 28;
+
+    private const int CalendarMax = 60;
+
     private WidgetView? _widget;
     private CollectionView? _collection;
+    private IReadOnlyList<FeedSession> _sessions = [];
     private FinderPage _page = FinderPage.Empty;
     private List<(FinderItem Item, string? Note)> _items = [];
     private IReadOnlyDictionary<OrganisationId, OrganisationLink> _links = new Dictionary<OrganisationId, OrganisationLink>();
@@ -172,6 +209,16 @@
                 _items = [.. c.Entries.Where(e => byId.ContainsKey(e.ListingId)).Select(e => (byId[e.ListingId], e.CuratorNote))];
             }
         }
+        else if (w.Kind == WidgetKinds.Calendar)
+        {
+            SearchQuery? query = await BrightTime.Web.Finder.CalendarFeeds.CalendarQueryAsync(
+                w, Tenant, Services.GetRequiredService<IGeographyQueries>(), Services.GetRequiredService<ICurationQueries>(), default);
+            if (query is not null && Services.GetService<ISessionFeeds>() is { } feeds)
+            {
+                DateTimeOffset now = Services.GetRequiredService<IClock>().UtcNow;
+                _sessions = await feeds.SessionsAsync(query, now, now.AddDays(CalendarDays), CalendarMax, Tenant.Locale.Code);
+            }
+        }
         else
         {
             ListingDetail? listing = await Services.GetRequiredService<IListingDetails>().GetPublishedAsync(Tenant.TenantId, w.Presets.Listing ?? "", Tenant.Locale.Code);
@@ -192,40 +239,11 @@
 
     private async Task SearchAsync(WidgetView w, IListingFinder finder)
     {
-        Dictionary<string, string[]> values = new(StringComparer.Ordinal);
-        void Add(string key, string? value)
-        {
-            if (!string.IsNullOrEmpty(value))
-            {
-                values[key] = [value];
-            }
-        }
-
-        Add("q", Q);
-        Add("age", w.Presets.Age is { } fixedAge ? fixedAge.ToString(System.Globalization.CultureInfo.InvariantCulture) : Age);
-        Add("free", w.Presets.FreeOnly ? "1" : Free);
-        Add("after", After);
-        if (w.Presets.Kinds is { Count: > 0 } kinds)
-        {
-            values["kind"] = [.. kinds];
-        }
-
-        FinderRequestParse parse = FinderRequestParser.Parse(values, Tenant.TenantId.Value, Tenant.Locale);
+        FinderRequestParse parse = await BrightTime.Web.Finder.WidgetSearch.ParseAsync(w, Q, Age, Free, After, Tenant, Services.GetRequiredService<IGeographyQueries>());
         _errors = parse.FieldErrors;
         if (parse.Query is not { } query)
         {
             return;
-        }
-
-        if (w.Presets.Categories is { Count: > 0 } categories)
-        {
-            query = query with { AnyFacets = [.. categories.Select(c => "cat:" + c)] };
-        }
-
-        if (w.Presets.Neighbourhood is { } code
-            && (await Services.GetRequiredService<IGeographyQueries>().GetNeighbourhoodListAsync(Tenant.Locale.Code)).FirstOrDefault(n => n.Code == code) is { } hood)
-        {
-            query = query with { AllFacets = [.. query.AllFacets ?? [], ListingFacets.NeighbourhoodToken(hood.Id)] };
         }
 
         _page = await finder.SearchAsync(query);

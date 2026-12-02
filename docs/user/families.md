@@ -62,6 +62,10 @@ picture says what it shows, for anyone using a screen reader.
   only**, so anyone else using it can see them. The **Saved** page groups them by deadline, and
   **Add reminders to your calendar** downloads a calendar file that reminds you a day before each
   deadline and an hour before each session. BrightTime doesn't keep your contact details for this.
+- **Subscribe to a search or a collection.** Below a search's results, and on a collection's page,
+  **Subscribe in your calendar app** adds its sessions in the next 90 days to your calendar, which
+  keeps them up to date by itself; or copy the address shown into your calendar. It's the same for
+  everyone who subscribes, so it knows nothing about you.
 - **In the app**, sign in to save. Saved activities follow your account to any phone or tablet,
   and the app keeps your last list for when you're offline. On a listing you can also ask to be
   reminded **a day before the deadline** or **an hour before it starts**.

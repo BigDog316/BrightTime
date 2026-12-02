@@ -66,6 +66,7 @@ v1.MapPasswordEndpoints();
 v1.MapMeEndpoints();
 v1.MapTermsEndpoints();
 v1.MapPublicEndpoints();
+v1.MapCalendarFeedEndpoints();
 v1.MapConsentEndpoints();
 v1.MapMeFinderEndpoints();
 v1.MapNotificationEndpoints();

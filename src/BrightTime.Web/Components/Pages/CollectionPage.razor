@@ -41,6 +41,7 @@
                 </li>
             }
         </ol>
+        <CalendarSubscribe Feed="@($"/collections/{Uri.EscapeDataString(c.Slug)}/calendar.ics{(Lang is { Length: > 0 } ? "?lang=" + Uri.EscapeDataString(Lang) : "")}")" />
     }
 }
 

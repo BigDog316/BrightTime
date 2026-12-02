@@ -1,0 +1,25 @@
+@using BrightTime.Hosting.Tenancy
+@inject SiteContext Site
+@inject NavigationManager Navigation
+
+@* Subscribing to a page's calendar feed (D151): a webcal link that opens the calendar app, and the
+   address itself for an app that's added by hand. A feed is public listings only. *@
+<section class="calendar-subscribe" aria-labelledby="@HeadingId">
+    <h2 id="@HeadingId">@T["feed.subscribe.heading"]</h2>
+    <p><a class="secondary-button" href="@BrightTime.Web.Finder.SiteSearch.Webcal(Absolute)" data-enhance-nav="false">@T["feed.subscribe.link"]</a></p>
+    <p class="hint" id="@($"{HeadingId}-hint")">@T.Format("feed.subscribe.hint", ("days", BrightTime.Modules.Opportunities.Details.FeedCalendar.Days))</p>
+    <p>
+        <label for="@($"{HeadingId}-url")">@T["feed.subscribe.address"]</label>
+        <input id="@($"{HeadingId}-url")" type="url" readonly dir="ltr" value="@Absolute" aria-describedby="@($"{HeadingId}-hint")" />
+    </p>
+</section>
+
+@code {
+    /// <summary>The feed's path and query on this site.</summary>
+    [Parameter, EditorRequired] public string Feed { get; set; } = string.Empty;
+
+    /// <summary>Unique on the page, should it ever show two.</summary>
+    [Parameter] public string HeadingId { get; set; } = "calendar-subscribe";
+
+    private Uri Absolute => new(Site.BaseUrl ?? new Uri(Navigation.BaseUri), Feed);
+}

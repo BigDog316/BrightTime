@@ -467,6 +467,14 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   account. Enrollment publishes `FamilyNamesChanged` when a member is added, changed or linked;
   on the worker, Learning makes a shown portfolio private if its name now carries one, and tells
   the young person why.
+- **Calendar feeds, and the calendar widget** (D151):
+  - Every search and collection has a calendar feed: its sessions in the next 90 days, one event
+    each, at most 1,000, with the page's places. The website's search results and collection
+    pages offer **Subscribe in your calendar app**; the API serves `GET /public/listings.ics` (the
+    search's filters) and `/public/collections/{slug}/calendar.ics`, for keys with `ical.read`.
+    Kept a quarter hour, with an ETag.
+  - A new widget kind, the calendar: the next four weeks day by day, of a collection or a search,
+    with its own feed.
 - **Widgets for partners' pages** (D150):
   - Organisers make widgets at **Widgets**: a search with fixed filters, a collection or one
     listing, with an accent, a language and the sites it may be shown on, under one of their API
@@ -662,6 +670,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D150 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 on 2026-12-02).
+D151 (calendar feeds and the calendar widget) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

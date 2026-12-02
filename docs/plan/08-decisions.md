@@ -6702,7 +6702,7 @@ Tests: `SupplyChainTests` (architecture): the audit settings, both exception lis
 dates, the ignore-file reader on a file with entries, commit pinning, and Trivy's version. Each
 fails when its rule is broken.
 
-### D158 — District connections: the agreement, four eyes, and the county's switch (**proposed**)
+### D158 — District connections: the agreement, four eyes, and the county's switch (**accepted 2026-12-02**)
 
 M8's first piece of district rostering (plan/09: "OneRoster and Ed-Fi connectors, Clever and
 ClassLink SSO, all flag-gated and disabled, with the DPA constraint live"). Sam chose on

@@ -43,6 +43,21 @@ else if (_noInterests)
     </div>
 }
 
+@if (_cards is { Count: > 0 } cards)
+{
+    @* The family dashboard (D148): a card per young person in the household. *@
+    <FamilyCards Cards="cards" />
+}
+
+@if (_season is { } season)
+{
+    @* A young person's own year so far (D148), from their portfolio and badges. *@
+    <div class="notice">
+        <p>@T.Format("app.home.season", ("sessions", season.Sessions), ("hours", season.Hours), ("badges", season.Badges))</p>
+        <a class="button" href="portfolio">@T["app.portfolio.title"]</a>
+    </div>
+}
+
 <ProblemNotice Problem="_problem" Retry="LoadAsync" />
 
 @if (_items is null && _problem is null)
@@ -76,6 +91,8 @@ else if (_items is not null)
     private int _fieldOpen;
     private int _fieldWaiting;
     private int _surveysWaiting;
+    private IReadOnlyList<MemberCard>? _cards;
+    private (int Sessions, decimal Hours, int Badges)? _season;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -103,6 +120,17 @@ else if (_items is not null)
         if (Session.Me is { IsYouth: true })
         {
             _surveysWaiting = (await Api.YouthSurveysAsync()).Value?.Count(s => !s.Answered) ?? 0;
+            if ((await Api.PortfolioAsync()).Value is { } portfolio)
+            {
+                int sessions = portfolio.Participation.Sum(p => p.SessionsAttended);
+                int badges = (await Api.HeldBadgesAsync()).Value?.Count ?? 0;
+                _season = sessions > 0 || badges > 0 ? (sessions, portfolio.TotalHours, badges) : null;
+            }
+        }
+
+        if (Session.Me is { IsAdult: true } or { IsYouth: true })
+        {
+            _cards = (await Api.FamilyOverviewAsync()).Value;
         }
     }
 

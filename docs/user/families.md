@@ -332,6 +332,16 @@ Present*.
 Staff can't scan the code with the app yet; that comes next. Until then, they mark your child on
 their roster as before.
 
+## Your family at a glance
+
+When you open the app, **Your family** shows a card for each child or young person in your
+household. Each card shows:
+- the programs they're in, and any they're waiting for, with their place in line;
+- when they're next on;
+- deadlines coming up in the next month;
+- anything you need to do: finish an application, answer an offer of a place, sign waivers, or pay.
+  Tap one to go straight to it.
+
 ## Surveys
 
 Your county may ask residents what they need, or what stops them taking part, on a survey page it

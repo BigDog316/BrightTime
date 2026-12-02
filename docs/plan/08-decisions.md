@@ -6139,6 +6139,50 @@ Tests:
   - an organiser picks an organisation.
 - `RolePermissionTests`: the civic viewer's set is browsing plus `dashboard.ecosystem`.
 
+### D148 — The family dashboard, and a young person's record so far (**proposed**)
+
+M7's last item: plan/09's youth and guardian dashboards. Sam chose plan/06's family dashboard on
+2026-12-01, with a small summary for young people.
+
+- **The family dashboard** (the app's Home, for whoever owns a household; `GET
+  /family-profile/overview`):
+  - **One card per young person** (youth or child) in the household.
+  - **On each card:**
+    - the programs they're in;
+    - those they're waiting for, with their place in line;
+    - the next time one of their programs meets, within 60 days;
+    - deadlines on their programs and live applications in the next 30 days;
+    - what the family has to do: finish a draft, answer an offer, sign the waivers still unsigned
+      for an offered or accepted place (with how many), and pay.
+  - **Each to-do** opens the application, where it's done.
+  - **Fees:** a fee is to pay when an offered or accepted application's program charges and no
+    payment for it has succeeded, is going through, or was waived. A fee charged again (weekly,
+    say) counts as paid once one payment has gone through; the application's page has the detail.
+  - **How it's built:** `FamilyOverview` in Enrollment, with titles, meetings and deadlines through
+    Opportunities' contracts (`IListingDetails`, `IListingOccurrences`) and waivers through
+    Enrollment's own `Waivers`.
+  - **Who:** only the household's owner. The read is audited (`enrollment.family_overview.read`,
+    with the young people as subjects), as reading applications is.
+- **A young person's record so far** (Home, for young people): sessions attended, hours and
+  badges from their own portfolio and badges, linking to the portfolio. Nothing new on the server.
+- **Not in this:**
+  - the web console (families use the app);
+  - notices when something new needs doing (the inbox already has the application's own);
+  - a child's own read-only view (plan/06's child context), which is the guardian's switch;
+  - season boundaries for the summary (it's everything so far).
+
+No schema change. 10 catalogue keys in six languages, as drafts.
+Tests:
+- `FamilyOverviewApiTests`:
+  - a household with two young people: one in a program meeting tomorrow with a deadline in ten
+    days, third in line for another, and offered a place with a waiver and a fee; the other with
+    a draft;
+  - each card holds just that, with the names as entered;
+  - the read is audited;
+  - another household sees only its own.
+- `FamilyCardsScreenTests`: the cards on Home with each to-do linking to its application, and a
+  young person's record so far.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

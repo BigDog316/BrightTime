@@ -151,6 +151,10 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
     public Task<ApiResult<Household>> HouseholdAsync(CancellationToken ct = default) =>
         GetAsync<Household>("family-profile", signedIn: true, ct);
 
+    /// <summary>The family dashboard (D148): a card per young person in the household.</summary>
+    public Task<ApiResult<IReadOnlyList<MemberCard>>> FamilyOverviewAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<MemberCard>>("family-profile/overview", signedIn: true, ct);
+
     public Task<ApiResult<Household>> SaveHouseholdAsync(short? householdSize, string? primaryLanguage, bool needsInterpreter, CancellationToken ct = default) =>
         SendAsync<Household>(HttpMethod.Put, "family-profile", new { householdSize, primaryLanguage, needsInterpreter }, signedIn: true, ct);
 

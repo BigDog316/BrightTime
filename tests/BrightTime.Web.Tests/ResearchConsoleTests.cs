@@ -41,7 +41,8 @@ public sealed class ResearchConsoleTests(ConsoleFixture db)
         await researcher.SignInAsync(email);
         (await researcher.GetAsync("/research")).StatusCode.ShouldBe(HttpStatusCode.OK);
         researcher.Html.ShouldNotContain("[research.");
-        string today = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        // Ending yesterday: UTC's today can already be tomorrow in the county, which the request refuses.
+        string today = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         string yearAgo = DateTime.UtcNow.AddDays(-365).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         (await researcher.PostAsync("/research", "ask", ("purpose", "Too short."), ("from", yearAgo), ("to", today), ("k", "10"))).StatusCode.ShouldBe(HttpStatusCode.OK);
         Shown(researcher.Html).ShouldContain("Say what the data is for in a sentence or more");

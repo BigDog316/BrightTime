@@ -1,0 +1,64 @@
+@* The family dashboard (D148, plan/06): one card per young person in the household. What they're
+   in and waiting for, when they're next on, deadlines coming up, and what the family has to do,
+   each to-do opening the application where it's done. *@
+
+<section aria-labelledby="family-cards">
+    <h2 id="family-cards">@T["app.family_cards.title"]</h2>
+    @foreach (MemberCard card in Cards)
+    {
+        <article class="card" @key="card.MemberId" aria-labelledby="@($"member-{card.MemberId:N}")">
+            <h3 id="@($"member-{card.MemberId:N}")" dir="auto">@card.FirstName</h3>
+
+            @if (card.ToDo.Count > 0)
+            {
+                <ul class="todo">
+                    @foreach (CardAction a in card.ToDo)
+                    {
+                        <li><a href="applications/@a.ApplicationId.ToString("D")">@Action(a)</a></li>
+                    }
+                </ul>
+            }
+
+            @if (card.Next is { } next)
+            {
+                <p>@T.Format("app.family_cards.next", ("title", next.Title), ("when", T.DayTime(next.StartsAt)))</p>
+            }
+
+            @if (card.Enrolled.Count > 0)
+            {
+                <p>@T.Format("app.family_cards.in", ("programs", string.Join(", ", card.Enrolled.Select(p => p.Title))))</p>
+            }
+
+            @foreach (CardProgram w in card.Waiting)
+            {
+                <p>@T.Format("app.family_cards.waiting", ("title", w.Title), ("position", w.Position ?? 0))</p>
+            }
+
+            @if (card.Deadlines.Count > 0)
+            {
+                <ul class="deadlines">
+                    @foreach (CardDeadline d in card.Deadlines)
+                    {
+                        <li>@d.Title: @(d.Label ?? T["listing.deadline." + d.Kind]), @T.DayTime(d.DueAt)</li>
+                    }
+                </ul>
+            }
+
+            @if (card.ToDo.Count == 0 && card.Next is null && card.Enrolled.Count == 0 && card.Waiting.Count == 0 && card.Deadlines.Count == 0)
+            {
+                <p>@T["app.family_cards.nothing"]</p>
+            }
+        </article>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<MemberCard> Cards { get; set; } = [];
+
+    private string Action(CardAction a) => a.Kind switch
+    {
+        "fee" => T.Format("app.family_cards.todo.fee", ("title", a.Title), ("amount", T.Money(a.AmountCents ?? 0))),
+        "waivers" => T.Format("app.family_cards.todo.waivers", ("title", a.Title), ("count", a.Count ?? 0)),
+        _ => T.Format("app.family_cards.todo." + a.Kind, ("title", a.Title)),
+    };
+}

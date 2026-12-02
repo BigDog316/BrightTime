@@ -49,6 +49,9 @@ public static class FamilyEndpoints
 
         RouteGroupBuilder family = api.MapGroup("/family-profile").RequireAuthorization();
         family.MapGet("/", GetAsync).Read().Produces<FamilyView>();
+
+        // The family dashboard (D148): a card per young person in the household.
+        family.MapGet("/overview", OverviewAsync).WithMetadata(new YouthRecordAttribute(FamilyOverview.Read)).Produces<IReadOnlyList<MemberCard>>();
         family.MapPut("/", SaveAsync).Changes().Produces<FamilyView>();
         family.MapPost("/members", AddMemberAsync).Changes().Produces<MemberView>(StatusCodes.Status201Created);
         family.MapPut("/members/{id:guid}", UpdateMemberAsync).Changes().Produces<MemberView>();
@@ -72,6 +75,9 @@ public static class FamilyEndpoints
     private static RouteHandlerBuilder Read(this RouteHandlerBuilder builder) => builder.WithMetadata(new YouthRecordAttribute(FamilyProfiles.Read));
 
     private static RouteHandlerBuilder Changes(this RouteHandlerBuilder builder) => builder.WithMetadata(new YouthRecordAttribute(FamilyProfiles.Changed));
+
+    private static async Task<IResult> OverviewAsync(ClaimsPrincipal user, FamilyOverview overview, CancellationToken ct) =>
+        Results.Ok(await overview.CardsAsync(Owner(user), ct));
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, FamilyProfiles profiles, AuditTrail audit, CancellationToken ct)
     {

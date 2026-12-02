@@ -346,6 +346,23 @@ public sealed record MyPlaylist(
     Guid? AwardedAssertionId, IReadOnlyList<MyStep> Steps, string? Description = null, string? CompletionBadge = null);
 
 /// <summary>The signed-in person: who, what kind of account (<c>adult</c>, <c>youth</c>), and what they may do.</summary>
+/// <summary>A program a young person is in, or waiting for, with their place in the line (D148).</summary>
+public sealed record CardProgram(Guid ListingId, string Title, int? Position);
+
+/// <summary>The next time one of a young person's programs meets.</summary>
+public sealed record CardMeeting(Guid ListingId, string Title, DateTimeOffset StartsAt);
+
+/// <summary>A deadline coming up on one of their programs or applications.</summary>
+public sealed record CardDeadline(Guid ListingId, string Title, string Kind, DateTimeOffset DueAt, string? Label);
+
+/// <summary>Something to do on an application: <c>draft</c>, <c>offer</c>, <c>waivers</c> (with how many) or <c>fee</c> (with the amount).</summary>
+public sealed record CardAction(string Kind, Guid ApplicationId, Guid ListingId, string Title, int? Count, int? AmountCents);
+
+/// <summary>One young person's card on the family dashboard (D148, <c>GET /family-profile/overview</c>).</summary>
+public sealed record MemberCard(
+    Guid MemberId, string FirstName, IReadOnlyList<CardProgram> Enrolled, IReadOnlyList<CardProgram> Waiting, CardMeeting? Next,
+    IReadOnlyList<CardDeadline> Deadlines, IReadOnlyList<CardAction> ToDo);
+
 public sealed record Me(
     Guid Id,
     string UserName,

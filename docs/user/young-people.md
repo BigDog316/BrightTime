@@ -227,6 +227,11 @@ far along you are, then others to try.
 - Some programs are open only to people who hold a certain badge, or who have completed a certain
   playlist. The program's page says so before you apply.
 
+## Your record so far (app)
+
+**Home** shows how many sessions you've come to, your hours and your badges, with a link to your
+portfolio, where you can see them all.
+
 ## Surveys (app)
 
 Sometimes the county asks young people what they think about things to do where they live. Open

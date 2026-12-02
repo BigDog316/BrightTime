@@ -149,6 +149,15 @@ public sealed class PlatformQueries(PlatformDbContext db) : ITaxonomyQueries, IG
                     $"select id as \"Id\", name as \"Name\" from platform.school_district order by name, id")
                 .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
 
+    public Task<IReadOnlyList<SchoolEntry>> GetSchoolsAsync(CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<SchoolEntry>>(async ct =>
+            await db.Database.SqlQuery<SchoolEntry>(
+                    $"""
+                     select id as "Id", district_id as "DistrictId", name as "Name", nces_school_id as "NcesSchoolId"
+                       from platform.school where is_active order by name, id
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+
     public Task<IReadOnlyList<NeighbourhoodEntry>> GetNeighbourhoodListAsync(string locale, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<IReadOnlyList<NeighbourhoodEntry>>(async ct =>
             await db.Database.SqlQuery<NeighbourhoodEntry>(

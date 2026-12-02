@@ -190,6 +190,12 @@ public static class JobsComposition
             BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.SchemaName, BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Integrations.IntegrationsServices.AddDistrictJobs(services);
 
+        // The OneRoster sync (D160): each night at half past four in the county's time, and when an
+        // organiser asks, a connection that's on reads its district's students and finds them among
+        // the households families made. It never makes one.
+        services.AddScoped<IRosterMatching, BrightTime.Modules.Enrollment.Family.RosterMatching>();
+        BrightTime.Modules.Integrations.IntegrationsServices.AddRosterSync(services);
+
         return services;
     }
 }

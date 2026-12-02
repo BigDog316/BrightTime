@@ -19,4 +19,10 @@ public interface IKeyVault
 
     /// <summary>The public half of a referenced signing key, as a JSON Web Key (RFC 7517) with no private members.</summary>
     ValueTask<string> GetPublicJwkAsync(string keyRef, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A secret held for calling someone else's service, such as a district's OneRoster client
+    /// credentials (D160), by reference. What the secret looks like is the caller's business.
+    /// </summary>
+    ValueTask<string> GetSecretAsync(string secretRef, CancellationToken cancellationToken = default);
 }

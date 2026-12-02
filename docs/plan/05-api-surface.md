@@ -630,8 +630,8 @@ GET    /api/v1/organiser/district-connections/{id}
 PUT    /api/v1/organiser/district-connections/{id}         a change while on switches it off
 POST   /api/v1/organiser/district-connections/{id}/enable  not by whoever last changed it
 POST   /api/v1/organiser/district-connections/{id}/disable
-POST   /api/v1/organiser/district-connections/{id}/sync
-GET    /api/v1/organiser/district-connections/{id}/runs
+POST   /api/v1/organiser/district-connections/{id}/sync    D160: 202; OneRoster, on and ready
+GET    /api/v1/organiser/district-connections/{id}/runs    the latest 20, as counts and a code
 GET    /api/v1/auth/sso/{provider}/start          clever | classlink; flag-gated, off by default
 ```
 

@@ -2,6 +2,7 @@
 @using System.Globalization
 @using BrightTime.Modules.Identity.Authorization
 @using BrightTime.Modules.Integrations.Districts
+@using BrightTime.Modules.Integrations.OneRoster
 @using BrightTime.Modules.Platform.Contracts
 @using BrightTime.Modules.Platform.Tenancy
 @using BrightTime.SharedKernel.Primitives
@@ -15,7 +16,8 @@
     data-sharing agreement that allows it. Off for the county until an organiser who may change
     feature flags turns them on. A connection is made switched off; switching it on needs a
     current agreement, a purpose and the fields, and someone other than whoever last changed it.
-    Nothing is read from a district yet.
+    A OneRoster connection that's on syncs each night and when asked (D160); its last run is shown
+    as counts, never as the students it read.
 *@
 <PageTitle>@T["districts.title"] · BrightTime</PageTitle>
 
@@ -72,6 +74,11 @@ else
                     <dt>@T["districts.field.address"]</dt>
                     <dd><span dir="ltr">@address</span></dd>
                 }
+                @if (c.CredentialRef is { } credential)
+                {
+                    <dt>@T["districts.field.credential"]</dt>
+                    <dd><span dir="ltr">@credential</span></dd>
+                }
                 <dt>@T["districts.field.purpose"]</dt>
                 <dd class="pre-line" dir="auto">@(c.Purpose ?? T["districts.not_given"].ToString())</dd>
                 <dt>@T["districts.field.elements"]</dt>
@@ -92,6 +99,51 @@ else
                         <li>@T["districts.need." + need]</li>
                     }
                 </ul>
+            }
+            @if (c.Provider == DistrictProviders.OneRoster)
+            {
+                <section aria-labelledby="@($"sync-{id}")">
+                    <h4 id="@($"sync-{id}")">@T["districts.sync.heading"]</h4>
+                    <p class="hint">@T["districts.sync.nightly"]</p>
+                    @if (c.SyncNeeds.Count > 0)
+                    {
+                        <p>@T["districts.sync.needs"]</p>
+                        <ul>
+                            @foreach (string need in c.SyncNeeds)
+                            {
+                                <li>@T["districts.sync_need." + need]</li>
+                            }
+                        </ul>
+                    }
+                    @if (_lastRuns.GetValueOrDefault(id) is { } run)
+                    {
+                        <p>@T.Format("districts.sync.last", ("when", T.DateTime(run.StartedAt)), ("state", T["districts.sync_state." + run.State].ToString()))</p>
+                        @if (run.State != "running")
+                        {
+                            <p>@T.Format("districts.sync.counts", ("read", Count(run.Read)), ("matched", Count(run.Matched)), ("unmatched", Count(run.Unmatched)),
+                                   ("ambiguous", Count(run.Ambiguous)), ("inactive", Count(run.Inactive)), ("applied", Count(run.Applied)))</p>
+                        }
+                        @if (run.Error is { } code)
+                        {
+                            <p class="notice error">@T.Format("districts.sync.error", ("code", code))</p>
+                        }
+                        @if (run.FieldsDropped.Length > 0)
+                        {
+                            <p class="notice warning">@T.Format("districts.sync.dropped", ("fields", string.Join(", ", run.FieldsDropped)))</p>
+                        }
+                    }
+                    else
+                    {
+                        <p>@T["districts.sync.never"]</p>
+                    }
+                    @if (_on && c.IsEnabled && c.SyncNeeds.Count == 0)
+                    {
+                        <form method="post" @formname="@("sync-" + id)" @onsubmit="() => SyncAsync(id)" class="inline-form">
+                            <AntiforgeryToken />
+                            <button type="submit">@T["districts.sync.now"]</button>
+                        </form>
+                    }
+                </section>
             }
             @if (c.IsEnabled)
             {
@@ -149,6 +201,7 @@ else
 
     private IReadOnlyList<DistrictConnectionView> _connections = [];
     private IReadOnlyList<SchoolDistrictEntry> _districts = [];
+    private Dictionary<Guid, RosterRunView> _lastRuns = [];
     private bool _on;
     private bool _canSwitchCounty;
     private DateOnly _today;
@@ -168,6 +221,15 @@ else
         _on = await store.IsOnAsync();
         _today = store.Today;
         _connections = await store.ListAsync();
+        _lastRuns = [];
+        foreach (DistrictConnectionView c in _connections.Where(c => c.Provider == DistrictProviders.OneRoster))
+        {
+            if ((await store.RunsAsync(c.Id, 1)) is [var last, ..])
+            {
+                _lastRuns[c.Id] = last;
+            }
+        }
+
         _districts = await Get<IGeographyQueries>().GetSchoolDistrictsAsync();
         _canSwitchCounty = User.HasPermission(Permissions.Tenant.FeatureFlags);
     }
@@ -196,8 +258,11 @@ else
             [.. form[prefix + "-element"].Where(e => e is not null).Select(e => e!)],
             form[prefix + "-reference"].ToString(),
             Day(form[prefix + "-signed"].ToString()),
-            Day(form[prefix + "-expires"].ToString()));
+            Day(form[prefix + "-expires"].ToString()),
+            form[prefix + "-credential"].ToString());
     }
+
+    private string Count(int n) => T.Number(n);
 
     private static DateOnly? Day(string value) =>
         DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day) ? day : null;
@@ -230,6 +295,8 @@ else
     private async Task SaveAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().SaveAsync(id, Input($"s{id:N}"), Actor), "saved");
 
     private async Task EnableAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().EnableAsync(id, Actor), "enabled");
+
+    private async Task SyncAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().RequestSyncAsync(id, Actor), "sync_requested");
 
     private async Task DisableAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().DisableAsync(id, Actor), "disabled");
 

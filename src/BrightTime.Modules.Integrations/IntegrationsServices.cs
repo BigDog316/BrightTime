@@ -23,6 +23,25 @@ public static class IntegrationsServices
         return services;
     }
 
+    /// <summary>
+    /// The OneRoster sync (D160): its job, the nightly booking at the worker's start, and the client.
+    /// Needs the Integrations context, flags, geography and identity queries, field encryption and
+    /// Enrollment's <c>IRosterMatching</c>.
+    /// </summary>
+    public static IServiceCollection AddRosterSync(this IServiceCollection services)
+    {
+        services.AddScoped<Districts.DistrictConnections>();
+        services.AddHttpClient<OneRoster.OneRosterClient>(c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(60);
+            c.MaxResponseContentBufferSize = 64L * 1024 * 1024;
+        });
+        services.AddScoped<OneRoster.RosterSync>();
+        services.AddJobHandler<OneRoster.RosterSyncHandler>();
+        services.AddHostedService<OneRoster.RosterSyncScheduler>();
+        return services;
+    }
+
     /// <summary>Counting public calls in memory and writing them every few seconds (D149): the API host, and the website for widget views (D150).</summary>
     public static IServiceCollection AddApiTraffic(this IServiceCollection services)
     {

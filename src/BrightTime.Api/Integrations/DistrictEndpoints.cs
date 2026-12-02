@@ -2,6 +2,7 @@ using System.Security.Claims;
 using BrightTime.Modules.Identity.Authorization;
 using BrightTime.Modules.Identity.SignIn;
 using BrightTime.Modules.Integrations.Districts;
+using BrightTime.Modules.Integrations.OneRoster;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
 
@@ -14,7 +15,8 @@ public sealed record DistrictConnectionsPage(bool IsOn, IReadOnlyList<DistrictCo
 /// District connections (D158, plan/05), for whoever holds <c>district_connection.configure</c>:
 /// the county's network organisers and platform admins. Created switched off; switched on only
 /// with a current agreement, a purpose and fields, by someone other than whoever last changed it.
-/// Nothing syncs yet.
+/// A OneRoster connection that's on syncs each night, and on <c>POST …/sync</c>; its runs are at
+/// <c>GET …/runs</c> (D160).
 /// </summary>
 public static class DistrictEndpoints
 {
@@ -31,7 +33,36 @@ public static class DistrictEndpoints
             ChangeAsync(user, actor => store.EnableAsync(connectionId, actor, ct))).Produces(StatusCodes.Status204NoContent);
         districts.MapPost("/{connectionId:guid}/disable", (Guid connectionId, ClaimsPrincipal user, DistrictConnections store, CancellationToken ct) =>
             ChangeAsync(user, actor => store.DisableAsync(connectionId, actor, ct))).Produces(StatusCodes.Status204NoContent);
+        districts.MapPost("/{connectionId:guid}/sync", SyncAsync).Produces(StatusCodes.Status202Accepted);
+        districts.MapGet("/{connectionId:guid}/runs", RunsAsync).Produces<IReadOnlyList<RosterRunView>>();
         return api;
+    }
+
+    private static async Task<IResult> SyncAsync(Guid connectionId, ClaimsPrincipal user, DistrictConnections store, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (Configurer(user) is { } refused)
+        {
+            return refused;
+        }
+
+        Result asked = await store.RequestSyncAsync(connectionId, Actor(user), ct).ConfigureAwait(false);
+        return asked.IsSuccess
+            ? Results.Accepted($"/api/v1/organiser/district-connections/{connectionId}/runs")
+            : ApiProblems.From(asked.Error);
+    }
+
+    private static async Task<IResult> RunsAsync(Guid connectionId, ClaimsPrincipal user, DistrictConnections store, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (Configurer(user) is { } refused)
+        {
+            return refused;
+        }
+
+        return await store.FindAsync(connectionId, ct).ConfigureAwait(false) is null
+            ? ApiProblems.From(Error.NotFound("district.not_found", "There's no such district connection."))
+            : Results.Ok(await store.RunsAsync(connectionId, 20, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, DistrictConnections store, CancellationToken ct)

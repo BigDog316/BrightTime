@@ -223,17 +223,29 @@ location, payment and USB, and HSTS outside Development (D153).
 
 ## District data
 
-No district data comes in yet; what's built is the gate it will come through (D158).
+District data comes in only through a connection that's on (D158), and only from OneRoster so
+far (D160).
 - A **district connection** names the fields it may read, from a fixed list of nine
-  (`ck_district_data_elements`). The sync will drop anything else a district sends.
+  (`ck_district_data_elements`). The sync asks for only those (`fields=`); anything else a
+  district sends is named in the run and dropped.
 - It can't be switched on without a current **data-sharing agreement** (reference, signed day,
   run-out day), a purpose and fields (`ck_district_enabled_needs_dpa`), or by whoever last
   changed it (`ck_district_enabled_by_another`). A change while on switches it off.
 - The county's flag `integrations.district_connections` is off by default; turning it off
   switches every connection off. Each night, a connection whose agreement has run out is
   switched off.
-- Its address can't carry a user name or password; credentials will be in the vault.
-- District student IDs will be kept only as keyed hashes (`external_identity_map`).
+- Its address can't carry a user name or password. Its credentials are in the vault, named by
+  `credential_ref`, which can only be a name (`ck_district_credential_ref`).
+- **Matching** never creates anything. A student is matched only to a young person their family
+  added, in a household of a guardian whose **confirmed** account email the district lists, by
+  name and day of birth if given. An unconfirmed address, or a household contact's phone, could
+  be anyone's, so neither is used; otherwise typing a guardian's email and a child's name would
+  reveal the child's school. Two fits are ambiguous and neither is used.
+- A match fills in grade and school, when allowed, and is audited. Nothing else is kept: not
+  names, days of birth or addresses. District student IDs are kept only as keyed hashes
+  (`external_identity_map`).
+- A run records counts and, on failure, a code (`ck_roster_sync_error`), never what the district
+  said.
 
 ## Supply chain
 

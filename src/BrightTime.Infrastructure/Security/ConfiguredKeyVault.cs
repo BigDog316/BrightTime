@@ -16,6 +16,10 @@ namespace BrightTime.Infrastructure.Security;
 /// Symmetric keys: <c>Security:Keys:&lt;ref&gt;</c> holds a base64 key of 32 bytes or more.
 /// </para>
 /// <para>
+/// Secrets for other services (D160): <c>Security:Secrets:&lt;ref&gt;</c>, as text. None is ever
+/// made up, in Development either: a made-up client secret would only be refused by the other side.
+/// </para>
+/// <para>
 /// Signing keys (D66): <c>Security:SigningKeys:&lt;ref&gt;</c> holds an RSA private key as PEM
 /// (PKCS#8 or PKCS#1), 2048 bits or more. A small install that doesn't want a key per reference
 /// sets <c>Security:SigningKeys:default</c>, which serves every signing reference without one of its
@@ -32,6 +36,7 @@ public sealed class ConfiguredKeyVault(IConfiguration configuration, bool develo
 {
     public const string SectionName = "Security:Keys";
     public const string SigningSectionName = "Security:SigningKeys";
+    public const string SecretsSectionName = "Security:Secrets";
     public const string DefaultSigningKey = "default";
 
     private const int MinimumRsaBits = 2048;
@@ -75,6 +80,15 @@ public sealed class ConfiguredKeyVault(IConfiguration configuration, bool develo
             ["kty"] = "RSA",
             ["n"] = Base64Url(key.Modulus!),
         }));
+    }
+
+    public ValueTask<string> GetSecretAsync(string secretRef, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(secretRef);
+        string? secret = configuration[$"{SecretsSectionName}:{secretRef}"];
+        return string.IsNullOrWhiteSpace(secret)
+            ? throw new InvalidOperationException($"No secret is configured for '{secretRef}' ({SecretsSectionName}:{secretRef}).")
+            : ValueTask.FromResult(secret);
     }
 
     public void Dispose()

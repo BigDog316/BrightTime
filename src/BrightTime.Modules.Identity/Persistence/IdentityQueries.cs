@@ -103,6 +103,34 @@ public sealed class IdentityQueries(IdentityDbContext db, IClock clock) : IIdent
                 .ToDictionary(u => u.Id, u => u.Email!), cancellationToken);
     }
 
+    public Task<IReadOnlyDictionary<string, Guid>> FindAdultsByConfirmedEmailAsync(IReadOnlyCollection<string> emails, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(emails);
+        string[] wanted = [.. emails.Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
+        return wanted.Length == 0
+            ? Task.FromResult<IReadOnlyDictionary<string, Guid>>(new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase))
+            : db.InTransactionAsync<IReadOnlyDictionary<string, Guid>>(async ct =>
+            {
+                // email is citext, so the comparison ignores case as the address's owner would.
+                List<EmailOwner> found = await db.Database.SqlQuery<EmailOwner>(
+                        $"""
+                         select email::text as "Email", id as "Id" from identity.app_user
+                          where email = any({wanted}::citext[]) and email_confirmed and account_kind = 'adult'
+                            and status = 'active' and deleted_at is null
+                         """)
+                    .ToListAsync(ct).ConfigureAwait(false);
+                Dictionary<string, Guid> byEmail = new(StringComparer.OrdinalIgnoreCase);
+                foreach (EmailOwner owner in found)
+                {
+                    byEmail.TryAdd(owner.Email, owner.Id);
+                }
+
+                return byEmail;
+            }, cancellationToken);
+    }
+
+    private sealed record EmailOwner(string Email, Guid Id);
+
     public Task<IReadOnlyList<Guid>> GetUsersWithPermissionAsync(string permission, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(permission);

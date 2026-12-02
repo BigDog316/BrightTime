@@ -46,6 +46,10 @@ create table district_connection (
   constraint ck_district_switched_off_reason
     check (switched_off_reason is null or switched_off_reason in ('organiser','changed','agreement_lapsed')),
   constraint ck_district_provider check (provider in ('oneroster','edfi','clever','classlink','csv_sftp')),
+  -- A name in the vault, never the secret itself (D160).
+  constraint ck_district_credential_ref check (credential_ref is null or credential_ref ~ '^[a-z0-9][a-z0-9._-]{0,79}$'),
+  constraint ck_district_last_sync_state
+    check (last_sync_state is null or last_sync_state in ('running','succeeded','partial','failed','cancelled')),
   constraint ck_district_enabled_needs_dpa
     check (not is_enabled or (dpa_reference is not null
                               and dpa_signed_on is not null
@@ -74,8 +78,22 @@ create table roster_sync_run (
   records_rejected int not null default 0,
   fields_dropped text[] not null default '{}',
   error         text,
-  constraint ck_roster_sync_state check (state in ('running','succeeded','partial','failed','cancelled'))
+  -- D160: who asked for it (null for the nightly run), and how each student came out.
+  requested_by  uuid,
+  records_matched int not null default 0,
+  records_unmatched int not null default 0,
+  records_ambiguous int not null default 0,
+  records_inactive int not null default 0,
+  constraint ck_roster_sync_state check (state in ('running','succeeded','partial','failed','cancelled')),
+  constraint ck_roster_sync_error check (error is null or error ~ '^[a-z][a-z0-9_.]{0,79}$'),
+  constraint ck_roster_sync_counts check (
+    records_read >= 0 and records_applied >= 0 and records_rejected >= 0 and records_matched >= 0
+    and records_unmatched >= 0 and records_ambiguous >= 0 and records_inactive >= 0
+    and records_matched + records_unmatched + records_ambiguous + records_inactive <= records_read)
 );
+
+comment on column roster_sync_run.error is
+  'A code (oneroster.token, oneroster.http_401 and so on), never a message from the district: nothing it sends is stored.';
 create index ix_roster_sync_connection on roster_sync_run (connection_id, started_at desc);
 
 create table external_identity_map (

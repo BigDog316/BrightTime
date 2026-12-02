@@ -1,6 +1,8 @@
 using System.Globalization;
 using BrightTime.Infrastructure.Auditing;
+using BrightTime.Infrastructure.Jobs;
 using BrightTime.Infrastructure.Tenancy;
+using BrightTime.Modules.Integrations.OneRoster;
 using BrightTime.Modules.Integrations.Persistence;
 using BrightTime.Modules.Platform.Contracts;
 using BrightTime.SharedKernel.Ids;
@@ -44,6 +46,21 @@ public static class DistrictReadiness
     public const string Elements = "elements";
 }
 
+/// <summary>What a sync still needs before it can run (D160), in the order they're asked for.</summary>
+public static class SyncReadiness
+{
+    /// <summary>Only OneRoster syncs so far.</summary>
+    public const string Provider = "provider";
+    public const string Address = "address";
+    public const string Credentials = "credentials";
+
+    /// <summary>Matching needs the student's id, first and last name, and a guardian's email.</summary>
+    public const string Matching = "matching";
+
+    /// <summary>The fields a student can't be matched without.</summary>
+    public static readonly string[] MatchingElements = ["student_id", "first_name", "last_name", "guardian_email"];
+}
+
 /// <summary>Why a connection was switched off (<c>ck_district_switched_off_reason</c>).</summary>
 public static class DistrictSwitchedOff
 {
@@ -67,7 +84,8 @@ public sealed record DistrictConnectionInput(
     IReadOnlyList<string>? DataElements,
     string? AgreementReference,
     DateOnly? AgreementSignedOn,
-    DateOnly? AgreementExpiresOn);
+    DateOnly? AgreementExpiresOn,
+    string? CredentialRef = null);
 
 /// <summary>A district connection as its organisers see it.</summary>
 public sealed record DistrictConnectionView(
@@ -90,7 +108,11 @@ public sealed record DistrictConnectionView(
     DateTimeOffset? SwitchedOffAt,
     string? SwitchedOffReason,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<string> StillNeeds);
+    IReadOnlyList<string> StillNeeds,
+    string? CredentialRef,
+    DateTimeOffset? LastSyncAt,
+    string? LastSyncState,
+    IReadOnlyList<string> SyncNeeds);
 
 /// <summary>A <c>district_connection</c> row as read.</summary>
 public sealed record DistrictConnectionRow(
@@ -111,7 +133,10 @@ public sealed record DistrictConnectionRow(
     DateTimeOffset UpdatedAt,
     DateTimeOffset? SwitchedOffAt,
     string? SwitchedOffReason,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? CredentialRef,
+    DateTimeOffset? LastSyncAt,
+    string? LastSyncState);
 
 /// <summary>
 /// District connections (D158, <c>integration.district_connection</c>): where a school district's
@@ -121,8 +146,8 @@ public sealed record DistrictConnectionRow(
 /// <c>ck_district_enabled_needs_dpa</c> holds that too. Whoever last changed a connection can't be
 /// the one who switches it on, and a change while it's on switches it off until someone else looks
 /// again. None of it happens while the county's <see cref="FeatureFlagKeys.DistrictConnections"/>
-/// flag is off, except switching off, which always works. Every step is audited. Nothing syncs
-/// yet: that's the connectors', next.
+/// flag is off, except switching off, which always works. Every step is audited. A OneRoster
+/// connection that's on syncs each night and when asked (D160, <see cref="RosterSync"/>).
 /// </summary>
 public sealed class DistrictConnections(
     IntegrationsDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock, IFeatureFlags flags, IGeographyQueries geography)
@@ -141,6 +166,9 @@ public sealed class DistrictConnections(
     public const int MaxPurpose = 2000;
     public const int MaxReference = 200;
     public const int MaxBaseUrl = 500;
+    public const int MaxCredentialRef = 80;
+
+    public const string SyncRequested = "integration.roster_sync.requested";
 
     private const string Columns =
         """
@@ -148,7 +176,8 @@ public sealed class DistrictConnections(
                purpose as "Purpose", data_elements as "DataElements", dpa_reference as "AgreementReference",
                dpa_signed_on as "AgreementSignedOn", dpa_expires_on as "AgreementExpiresOn", is_enabled as "IsEnabled",
                enabled_at as "EnabledAt", enabled_by as "EnabledBy", updated_by as "UpdatedBy", updated_at as "UpdatedAt",
-               switched_off_at as "SwitchedOffAt", switched_off_reason as "SwitchedOffReason", created_at as "CreatedAt"
+               switched_off_at as "SwitchedOffAt", switched_off_reason as "SwitchedOffReason", created_at as "CreatedAt",
+               credential_ref as "CredentialRef", last_sync_at as "LastSyncAt", last_sync_state as "LastSyncState"
           from integration.district_connection
         """;
 
@@ -208,9 +237,9 @@ public sealed class DistrictConnections(
                 await db.Database.ExecuteSqlAsync(
                     $"""
                      insert into integration.district_connection (id, tenant_id, district_id, provider, display_name, base_url, purpose, data_elements,
-                                                                  dpa_reference, dpa_signed_on, dpa_expires_on, is_enabled, created_at, created_by, updated_at, updated_by)
+                                                                  dpa_reference, dpa_signed_on, dpa_expires_on, credential_ref, is_enabled, created_at, created_by, updated_at, updated_by)
                      values ({id}, {tenantId}, {c.DistrictId}, {c.Provider}, {c.Name}, {c.BaseUrl}, {c.Purpose}, {c.Elements},
-                             {c.Reference}, {c.SignedOn}, {c.ExpiresOn}, false, {now}, {by}, {now}, {by})
+                             {c.Reference}, {c.SignedOn}, {c.ExpiresOn}, {c.CredentialRef}, false, {now}, {by}, {now}, {by})
                      """, ct).ConfigureAwait(false);
                 await AuditAsync(Created, id, actor, ct).ConfigureAwait(false);
                 return Result.Success();
@@ -276,7 +305,7 @@ public sealed class DistrictConnections(
                      update integration.district_connection
                         set district_id = {c.DistrictId}, provider = {c.Provider}, display_name = {c.Name}, base_url = {c.BaseUrl}, purpose = {c.Purpose},
                             data_elements = {c.Elements}, dpa_reference = {c.Reference}, dpa_signed_on = {c.SignedOn}, dpa_expires_on = {c.ExpiresOn},
-                            is_enabled = false, switched_off_at = {offAt}, switched_off_reason = {reason}, updated_at = {now}, updated_by = {by}
+                            credential_ref = {c.CredentialRef}, is_enabled = false, switched_off_at = {offAt}, switched_off_reason = {reason}, updated_at = {now}, updated_by = {by}
                       where id = {id}
                      """, ct).ConfigureAwait(false);
                 await AuditAsync(Changed, id, actor, ct, switchOff ? [("switched_off", "true")] : []).ConfigureAwait(false);
@@ -334,6 +363,12 @@ public sealed class DistrictConnections(
                       where id = {id}
                      """, ct).ConfigureAwait(false);
                 await AuditAsync(Enabled, id, actor, ct).ConfigureAwait(false);
+                if (row.Provider == DistrictProviders.OneRoster)
+                {
+                    // Its nightly sync, from tonight.
+                    await RosterSync.BookNightlyAsync(db, tenant.TenantId, id, RosterSyncHandler.NextRun(clock.UtcNow, tenant.TimeZone), ct).ConfigureAwait(false);
+                }
+
                 return Result.Success();
             }, cancellationToken).ConfigureAwait(false);
         }
@@ -437,6 +472,87 @@ public sealed class DistrictConnections(
                     Columns + " where is_enabled and dpa_expires_on > {0} and dpa_expires_on <= {1} order by dpa_expires_on, id", today, horizon)
                 .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
 
+    /// <summary>
+    /// Asks for a OneRoster connection that's on to sync now (D160): booked for the worker, which
+    /// records the run. One already waiting absorbs the request.
+    /// </summary>
+    public async Task<Result> RequestSyncAsync(Guid id, UserId actor, CancellationToken cancellationToken = default)
+    {
+        if (!await IsOnAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Failure(Off());
+        }
+
+        return await db.InTransactionAsync(async ct =>
+        {
+            if (await RowAsync(id, ct).ConfigureAwait(false) is not { } row)
+            {
+                return Result.Failure(NotFound());
+            }
+
+            if (!row.IsEnabled)
+            {
+                return Result.Failure(Error.Conflict("district.sync_off", "Switch the connection on before it syncs."));
+            }
+
+            if (SyncNeeds(row).Count > 0)
+            {
+                return Result.Failure(Error.Validation("district.sync_not_ready",
+                    "Before it can sync, it needs to be a OneRoster connection with an address, a name for its credentials in the vault, and the student's id, first and last name and a guardian's email among its fields."));
+            }
+
+            await RosterSync.BookNowAsync(db, tenant.TenantId, id, actor.Value, ct).ConfigureAwait(false);
+            await AuditAsync(SyncRequested, id, actor, ct).ConfigureAwait(false);
+            return Result.Success();
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A connection's most recent sync runs, newest first.</summary>
+    public Task<IReadOnlyList<RosterRunView>> RunsAsync(Guid id, int limit = 10, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<RosterRunView>>(async ct =>
+            await db.Database.SqlQuery<RosterRunView>(
+                    $"""
+                     select id as "Id", started_at as "StartedAt", completed_at as "CompletedAt", state as "State", requested_by as "RequestedBy",
+                            records_read as "Read", records_matched as "Matched", records_unmatched as "Unmatched",
+                            records_ambiguous as "Ambiguous", records_inactive as "Inactive", records_applied as "Applied",
+                            fields_dropped as "FieldsDropped", error as "Error"
+                       from integration.roster_sync_run where connection_id = {id}
+                      order by started_at desc, id desc limit {limit}
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+
+    /// <summary>The connection, for the sync, inside the caller's transaction.</summary>
+    internal Task<DistrictConnectionRow?> RowForSyncAsync(Guid id, CancellationToken ct) => RowAsync(id, ct);
+
+    /// <summary>What a sync still needs (D160), whether or not the connection is on.</summary>
+    public static IReadOnlyList<string> SyncNeeds(DistrictConnectionRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        List<string> needs = [];
+        if (row.Provider != DistrictProviders.OneRoster)
+        {
+            needs.Add(SyncReadiness.Provider);
+            return needs;
+        }
+
+        if (string.IsNullOrWhiteSpace(row.BaseUrl))
+        {
+            needs.Add(SyncReadiness.Address);
+        }
+
+        if (string.IsNullOrWhiteSpace(row.CredentialRef))
+        {
+            needs.Add(SyncReadiness.Credentials);
+        }
+
+        if (!SyncReadiness.MatchingElements.All(e => row.DataElements.Contains(e, StringComparer.Ordinal)))
+        {
+            needs.Add(SyncReadiness.Matching);
+        }
+
+        return needs;
+    }
+
     /// <summary>What switching a connection on still needs, judged on the county's <paramref name="today"/>.</summary>
     public static IReadOnlyList<string> StillNeeds(DistrictConnectionRow row, DateOnly today)
     {
@@ -472,7 +588,7 @@ public sealed class DistrictConnections(
 
     private sealed record Checked(
         string Provider, Guid? DistrictId, string Name, string? BaseUrl, string? Purpose, string[] Elements,
-        string? Reference, DateOnly? SignedOn, DateOnly? ExpiresOn);
+        string? Reference, DateOnly? SignedOn, DateOnly? ExpiresOn, string? CredentialRef);
 
     private async Task<Result<Checked>> CheckAsync(DistrictConnectionInput input, CancellationToken ct)
     {
@@ -534,8 +650,23 @@ public sealed class DistrictConnections(
             return No("district.expires", "The agreement has to run out after the day it was signed.");
         }
 
+        string? credentialRef = input.CredentialRef?.Trim() is { Length: > 0 } cr ? cr : null;
+        if (credentialRef is not null && !AcceptableCredentialRef(credentialRef))
+        {
+            return No("district.credential_ref", "Give the name the credentials are kept under in the vault: lower-case letters, digits, dots, dashes and underscores, up to 80. Never the secret itself.");
+        }
+
         return Result<Checked>.Success(new Checked(
-            provider, input.DistrictId, name, baseUrl, purpose, elements, reference, input.AgreementSignedOn, input.AgreementExpiresOn));
+            provider, input.DistrictId, name, baseUrl, purpose, elements, reference, input.AgreementSignedOn, input.AgreementExpiresOn, credentialRef));
+    }
+
+    /// <summary>A vault reference as <c>ck_district_credential_ref</c> allows: a name, not a secret.</summary>
+    public static bool AcceptableCredentialRef(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Length is > 0 and <= MaxCredentialRef
+               && value[0] is (>= 'a' and <= 'z') or (>= '0' and <= '9')
+               && value.All(ch => ch is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '_' or '-');
     }
 
     /// <summary>
@@ -558,7 +689,8 @@ public sealed class DistrictConnections(
     private static bool Same(DistrictConnectionRow row, Checked c) =>
         row.Provider == c.Provider && row.DistrictId == c.DistrictId && row.Name == c.Name && row.BaseUrl == c.BaseUrl
         && row.Purpose == c.Purpose && row.DataElements.SequenceEqual(c.Elements, StringComparer.Ordinal)
-        && row.AgreementReference == c.Reference && row.AgreementSignedOn == c.SignedOn && row.AgreementExpiresOn == c.ExpiresOn;
+        && row.AgreementReference == c.Reference && row.AgreementSignedOn == c.SignedOn && row.AgreementExpiresOn == c.ExpiresOn
+        && row.CredentialRef == c.CredentialRef;
 
     private async Task<bool> TakenAsync(Checked c, Guid? except, CancellationToken ct)
     {
@@ -582,7 +714,7 @@ public sealed class DistrictConnections(
     private static DistrictConnectionView View(DistrictConnectionRow r, Dictionary<Guid, string> districts, DateOnly today) =>
         new(r.Id, r.Provider, r.DistrictId, r.DistrictId is { } d ? districts.GetValueOrDefault(d) : null, r.Name, r.BaseUrl, r.Purpose, r.DataElements,
             r.AgreementReference, r.AgreementSignedOn, r.AgreementExpiresOn, r.IsEnabled, r.EnabledAt, r.EnabledBy, r.UpdatedBy, r.UpdatedAt,
-            r.SwitchedOffAt, r.SwitchedOffReason, r.CreatedAt, StillNeeds(r, today));
+            r.SwitchedOffAt, r.SwitchedOffReason, r.CreatedAt, StillNeeds(r, today), r.CredentialRef, r.LastSyncAt, r.LastSyncState, SyncNeeds(r));
 
     private static Error Off() =>
         Error.Conflict("district.off", "District connections are switched off for the county: none can be made, changed or switched on.");

@@ -99,3 +99,44 @@ public interface IEnrolmentQueries
     /// </summary>
     Task<IReadOnlyList<string>> SurnamesOfAsync(Guid youthUserId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// A student from a district's roster, as Enrollment is asked to find them (D160): the names and
+/// day of birth the district gave, and the accounts of the guardians it named, whose confirmed
+/// addresses matched. <paramref name="KnownMemberId"/> is the household member an earlier sync
+/// matched them to, if any.
+/// </summary>
+public sealed record RosterCandidate(
+    string Key, Guid? KnownMemberId, string FirstName, string LastName, DateOnly? DateOfBirth, IReadOnlyCollection<Guid> GuardianUserIds);
+
+/// <summary>How a <see cref="RosterCandidate"/> came out (D160).</summary>
+public static class RosterOutcomes
+{
+    /// <summary>One young person in a household a named guardian owns or belongs to, by name (and day of birth, if given).</summary>
+    public const string Matched = "matched";
+
+    /// <summary>No guardian's household, or no one in them with that name.</summary>
+    public const string Unmatched = "unmatched";
+
+    /// <summary>More than one young person fits: nothing is filled in.</summary>
+    public const string Ambiguous = "ambiguous";
+}
+
+/// <summary>What became of one candidate: the household member, when matched.</summary>
+public sealed record RosterMatch(string Key, string Outcome, Guid? MemberId);
+
+/// <summary>What a district says about a matched young person, for the fields its agreement allows (D160).</summary>
+public sealed record RosterFacts(Guid MemberId, short? Grade, Guid? SchoolId, bool SetsGrade, bool SetsSchool);
+
+/// <summary>
+/// Finding the young people a district's roster names among the households families made, and
+/// filling in what the district knows (D160). Never makes a household, a member or an account.
+/// </summary>
+public interface IRosterMatching
+{
+    /// <summary>Matches each candidate; names are compared without case, accents, spaces or punctuation.</summary>
+    Task<IReadOnlyList<RosterMatch>> MatchAsync(IReadOnlyList<RosterCandidate> candidates, CancellationToken cancellationToken = default);
+
+    /// <summary>Writes grade and school where they differ; returns the members changed, audited as one event.</summary>
+    Task<IReadOnlyList<Guid>> ApplyAsync(IReadOnlyList<RosterFacts> facts, Guid connectionId, CancellationToken cancellationToken = default);
+}

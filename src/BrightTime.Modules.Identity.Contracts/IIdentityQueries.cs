@@ -79,6 +79,13 @@ public interface IIdentityQueries
     Task<IReadOnlyDictionary<Guid, string>> GetAdultEmailsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The live adult accounts whose address is one of <paramref name="emails"/> and has been
+    /// confirmed, by address, compared without case (D160). An unconfirmed address proves nothing
+    /// about who holds it, so it never matches.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, Guid>> FindAdultsByConfirmedEmailAsync(IReadOnlyCollection<string> emails, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// The tenant's live accounts whose roles grant <paramref name="permission"/>, such as the
     /// moderators to tell of a critical report (D115). By role, as the sign-in claims are built.
     /// </summary>

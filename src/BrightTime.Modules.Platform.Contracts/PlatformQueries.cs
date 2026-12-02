@@ -50,6 +50,9 @@ public sealed record NeighbourhoodEntry(Guid Id, string Code, string Name, strin
 /// <summary>A school district in the county (<c>platform.school_district</c>), for naming a district connection (D158).</summary>
 public sealed record SchoolDistrictEntry(Guid Id, string Name);
 
+/// <summary>A school (<c>platform.school</c>), for matching a district's schools to the county's own (D160).</summary>
+public sealed record SchoolEntry(Guid Id, Guid? DistrictId, string Name, string? NcesSchoolId);
+
 /// <summary>Place-name lookups for other modules.</summary>
 public interface IGeographyQueries
 {
@@ -75,6 +78,9 @@ public interface IGeographyQueries
 
     /// <summary>The county's school districts, by name (D158).</summary>
     Task<IReadOnlyList<SchoolDistrictEntry>> GetSchoolDistrictsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The county's active schools, by name (D160).</summary>
+    Task<IReadOnlyList<SchoolEntry>> GetSchoolsAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Sample data has no map: no neighbourhood shapes, no names beyond the listings' own.</summary>
@@ -97,6 +103,9 @@ public sealed class NoGeography : IGeographyQueries
 
     public Task<IReadOnlyList<SchoolDistrictEntry>> GetSchoolDistrictsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SchoolDistrictEntry>>([]);
+
+    public Task<IReadOnlyList<SchoolEntry>> GetSchoolsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<SchoolEntry>>([]);
 }
 
 /// <summary>Per-tenant switches (<c>platform.feature_flag</c>). An absent flag is off.</summary>

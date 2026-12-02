@@ -6831,6 +6831,86 @@ version must be held, sealing can stay on the old version, the time of the pass)
 finishes, rewrites under the new version without touching `updated_at`, leaves an unreadable value
 and a refused row and counts them, records what's left, and is booked once at start).
 
+### D160 — The OneRoster sync: district students matched to the families who added them (**proposed**)
+
+M8 lists the roster sync (plan/09) and Q2 was answered "build it, keep it off". Sam chose on
+2026-12-02 to build OneRoster first, and to match a district's students to the young people
+families have already added, never to make records from the roster.
+
+**What it reads.** A OneRoster 1.2 rostering service, signed in with OAuth 2 client credentials.
+The connection names them by `credential_ref`, a vault name (`ck_district_credential_ref`: lower
+case letters, digits, dots, dashes, underscores), and the vault holds
+`{"client_id", "client_secret", "token_url"}` under `Security:Secrets:<ref>`; the token address
+must be https. `IKeyVault.GetSecretAsync` is new, and never makes a secret up, in Development
+either. The scope is read-only rostering, plus demographics only when the agreement allows the day
+of birth. Each collection is read a page of 500 at a time, with `fields=` naming only what the
+agreement allows:
+- students: `sourcedId`, `givenName`, `familyName`, `agents`; `grades` for grade; `primaryOrg`
+  and `roles` for school; `status` and `enabledUser` for enrolment status;
+- users: `sourcedId`, `email`, `roles`, for the agents only, and only with a parent or guardian
+  role;
+- demographics (`sourcedId`, `birthDate`) and schools (`sourcedId`, `name`, `identifier`), each
+  only when allowed.
+
+A field the district sends anyway is named in the run (`fields_dropped`) and dropped. More than
+200,000 records in a collection is refused.
+
+**How a student is matched** (Enrollment's `IRosterMatching`, so Integrations never reads
+households):
+- the guardians the district names are looked up by email among live **adult accounts whose
+  address is confirmed** (`IIdentityQueries.FindAdultsByConfirmedEmailAsync`). An unconfirmed
+  address proves nothing about who holds it: without this, anyone could add a household with a
+  guardian's email and a child's name, and learn the child's school;
+- the student is matched to a youth or child member of a household one of those accounts owns or
+  is a linked guardian in, with the same first and last name, compared without case, accents,
+  spaces or punctuation, and the same day of birth when both sides have one;
+- one fit is a match. Two are ambiguous, and so are two students who fit the same young person:
+  neither is used. None is unmatched. An inactive student (`status` not active, or
+  `enabledUser` false, when enrolment status is allowed) isn't matched at all;
+- a match is remembered in `external_identity_map` under a keyed hash of the district's id
+  (`HmacTokenHasher`, purpose `roster.student`, over the connection and the `sourcedId`), so the
+  next night the same student stays matched while the young person is still in the household,
+  even if the family corrects a name;
+- a guardian's phone is never used: account phones aren't indexed, and household contact numbers
+  aren't confirmed.
+
+**What a match changes.** Grade (CEDS codes: PK is -1, KG 0, 01 to 12) and school, each only when
+the agreement allows it, and only where it differs. The district's value **replaces** the
+family's, audited as one `enrollment.family_member.roster_applied` event per batch: the district
+is the record of grade and school. A district school is the county's school in the connection's
+district with the same NCES id, else the only one with the same name. Nothing else is written: no
+household, member or account is ever made, and no name, day of birth or address is kept.
+
+**When it runs.** Job `integration.roster_sync` on the worker: each night at half past four in the
+county's time, booked when a OneRoster connection is switched on and for every one that's on when
+the worker starts; and when an organiser asks (**Sync now** on `/organiser/districts`,
+`POST …/district-connections/{id}/sync`, 202). The two are booked under different keys, so asking
+never absorbs tonight's. A run needs the county's switch on, the connection on, and nothing in its
+`SyncNeeds`: a OneRoster connection with an address, a credential reference, and the student id,
+first and last name and a guardian's email among its fields. Only one runs at a time per
+connection; one left running for an hour is presumed dead.
+
+**What's recorded.** Each run in `roster_sync_run`: who asked (null at night), when, how many
+read, matched, unmatched, ambiguous and inactive, how many young people changed, the fields
+dropped, and on failure a code (`ck_roster_sync_error`), never the district's own words:
+`oneroster.credentials`, `oneroster.token`, `oneroster.http_401` and so on, `oneroster.response`,
+`oneroster.too_many`, `oneroster.unreachable`, or `sync.internal`. A failed run changes nothing.
+The connection keeps `last_sync_at` and `last_sync_state`, the console shows the last run's
+counts, `GET …/{id}/runs` lists the latest 20, and `integration.roster_sync.requested` and
+`.finished` are audited.
+
+**Not in this:** Ed-Fi, Clever, ClassLink and SFTP files; school sign-in (SSO); offering a family
+the match to confirm before it's applied; removing map rows for students no longer on the roster;
+deleting what an earlier sync filled in when the agreement drops a field.
+
+Tests: `RosterSyncTests` (integration, against a district faked in memory: matching through a
+confirmed guardian and day of birth, an unconfirmed guardian and a differing day unmatched, two
+fits ambiguous, an inactive student, nothing created, grade and school applied and audited, the
+id kept as a 32-byte hash, a second run held by the remembered match; only allowed fields and
+scopes asked for, and a field sent unasked dropped; a missing secret and a 401 failing with codes
+and changing nothing; asking books one job and needs a ready connection that's on; grades,
+name folding, credentials and the nightly time), `DistrictApiTests` and `DistrictsConsoleTests`.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

@@ -8,6 +8,8 @@ namespace BrightTime.Api.Tests;
 /// District connections over the API (D158). Only the county's organisers reach them. While the
 /// county's switch is off nothing can be made; once on, a connection is made switched off, whoever
 /// made it can't switch it on, and a second organiser can. Its address can't carry a password.
+/// A OneRoster connection that's on, with its credentials named and the fields matching needs, can
+/// be asked to sync (D160); its runs are listed.
 /// </summary>
 [Collection(ApiDatabase.Name)]
 public sealed class DistrictApiTests(ApiFixture api)
@@ -97,6 +99,60 @@ public sealed class DistrictApiTests(ApiFixture api)
             (await JsonAsync(await organiser.GetAsync(new Uri($"{Connections}/{id}", UriKind.Relative), Ct))).GetProperty("switchedOffReason").GetString()
                 .ShouldBe("organiser");
             await ProblemAsync(await organiser.GetAsync(new Uri($"{Connections}/{Guid.NewGuid()}", UriKind.Relative), Ct), HttpStatusCode.NotFound, "district.not_found");
+        }
+        finally
+        {
+            await SetCountySwitchAsync(false);
+        }
+    }
+
+    [Fact]
+    public async Task A_ready_oneroster_connection_that_is_on_can_be_asked_to_sync()
+    {
+        RequireDatabase();
+        HttpClient organiser = await SignedInAsync(Organiser);
+        HttpClient second = await SignedInAsync(SecondOrganiser);
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        await api.ExecuteAsync("delete from integration.district_connection where provider = 'oneroster' and district_id is null");
+        var connection = new
+        {
+            provider = "oneroster",
+            name = "County OneRoster",
+            baseUrl = "https://roster.kettle.example.org/ims/oneroster/rostering/v1p2",
+            purpose = "Filling in grade and school for young people their families have added, from the district's roster.",
+            dataElements = new[] { "student_id", "first_name", "last_name", "guardian_email", "grade" },
+            agreementReference = "KC-DPA-2026-02",
+            agreementSignedOn = today.AddDays(-10),
+            agreementExpiresOn = today.AddYears(1),
+            credentialRef = "kettle.oneroster",
+        };
+
+        try
+        {
+            await SetCountySwitchAsync(true);
+            await ProblemAsync(await organiser.PostAsJsonAsync(Connections, connection with { credentialRef = "client_secret=abc123" }, Ct),
+                HttpStatusCode.BadRequest, "district.credential_ref");
+            JsonElement made = await JsonAsync(await organiser.PostAsJsonAsync(Connections, connection, Ct), HttpStatusCode.Created);
+            made.GetProperty("credentialRef").GetString().ShouldBe("kettle.oneroster");
+            made.GetProperty("syncNeeds").GetArrayLength().ShouldBe(0);
+            string id = made.GetProperty("id").GetString()!;
+            Uri sync = new($"{Connections}/{id}/sync", UriKind.Relative);
+            Uri runs = new($"{Connections}/{id}/runs", UriKind.Relative);
+
+            await ProblemAsync(await organiser.PostAsync(sync, null, Ct), HttpStatusCode.Conflict, "district.sync_off");
+            (await second.PostAsync(new Uri($"{Connections}/{id}/enable", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+            HttpResponseMessage asked = await organiser.PostAsync(sync, null, Ct);
+            asked.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+            asked.Headers.Location!.ToString().ShouldEndWith($"/{id}/runs");
+            (await api.ScalarAsync<long>(
+                    "select count(*) from platform.job where job_type = 'integration.roster_sync' and payload->>'connectionId' = @id", ("id", id)))
+                .ShouldBe(2, "tonight's, booked when it was switched on, and the one asked for");
+            (await JsonAsync(await organiser.GetAsync(runs, Ct))).GetArrayLength().ShouldBe(0, "the worker hasn't run it");
+            await ProblemAsync(await organiser.GetAsync(new Uri($"{Connections}/{Guid.NewGuid()}/runs", UriKind.Relative), Ct), HttpStatusCode.NotFound, "district.not_found");
+
+            HttpClient someone = await SignedInAsync(await api.NewAdultAsync());
+            await ProblemAsync(await someone.PostAsync(sync, null, Ct), HttpStatusCode.Forbidden, "district.forbidden");
         }
         finally
         {

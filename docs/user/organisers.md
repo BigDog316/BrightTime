@@ -441,9 +441,10 @@ A widget puts the county's programs on a partner's own page: **Widgets** makes t
 
 ## District connections
 
-A district connection is where a school district's student records would come from, and the
-data-sharing agreement that allows it. Nothing is read from a district yet: this is where the
-agreement is recorded and the connection switched on, ready for when it is.
+A district connection is where a school district's student records come from, and the
+data-sharing agreement that allows it. A OneRoster connection that's on reads the district's
+roster each night, to fill in grade and school for young people their families have already
+added. The other kinds don't read anything yet.
 
 - **For the county**: district connections are off until someone who may change the county's
   settings turns them on. Leave them off until a district integration is planned. While they're
@@ -463,6 +464,22 @@ agreement is recorded and the connection switched on, ready for when it is.
 - **When an agreement runs out**, the connection is switched off that night, and you're told in
   your notices. You're warned 30 days before. Record the new agreement, and have someone else
   switch it on.
+- **Syncing a OneRoster connection**: it needs the district's address, the name its credentials
+  are kept under in the county's vault (ask whoever runs the platform to put them there; never
+  type the secret itself into the page), and among its fields the student ID, first name, last
+  name and a parent or guardian's email. The page lists what's missing. Once it's on, it syncs
+  each night at half past four, and **Sync now** asks for one straight away.
+- **What a sync does**: each student is looked for among the young people families have added,
+  through a parent or guardian whose confirmed email the district lists, by name (and day of
+  birth, if the agreement allows it). When exactly one fits, their grade and school are filled in
+  if the agreement allows those fields; the district's grade and school replace what the family
+  entered. When more than one fits, nothing is filled in. No one is ever added from a roster, and
+  nothing else the district sends is kept.
+- **The last sync** shows how many students were read, matched, not found, with more than one
+  fit, and not active, and how many young people were updated. If the district sent fields that
+  weren't asked for, they're named: they were dropped, and it's worth telling the district. If a
+  sync stopped, it shows a code, and nothing was changed: `oneroster.token` or
+  `oneroster.http_401` usually means the credentials are wrong or revoked.
 
 ## Supply and need
 

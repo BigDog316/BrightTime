@@ -6768,7 +6768,7 @@ off, the county's switch, the audit trail, the schema's own refusals, and the ni
 notices; `DistrictApiTests`; `DistrictsConsoleTests`; `RolePermissionTests` for who holds the
 permission.
 
-### D159 — Key rotation: the data keys re-encrypted, the index key pinned, and a runbook for every secret (**proposed**)
+### D159 — Key rotation: the data keys re-encrypted, the index key pinned, and a runbook for every secret (**accepted 2026-12-02**)
 
 M8's hardening asks for a secret rotation runbook (plan/09). Sam chose on 2026-12-02 to build
 re-encryption for the tenant data keys, with a runbook covering every key and what to do when one

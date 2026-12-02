@@ -6509,7 +6509,7 @@ the taking later.
 
 No code or catalogue changes. Tests: the drill itself, which fails on any mismatch, in CI.
 
-### D155 — Load testing, and admission control for the August opening (**proposed**)
+### D155 — Load testing, and admission control for the August opening (**accepted 2026-12-02**)
 
 M8's seventh slice: plan/09's "load testing: the finder at 50x expected concurrent search;
 registration admission control under a simulated August opening", and T22. Sam chose on

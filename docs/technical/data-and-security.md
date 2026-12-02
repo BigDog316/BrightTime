@@ -131,20 +131,35 @@ the database (`AesGcmFieldCipher`):
 - support-need detail;
 - family contacts' names, phones and emails;
 - sensitive application answers (sealed);
-- account phone numbers;
+- account phone numbers and dates of birth;
+- attendance notes and organisations' EINs;
 - push device tokens.
+
+Every encrypted column is `bytea` and named `*_enc`, on a table with a `uuid` primary key `id` and
+a `tenant_id`; the re-encryption pass finds them by that, and a test holds every one to it.
 
 Each encryption and decryption makes its own `AesGcm`: an instance isn't thread-safe, and one
 shared across requests corrupted ciphertexts on Linux. The keys, not the cipher objects, are
 cached.
 
 Lookups on an encrypted value use a keyed **blind index** (for example
-`identity.app_user.phone_blind_index`, keyed by `platform.blind_index_key`).
+`identity.app_user.phone_blind_index`), and exact tokens such as a phone's push token a keyed
+hash. Both keys are derived from one fixed data-key version, `Security:IndexKeyVersion` (1 unless
+set), so they don't change when a newer version is added (D159). `platform.blind_index_key`, from
+the first schema, isn't used.
 
 **Tenant data keys** are derived per tenant with HKDF-SHA256 from a master key in the vault
 (`DerivedTenantDataKeyProvider`): the tenant id is the salt and the version is in the info.
 `Security:DataKeys` lists the master key versions held, each with a vault reference. The highest
-version encrypts, and every listed version still decrypts.
+version encrypts, unless `Security:EncryptKeyVersion` names another (a rotation's first step), and
+every listed version still decrypts.
+
+**Re-encryption** (D159). Each night at half past three in the county's time, and when the worker
+starts, `platform.reencrypt_fields` seals again under the current version every value sealed under
+an older one. It runs on the worker's login under row-level security, one tenant at a time, in
+batches that each replace a value only if it's still the one read. It records what's left under
+each version in `platform.field_key_status`, which tells an operator when an old version can be
+dropped. See [operations.md](operations.md#rotating-the-data-keys).
 
 **The vault.** `IKeyVault` resolves a reference to key material, so only references are ever stored
 (`issuer_key.private_key_ref`, `blind_index_key.key_ref`). `ConfiguredKeyVault` reads it from

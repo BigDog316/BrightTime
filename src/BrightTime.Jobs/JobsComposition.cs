@@ -111,6 +111,8 @@ public static class JobsComposition
         services.AddBrightTimeDbContext<NotificationsDbContext>(
             connection, NotificationsDbContext.SchemaName, NotificationsDbContext.MigrationsHistoryTable);
         services.AddFieldEncryption(configuration, environment.IsDevelopment());
+        // Values under an older data key, written again under the newest each night (D159).
+        services.AddFieldReencryption();
         services.AddBrightTimeText(hasDatabase: true);
         services.AddNotificationDelivery(configuration);
 

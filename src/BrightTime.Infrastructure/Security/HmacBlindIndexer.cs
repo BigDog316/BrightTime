@@ -22,16 +22,22 @@ namespace BrightTime.Infrastructure.Security;
 /// database never holds, the token is useless to anyone who only has the
 /// table.
 /// </para>
+/// <para>
+/// The key is derived from one fixed data-key version, <c>Security:IndexKeyVersion</c>, never
+/// the newest (D159). Every token already stored was made under it, so adding a data-key version
+/// must not change it: lookups by email and phone, pseudonyms and one-answer-per-person checks
+/// would all stop matching, silently.
+/// </para>
 /// </remarks>
-public sealed class HmacBlindIndexer(ITenantDataKeyProvider keys, short currentKeyVersion = 1) : IBlindIndexer
+public sealed class HmacBlindIndexer(ITenantDataKeyProvider keys, short keyVersion = 1) : IBlindIndexer
 {
-    public short CurrentKeyVersion { get; } = currentKeyVersion;
+    public short KeyVersion { get; } = keyVersion;
 
     public async ValueTask<byte[]> ComputeAsync(TenantId tenant, string value, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
 
-        TenantDataKey key = await keys.GetByVersionAsync(tenant, CurrentKeyVersion, cancellationToken)
+        TenantDataKey key = await keys.GetByVersionAsync(tenant, KeyVersion, cancellationToken)
             .ConfigureAwait(false);
 
         string normalised = Normalise(value);

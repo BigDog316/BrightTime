@@ -15,7 +15,7 @@ server work: D30 to D41; M3 from D42).
   - done so far: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151),
     security headers and CSP (D153), backups and the restore drill (D154), load testing and
     admission (D155), one connection pool per connection string (D156), and supply-chain
-    scanning (D157), and district connections with their agreements (D158);
+    scanning (D157), district connections with their agreements (D158), and key rotation (D159);
   - left: the roster sync and school SSO, the accessibility audit, the store checklists, the vendor
     pen test, and the runbooks (plan/09).
 - **The full suite** is 1587 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
@@ -492,6 +492,13 @@ Rebuild the compose volume first: the schema and the role permissions changed.
     whoever last changed it; the schema holds both rules. A change while on switches it off.
   - Each night, a lapsed agreement switches its connection off and the organisers are told;
     they're warned 30 days ahead. Nothing syncs yet.
+- **Key rotation** (D159):
+  - A nightly pass (`platform.reencrypt_fields`) seals again under the current data-key version
+    every value sealed under an older one, and records what's left in `platform.field_key_status`.
+  - The blind index and token hashes are keyed from a fixed version, `Security:IndexKeyVersion`.
+    Before this, adding a data-key version would have broken every lookup silently.
+  - `Security:EncryptKeyVersion` lets a new version reach every host before any writes with it.
+  - operations.md has the runbook for every secret, and for a leaked data key.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -734,6 +741,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D158 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D158 on 2026-12-02).
+D159 (key rotation: the data keys re-encrypted, the index key pinned, and a runbook) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

@@ -532,6 +532,9 @@ grant usage on schema public to brighttime_app, brighttime_jobs, brighttime_read
 -- The key ring is append-only: a key is added, never changed or removed in place.
 revoke update, delete, truncate on platform.data_protection_key from brighttime_app, brighttime_jobs;
 
+-- What the re-encryption pass found (D159) is the worker's to write; requests have no use for it.
+revoke all on platform.field_key_status from brighttime_app;
+
 -- Authentication role: the Identity stores and the tenant lookup. Nothing
 -- else. It has no grant on enrollment, attendance, community, learning or
 -- analytics, so even though it is exempt from the actor guard it cannot

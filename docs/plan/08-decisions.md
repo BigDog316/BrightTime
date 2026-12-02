@@ -6768,6 +6768,69 @@ off, the county's switch, the audit trail, the schema's own refusals, and the ni
 notices; `DistrictApiTests`; `DistrictsConsoleTests`; `RolePermissionTests` for who holds the
 permission.
 
+### D159 — Key rotation: the data keys re-encrypted, the index key pinned, and a runbook for every secret (**proposed**)
+
+M8's hardening asks for a secret rotation runbook (plan/09). Sam chose on 2026-12-02 to build
+re-encryption for the tenant data keys, with a runbook covering every key and what to do when one
+leaks, and to leave the blind-index key fixed for now.
+
+**A bug found first.** The blind index (`HmacBlindIndexer`) and the token hash (`HmacTokenHasher`)
+were keyed from the *newest* data-key version. Adding a version, as operations.md said to, would
+have changed every lookup key at once, with no error: no account found by email or phone, every
+young person given a new analytics pseudonym, survey one-answer-per-person checks reset, and every
+phone's push token unmatched. Nothing had been rotated, so nothing broke. Both are now keyed from
+one fixed version, `Security:IndexKeyVersion`, 1 unless set, which is what every stored hash was
+made under. A host whose `Security:DataKeys` doesn't hold it refuses the first lookup rather than
+quietly finding nothing. `IBlindIndexer.CurrentKeyVersion` is now `KeyVersion`.
+
+**Rolling it out.** The newest version listed seals new values, so a host given a new version
+before the others would write values they can't read. `Security:EncryptKeyVersion` names the
+version to seal under; rotation is: hold the new version everywhere while still sealing under the
+old, then switch sealing to the new.
+
+**The re-encryption pass** (`FieldReencryptionHandler`, job `platform.reencrypt_fields`, in
+Infrastructure, run by the worker):
+- each night at half past three in the county's time, and for every tenant when the worker
+  starts, since a rotation restarts it;
+- the columns are found, not listed: every `bytea` column named `*_enc`. Twelve today. One on a
+  table without a `uuid` primary key `id` and a `tenant_id` is logged as an error each night, and
+  `FieldReencryptionTests` holds every one to the convention;
+- it runs as the worker's login under row-level security, one tenant at a time, in batches of 500,
+  each its own transaction. It picks values whose key version (bytes 1 and 2 of the envelope)
+  isn't the current one, and replaces each only if it's still the value it read, so an edit made
+  meanwhile wins;
+- `updated_at` isn't touched: `platform.touch_updated_at()` leaves it alone while the transaction
+  has `brighttime.reencrypting` on. Setting that changes nothing else;
+- a value that won't decrypt is logged (column and row id, never the value) and left. So is a row
+  the database refuses: an active child account whose consent has run out fails the deferred
+  consent check on any update. Each is tried alone after its batch fails, and they're tried again
+  each night;
+- a run works for three minutes, then books its continuation from the column and row it reached,
+  because a job's lock isn't renewed while it runs;
+- a finished pass replaces the tenant's rows in the new `platform.field_key_status`: per column and
+  version, how many values, the current version, and when. An operator reads it as the owner before
+  dropping a version. The worker writes it; the application role has no grant.
+
+**The runbook** (operations.md, Keys): every secret, where it's set, how to rotate it and what to
+do if it leaks (the data keys, the data-protection ring key, access-token signing, badge signing,
+the audit client hash, database logins, Stripe, Firebase, mail, sign-in providers, partner API
+keys, the vault); the data-key rotation step by step, with the query that says when an old version
+can go; keeping a dropped version in the vault's archive for as long as backups made under it are
+kept; and a leaked data key: a breach under the privacy pack, rotate at once, destroy the leaked
+version, take a new base backup.
+
+**Not in this:** remaking the blind indexes and token hashes under a new version. If the index
+version itself leaks, those hashes stay under it until that job exists, and the runbook says to
+put that in the breach assessment. `platform.blind_index_key`, in the schema since the start, is
+still unused. Per-tenant wrapped keys, which would let a tenant's data be destroyed by destroying
+its key, stay as D32 left them.
+
+Tests: `IndexKeyVersionTests` (adding a version leaves every lookup token as it was, the index
+version must be held, sealing can stay on the old version, the time of the pass);
+`FieldReencryptionTests` (integration: the convention, and a pass that stops out of time and
+finishes, rewrites under the new version without touching `updated_at`, leaves an unreadable value
+and a refused row and counts them, records what's left, and is booked once at start).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

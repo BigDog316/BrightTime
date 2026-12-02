@@ -20,4 +20,11 @@ public static class SessionVariables
 
     /// <summary>The threshold of the finder's typo-tolerance operator, <c>&lt;&lt;%</c>, set per transaction; see docs/plan/03-indexing-and-query-plans.md.</summary>
     public const string FuzzyThreshold = "pg_trgm.strict_word_similarity_threshold";
+
+    /// <summary>
+    /// Set to <c>on</c> by the re-encryption pass (D159), per transaction: the same value written
+    /// under a newer key isn't a change, so <c>platform.touch_updated_at()</c> leaves
+    /// <c>updated_at</c> alone.
+    /// </summary>
+    public const string Reencrypting = "brighttime.reencrypting";
 }

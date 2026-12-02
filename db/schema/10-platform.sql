@@ -534,6 +534,22 @@ create table data_protection_key (
   constraint ux_data_protection_key_name unique (friendly_name)
 );
 
+-- What the nightly re-encryption pass found (D159): for each encrypted column, how many values
+-- are still under each data-key version. Replaced for the tenant whenever a pass finishes. A
+-- version with no values in any tenant, after every host has run with the newer one, can be
+-- retired. The worker writes it; operators read it as the owner (docs/technical/operations.md).
+create table field_key_status (
+  tenant_id       uuid not null references tenant(id) on delete cascade,
+  column_name     text not null,
+  key_version     smallint not null,
+  value_count     bigint not null,
+  current_version smallint not null,
+  checked_at      timestamptz not null default now(),
+  constraint pk_field_key_status primary key (tenant_id, column_name, key_version),
+  constraint ck_field_key_status_count check (value_count > 0),
+  constraint ck_field_key_status_column check (column_name ~ '^[a-z_]+\.[a-z0-9_]+\.[a-z0-9_]+_enc$')
+);
+
 create table blind_index_key (
   id          smallint primary key,
   key_ref     text not null,         -- KMS/vault reference, never the key itself

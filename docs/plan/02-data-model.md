@@ -62,8 +62,10 @@ names in `family_member`, phone numbers, emergency contacts, support-need
 detail, attendance notes, EIN, push tokens.
 
 Equality lookup over an encrypted column uses an HMAC blind index
-(`platform.blind_index`), not deterministic encryption, with the key held by
-reference in `platform.blind_index_key` and rotation handled by a reindex job.
+(`platform.blind_index`), not deterministic encryption. Its key is derived from one
+fixed data-key version, `Security:IndexKeyVersion` (D159); changing it needs a
+reindex job, not yet built. Values themselves move to a new data-key version through
+the nightly re-encryption pass.
 
 **No column for.** Youth home address or home coordinates. Background-check
 reports, dispositions or case numbers. Cardholder data. Raw search query text.

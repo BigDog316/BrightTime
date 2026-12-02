@@ -143,15 +143,93 @@ loses nothing.
 ## Keys
 
 What each key is for is in [data-and-security.md](data-and-security.md#encryption-and-keys).
+Every secret lives in the deployment's secret store or the vault, never in a committed file.
+After any rotation, keep the old secret somewhere safe until whatever it protected has gone
+(below), and write down in the deployment's change log what was rotated and when.
 
-| Key | To rotate |
-|---|---|
-| Access-token signing (`Auth:Tokens:SigningKeys`) | Put the new key first and keep the old one second. Remove the old one after the access lifetime (10 minutes) |
-| Tenant data master key (`Security:DataKeys`) | Add a new version with a new `Security:Keys` reference, in all three hosts at once. New writes use it; old data still decrypts. Keep every old version: nothing re-encrypts yet |
-| Data-protection key ring (`Security:Keys:data-protection`) | The ring rotates its own keys. This key encrypts the stored ring, so changing it makes the ring unreadable: everyone is signed out and outstanding one-time links stop working. Plan it, don't just swap it |
-| Audit client hash (`Audit:ClientHashKey`) | Changing it breaks the link between old and new hashes of the same client. Change it only deliberately |
-| Badge signing (`Security:SigningKeys`) | Replace the PEM. The next award retires the old key (it stays in the DID document) and publishes the new one. Older credentials still verify |
-| A compromised badge key | Mark its `learning.issuer_key` row `compromised`, which drops it from the DID document, then replace the PEM. Credentials it signed stop verifying, which is the point |
+### Every secret, and how to rotate it
+
+| Secret | Where | To rotate | If it leaks |
+|---|---|---|---|
+| Tenant data master key | `Security:DataKeys`, `Security:Keys:<ref>` (Web, Api, worker) | [Rotating the data keys](#rotating-the-data-keys) | The same, at once, and [below](#when-a-data-key-leaks) |
+| Data-protection ring key | `Security:Keys:data-protection` (Web, Api) | The ring rotates its own keys. This key encrypts the stored ring, so changing it makes the ring unreadable: everyone is signed out and outstanding one-time links stop working. Plan it, don't just swap it | Change it anyway, and accept the sign-out |
+| Access-token signing | `Auth:Tokens:SigningKeys` (Api) | Put the new key first and keep the old one second. Remove the old one after the access lifetime (10 minutes) | Put a new key first and remove the leaked one at once: every app signs in again with its refresh token |
+| Badge signing | `Security:SigningKeys:<ref>` or `:default` (Api, worker) | Replace the PEM. The next award retires the old key (it stays in the DID document) and publishes the new one. Older credentials still verify | Mark its `learning.issuer_key` row `compromised`, which drops it from the DID document, then replace the PEM. Credentials it signed stop verifying, which is the point |
+| Audit client hash | `Audit:ClientHashKey` (Web, Api) | Changing it breaks the link between old and new hashes of the same client. Change it only deliberately | Change it: what it hashes (addresses, browsers) is low value, and the break is the lesser harm |
+| Database logins | `ConnectionStrings:*` (each host) | Give the login a new password (`alter role … password`), update the host's connection string, restart it. One login per host and role, so one at a time | The same, and look at `pg_stat_activity` and the server's log for the login's sessions |
+| Stripe | `Payments:Stripe:SecretKey`, `:WebhookSecret` (Api) | Roll the key in Stripe's dashboard, which keeps the old one working for the time you choose; set the new one and restart. Roll the webhook secret the same way | Roll both in Stripe with no overlap |
+| Firebase | `Push:Fcm:ServiceAccountJson` (worker) | Add a key to the service account in Google Cloud, set it, restart, then delete the old key there | Delete the leaked key in Google Cloud first |
+| Mail | `Email:UserName`, `Email:Password` (Web, Api, worker) | Change it with the mail provider, then here | The same |
+| Sign-in providers | `Auth:External:<name>:ClientSecret` (Web) | Add a second secret at the provider, set it, restart, delete the old one there | Delete it at the provider first |
+| Partner API keys | Held by partners; only a hash here (D149) | **Rotate** it in **API keys**: the partner is given a new key, and the old one stops. To overlap, make a second client and revoke the first once the partner has moved | Revoke it in **API keys**. Every host refuses it within 30 seconds |
+| The vault itself | Wherever `IKeyVault` reads (configuration, for now) | Its own procedure | Treat every key in it as leaked |
+
+Sign-in codes, check-in codes and guardian links are stored only as SHA-256 hashes of random
+secrets, so there's no key behind them to rotate.
+
+### Rotating the data keys
+
+Names, dates of birth, contact details, support needs, attendance notes, organisations' EINs and
+push tokens are sealed under the tenant's data key, which is derived from a master key version
+(D32, D159). Values sealed under an old version are sealed again under the new one each night,
+and the old version can be dropped once nothing is left under it.
+
+1. **Make the new master key** (32 random bytes or more) and put it in the vault under a new
+   reference, e.g. `data-master-2`.
+2. **Hold it everywhere first.** Add it to `Security:DataKeys` as version 2 in Web, Api and the
+   worker, with `Security:EncryptKeyVersion` set to the current version (1). Deploy, rolling is
+   fine. Every host can now read version 2, and none writes it.
+3. **Switch writing to it.** Remove `Security:EncryptKeyVersion` (or set it to 2) and deploy
+   again. New values are sealed under 2. Skipping step 2 is safe only if every host restarts at
+   the same moment: a host still on the old list can't read what a newer one wrote.
+4. **Let the worker move the rest.** It books a pass for each tenant when it starts and runs one
+   at half past three each night in the county's time (`platform.reencrypt_fields`). A pass
+   works for three minutes at a time and picks up where it stopped. `updated_at` isn't touched.
+5. **Check what's left**, as the database owner, after a night has passed since the last host
+   started on the new configuration:
+   ```sql
+   select key_version, sum(value_count) as values_left, min(checked_at) as oldest_check,
+          count(distinct tenant_id) as tenants
+     from platform.field_key_status
+    where key_version <> current_version
+    group by key_version order by key_version;
+   ```
+   Every tenant should have a row in `platform.field_key_status`, checked since then. A version
+   with no rows here has nothing left under it.
+6. **Values that stay** are in the worker's log (event 5203: can't be decrypted; 5204: the
+   database refused the rewrite, e.g. a child account whose consent ran out). Each names the
+   column and row id, never the value. Fix the row, and the next pass takes it.
+7. **Drop the old version** from `Security:DataKeys` once nothing is left under it, unless it's the
+   index key version (below). Don't destroy it: move it to the vault's archive. A backup taken
+   before the pass still holds values under it, so keep it for as long as you keep those backups
+   and their WAL (14 days until Q4 is answered). Restoring one of those means listing the version
+   again; the worker then moves its values on.
+
+**The index key version.** Lookups on encrypted values (an email or phone number, a young person's
+pseudonym in the analytics, one survey answer per person, a phone's push token) compare keyed
+hashes made when the value was saved. Their key is derived from one fixed version,
+`Security:IndexKeyVersion` (1 unless set), not the newest, so adding a version changes none of
+them. That version has to stay in `Security:DataKeys` for as long as those hashes are kept; there's
+no job to remake them under another yet. A host whose list doesn't hold it refuses the first
+lookup that needs it, rather than quietly finding nothing.
+
+Before D159 the hashes followed the newest version: rotating as this page then said would have
+broken every lookup without an error. Nothing had been rotated.
+
+### When a data key leaks
+
+A leaked master key alone reads nothing; with the database, or a backup of it, it reads every value
+sealed under it, for every tenant.
+1. Treat it as a breach: the student-privacy pack (`ny-ed-law-2d`) sets who must be told and how
+   soon. Find out which backups and copies of the database could have gone with it.
+2. Rotate as above, at once. Skip step 2 if every host can restart together. Restart the worker
+   last, so its first pass sees the new version everywhere, and watch step 5 until nothing is left.
+3. Drop the leaked version and destroy it: a backup sealed under it is as exposed as the key, so
+   there's nothing to keep it for. Take a new base backup straight away (see below) and let the
+   older ones age out.
+4. If the leaked version is the index key version, the lookup hashes stay under it: whoever has the
+   key and the table can test guesses against them (a phone number has about 10 billion). Remaking
+   them under a new version is a job not yet built; until then, say so in the breach assessment.
 
 ## Backups and restores
 

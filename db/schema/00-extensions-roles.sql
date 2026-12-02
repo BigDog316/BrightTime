@@ -156,6 +156,10 @@ create or replace function platform.touch_updated_at() returns trigger
   language plpgsql
 as $fn$
 begin
+  -- The re-encryption pass (D159) writes the same value under a newer key: nobody changed the row.
+  if current_setting('brighttime.reencrypting', true) = 'on' then
+    return new;
+  end if;
   new.updated_at := now();
   return new;
 end
@@ -172,7 +176,8 @@ $fn$;
 
 -- Blind index for equality lookup on encrypted values (phone, external ids).
 -- Keyed HMAC, not a bare digest, so the output is not a dictionary target.
--- The key lives in platform.blind_index_key and is rotated with a re-index job.
+-- The application derives the key from one fixed data-key version, Security:IndexKeyVersion
+-- (D159); changing it needs a re-index job, not yet built.
 create or replace function platform.blind_index(p_value text, p_key bytea)
   returns bytea
   language sql immutable parallel safe

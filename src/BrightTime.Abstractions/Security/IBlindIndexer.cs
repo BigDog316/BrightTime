@@ -17,6 +17,9 @@ public interface IBlindIndexer
 {
     ValueTask<byte[]> ComputeAsync(TenantId tenant, string value, CancellationToken cancellationToken = default);
 
-    /// <summary>The key version the token was computed under, written alongside it so rotation can proceed incrementally.</summary>
-    short CurrentKeyVersion { get; }
+    /// <summary>
+    /// The data-key version the index key is derived from. Fixed, not the newest: every stored
+    /// token was made under it, so it stays held until the tokens are remade (D159).
+    /// </summary>
+    short KeyVersion { get; }
 }

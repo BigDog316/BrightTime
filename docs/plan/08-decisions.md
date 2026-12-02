@@ -6319,7 +6319,7 @@ Tests:
   scripts; one view counted, the preview not; `/search` only by the county's site; an unknown or
   switched-off widget is a 404; a provider's admin is refused the builder.
 
-### D151 — Calendar feeds, and the calendar widget (**proposed**)
+### D151 — Calendar feeds, and the calendar widget (**accepted 2026-12-02**)
 
 M8's third slice: plan/05's `listings.ics` and plan/06's calendar widget. Sam chose on 2026-12-02:
 search and collection feeds with subscribe links on the website; each session in the next 90 days;

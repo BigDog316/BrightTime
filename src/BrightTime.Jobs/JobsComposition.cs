@@ -80,7 +80,7 @@ public static class JobsComposition
         // Smaller copies of public images added before D106, made once at the worker's start.
         services.AddMediaSizeJobs();
 
-        services.AddSingleton(_ => NpgsqlDataSource.Create(connection));
+        services.AddDataSource(connection);
         services.AddSingleton<JobStore>();
         services.Configure<JobRunnerOptions>(configuration.GetSection("Jobs"));
         services.AddSingleton<JobRunner>();

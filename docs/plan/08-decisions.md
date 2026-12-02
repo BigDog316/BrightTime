@@ -6580,6 +6580,59 @@ Tests:
   retrying with its key, and the refusals are audited.
 - `UiTests`: the app's words.
 
+### D156 — One connection pool per connection string (**proposed**)
+
+M8's eighth slice, and the change D155 left: Sam chose on 2026-12-02 to make each process's
+pools one per connection string, re-run the opening to prove it, and update the budget.
+
+**What changed.** `DataSources` (Infrastructure) is a singleton in each host that makes one
+`NpgsqlDataSource` per connection string, the first time it is asked for, with PostGIS mapped
+to NetTopologySuite:
+- `AddBrightTimeDbContext` gives each module context the data source for its string, through
+  `UseNpgsql(dataSource)`, instead of letting Entity Framework make a pool of its own from the
+  string.
+- The hosts register their own data sources through it: `AddDataSource(string)` for the
+  unkeyed one (Api App, Web Finder, Jobs) and `AddKeyedDataSource(key, string)` for the auth
+  logins (Api, Web).
+- So the audit trail, tenant lookup, health, the jobs runner and the finder's search draw on
+  the same pool as the contexts on that login.
+- The same settings written in a different order are the same pool: the key is the string as
+  `NpgsqlConnectionStringBuilder` writes it.
+
+**Why sharing is safe.** Nothing is left on a connection past its transaction. The tenant and
+actor go in with `set_config(..., true)`, which unwinds at commit, and Npgsql resets a
+connection's session when it goes back to the pool. No raw ADO code reads or writes geometry,
+so mapping NetTopologySuite on the shared data sources changes nothing for it.
+
+**Who owns the pools.** Each service provider owns its registry, and the registry disposes its
+data sources with it. Before, Entity Framework's pools sat in a cache for the life of the
+process. Two test helpers built a provider per call and never disposed it, so they now keep one
+provider per connection string. Otherwise each call would have left a pool's idle connections
+open for up to five minutes.
+
+**The opening run again:** the same 400 families, gate (8 running, 32 waiting) and
+`Maximum Pool Size=20` as D155's. Every family got through, with one application each: 360 were
+told busy 515 times, p95 8.6 s. The application login peaked at **20** connections, where D155's
+run peaked at 40 (two pools of 20). The auth login peaked at 20, as before.
+
+operations.md's connection budget now counts one pool per connection string. The sketch for
+`max_connections = 200` doubles each size for the same total of 160. The "Not yet in place"
+line is gone.
+
+**Not in this:** the seed's one-off data sources, which open and close in one command.
+
+Tests:
+- `ConnectionPoolTests` (Api): every module context the composed API resolves uses the host's
+  own `NpgsqlDataSource`, and the API has two pools, App and Auth.
+- `EfTenancyTests`:
+  - `Module_contexts_and_the_hosts_own_connections_share_one_pool`: with a pool of one held by
+    the host, a module context waits and gives up; once it is free, the context uses it, and
+    the server sees one connection.
+  - `A_tenant_does_not_outlive_its_transaction_on_a_pooled_connection`: now certain rather than
+    likely, on a pool of one: the host's next connection has the same backend process as the
+    one EF used, with no tenant left on it.
+- With Entity Framework given back its own pool, all three fail.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

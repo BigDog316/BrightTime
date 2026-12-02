@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using BrightTime.Abstractions.Messaging;
 using BrightTime.Infrastructure.Auditing;
 using BrightTime.Infrastructure.Messaging;
+using BrightTime.Infrastructure.Persistence;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Directory.Provider;
 using BrightTime.Modules.Directory.Review;
@@ -149,7 +150,7 @@ public static class ConsoleServices
                     "Auth:PublicBaseUrl must be the site's absolute https address when sign-in is enabled for a fixed tenant; reset links are built from it.");
             }
 
-            services.AddKeyedSingleton(AuthDataSourceKey, (_, _) => NpgsqlDataSource.Create(auth.ConnectionString!));
+            services.AddKeyedDataSource(AuthDataSourceKey, auth.ConnectionString!);
             services.AddSingleton(sp => new AccountReader(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey)));
             services.AddSingleton(sp => new PasswordAccounts(
                 sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));

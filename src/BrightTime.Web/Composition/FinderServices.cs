@@ -56,7 +56,7 @@ public static class FinderServices
         if (bound.Mode == FinderMode.Sql)
         {
             string connection = bound.ConnectionString!;
-            services.AddSingleton(_ => new NpgsqlDataSourceBuilder(connection).Build());
+            services.AddDataSource(connection);
 
             // The listing page reads through the module contexts, under the tenant's RLS as
             // brighttime_app; only the search itself steps into brighttime_finder (D13).

@@ -92,7 +92,7 @@ public static class ApiComposition
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
 
         // The application's login, for module contexts, the audit trail, tenant lookup and health.
-        services.AddSingleton(_ => NpgsqlDataSource.Create(app));
+        services.AddDataSource(app);
         services.AddBrightTimeDbContext<DirectoryDbContext>(app, DirectoryDbContext.SchemaName, DirectoryDbContext.MigrationsHistoryTable);
         services.AddScoped<IDirectoryQueries, DirectoryQueries>();
 
@@ -182,7 +182,7 @@ public static class ApiComposition
         BrightTime.Modules.Identity.Moderation.SuspensionModule.AddAccountSuspensions(services);
 
         // The authentication path's login: Identity stores only.
-        services.AddKeyedSingleton(AuthDataSourceKey, (_, _) => NpgsqlDataSource.Create(auth));
+        services.AddKeyedDataSource(AuthDataSourceKey, auth);
         services.AddSingleton(sp => new AccountReader(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey)));
         services.AddSingleton(sp => new PasswordAccounts(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
         services.AddSingleton(sp => new TokenSessions(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));

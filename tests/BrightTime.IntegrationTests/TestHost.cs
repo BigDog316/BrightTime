@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using BrightTime.Infrastructure.Jobs;
 using BrightTime.Infrastructure.Outbox;
 using BrightTime.Infrastructure.Persistence;
@@ -53,10 +54,15 @@ internal static class TestHost
             """, []);
     }
 
+    // One provider, and so one pool, per database for the test run: each provider owns its
+    // pools (D156), and one made per scope would leave its connections open until they idle out.
+    private static readonly ConcurrentDictionary<string, ServiceProvider> AppProviders = new(StringComparer.Ordinal);
+
     /// <summary>A request-style scope for the application login, with the tenant set.</summary>
     public static AsyncServiceScope AppScope(string superuserConnection, Guid tenant)
     {
-        ServiceProvider provider = ModuleServices(As(superuserConnection, AppLogin)).BuildServiceProvider();
+        ServiceProvider provider = AppProviders.GetOrAdd(
+            As(superuserConnection, AppLogin), static cs => ModuleServices(cs).BuildServiceProvider());
         AsyncServiceScope scope = provider.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>()
             .SetTenant(new TenantId(tenant), TimeZoneInfo.Utc, Locale.English);
@@ -92,7 +98,7 @@ internal static class TestHost
         ServiceCollection services = ModuleServices(jobs);
 
         // Created by the container, so disposing the provider disposes the data source.
-        services.AddSingleton(_ => NpgsqlDataSource.Create(jobs));
+        services.AddDataSource(jobs);
         services.AddSingleton<JobStore>();
         services.AddSingleton(Options.Create(new JobRunnerOptions
         {

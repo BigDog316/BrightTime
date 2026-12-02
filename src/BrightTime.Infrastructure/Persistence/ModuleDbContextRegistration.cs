@@ -24,8 +24,12 @@ public static class ModuleDbContextRegistration
         // One interceptor per request scope, shared by every module context in it.
         services.TryAddScoped<TenantSessionInterceptor>();
 
+        // The connection string's one pool in the process, shared with the host's own
+        // connections on it (D156).
+        services.AddDataSources();
+
         services.AddDbContext<TContext>((sp, options) => options
-            .UseNpgsql(connectionString, npgsql => npgsql
+            .UseNpgsql(sp.GetRequiredService<DataSources>().For(connectionString), npgsql => npgsql
                 .UseNetTopologySuite()
                 .MigrationsHistoryTable(migrationsHistoryTable, schema))
             .AddInterceptors(

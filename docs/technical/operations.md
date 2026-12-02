@@ -265,38 +265,42 @@ pools fit in the database.
 Without a budget, the opening run above gave 8 families of 200 a 500. Every pool had grown to its
 default of 100, and together they passed the server's 300.
 
-**Count the pools, not the connection strings.** Each process makes two pools from each
-connection string it uses: Entity Framework's, and the `NpgsqlDataSource` for the same string.
-Each pool can grow to `Maximum Pool Size`, and the default is 100. So each pool can hold:
+**One pool per connection string, per process (D156).** Each host makes one `NpgsqlDataSource`
+for each connection string it uses. Entity Framework's module contexts and the code that opens
+connections itself (the audit trail, tenant lookup, health, jobs, the finder's search) all draw on
+it. A pool can grow to `Maximum Pool Size`, and the default is 100.
 
-| Host | Connection string | Pools | Used by |
-|---|---|---|---|
-| Api | `ConnectionStrings:App` | 2 | Module contexts, the audit trail and health |
-| Api | `ConnectionStrings:Auth` | 2 | Every signed-in request, to load its principal |
-| Web | `Finder:ConnectionString` | 2 | Pages and search |
-| Web | `Auth:ConnectionString` | 2 | Sign-in and the console's principal |
-| Jobs | `ConnectionStrings:Jobs` | 1 | The worker |
+| Host | Connection string | Used by |
+|---|---|---|
+| Api | `ConnectionStrings:App` | Module contexts, the audit trail and health |
+| Api | `ConnectionStrings:Auth` | Every signed-in request, to load its principal |
+| Web | `Finder:ConnectionString` | Pages and search |
+| Web | `Auth:ConnectionString` | Sign-in and the console's principal |
+| Jobs | `ConnectionStrings:Jobs` | The worker |
 
-Set `Maximum Pool Size` on every connection string so that 2 × size, summed over every host,
-every connection string and every instance, stays under the server's `max_connections`. Leave
+Before D156 each of these was two pools, Entity Framework's beside the data source, so a
+process could hold twice its budget.
+
+Set `Maximum Pool Size` on every connection string so that the sizes, summed over every host,
+every connection string and every instance, stay under the server's `max_connections`. Leave
 some for migrations, backups (`pg_basebackup` takes two) and people.
 
 A sketch for one instance of each host, on a server with `max_connections = 200`:
 
-| Connection string | `Maximum Pool Size` | Connections at most |
-|---|---|---|
-| Api App | 25 | 50 |
-| Api Auth | 15 | 30 |
-| Web Finder | 25 | 50 |
-| Web Auth | 5 | 10 |
-| Jobs | 20 | 20 |
-| **Total** | | **160** |
+| Connection string | `Maximum Pool Size` |
+|---|---|
+| Api App | 50 |
+| Api Auth | 30 |
+| Web Finder | 50 |
+| Web Auth | 10 |
+| Jobs | 20 |
+| **Total** | **160** |
 
 That leaves 40 for everything else. Halve the sizes for two instances of a host.
 
 Keep `Registration:Admission:Concurrent` below the API's App pool size, so application writes
-leave connections for reads. The opening run above passed with the API's pools at 20: at most 40
-app and 20 auth connections, against 300.
+leave connections for reads. The opening run above, with the API's pools at 20, peaked at 20
+app connections and 20 auth. Before D156 the same run peaked at 40 app connections.
 
 ## Payments
 
@@ -355,5 +359,3 @@ the inbox and push only.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.
 - SMS (Q9).
 - A tenant-provisioning tool.
-- One connection pool per connection string. Each process makes two today; see
-  [Connection budget](#connection-budget).

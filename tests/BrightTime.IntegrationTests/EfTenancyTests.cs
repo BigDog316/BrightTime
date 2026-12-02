@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using BrightTime.Infrastructure.Persistence;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Opportunities.Contracts;
@@ -94,21 +95,79 @@ public sealed class EfTenancyTests(DatabaseFixture database)
         Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
 
         (Guid tenant, _) = await SeedTenantAndOrgAsync("pool");
-        string connection = AppConnection();
 
-        await using (AsyncServiceScope scope = Scope(tenant))
+        // A pool of one, so the host's next connection is the very one EF just used (D156).
+        string connection = PoolOfOne("bt-pool-reuse");
+        int efBackend = 0;
+        await using (AsyncServiceScope scope = Scope(tenant, connection))
         {
             OpportunitiesDbContext db = scope.ServiceProvider.GetRequiredService<OpportunitiesDbContext>();
-            await db.InTransactionAsync(ct => db.Listings.CountAsync(ct), Ct);
+            await db.InTransactionAsync(async ct =>
+            {
+                efBackend = ((NpgsqlConnection)db.Database.GetDbConnection()).ProcessID;
+                return await db.Listings.CountAsync(ct);
+            }, Ct);
         }
 
-        // Same connection string, same pool: very likely the same physical connection.
-        await using NpgsqlConnection reused = await Sql.OpenAsync(connection, Ct);
+        NpgsqlDataSource host = Provider(connection).GetRequiredService<NpgsqlDataSource>();
+        await using NpgsqlConnection reused = await host.OpenConnectionAsync(Ct);
         string? leftOver = await Sql.ScalarAsync<string>(reused, null,
             "select coalesce(current_setting('brighttime.tenant_id', true), '')", []);
 
+        reused.ProcessID.ShouldBe(efBackend);
         leftOver.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task Module_contexts_and_the_hosts_own_connections_share_one_pool()
+    {
+        // D156: before, EF made a pool of its own beside the host's data source, and a login's
+        // connections in a process could reach twice its Maximum Pool Size.
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+
+        (Guid tenant, _) = await SeedTenantAndOrgAsync("share");
+        string connection = PoolOfOne("bt-pool-share");
+        NpgsqlDataSource host = Provider(connection).GetRequiredService<NpgsqlDataSource>();
+
+        await using (NpgsqlConnection held = await host.OpenConnectionAsync(Ct))
+        {
+            // The pool's one connection is held, so a module context waits for it, and gives up.
+            await using AsyncServiceScope scope = Scope(tenant, connection);
+            OpportunitiesDbContext db = scope.ServiceProvider.GetRequiredService<OpportunitiesDbContext>();
+            Exception refused = await Should.ThrowAsync<Exception>(() => db.InTransactionAsync(ct => db.Listings.CountAsync(ct), Ct));
+            Flatten(refused).ShouldContain(e => e is NpgsqlException && e.Message.Contains("pool", StringComparison.OrdinalIgnoreCase));
+        }
+
+        await using (AsyncServiceScope scope = Scope(tenant, connection))
+        {
+            OpportunitiesDbContext db = scope.ServiceProvider.GetRequiredService<OpportunitiesDbContext>();
+            (await db.InTransactionAsync(ct => db.Listings.CountAsync(ct), Ct)).ShouldBe(0);
+        }
+
+        // One physical connection: EF had the very one the host gave back.
+        await using NpgsqlConnection super = await Sql.OpenAsync(database.ConnectionString, Ct);
+        int open = await Sql.ScalarAsync<int>(super, null,
+            "select count(*)::int from pg_stat_activity where application_name = 'bt-pool-share'", []);
+        open.ShouldBe(1);
+        Provider(connection).GetRequiredService<DataSources>().Count.ShouldBe(1);
+    }
+
+    private static IEnumerable<Exception> Flatten(Exception e)
+    {
+        for (Exception? at = e; at is not null; at = at.InnerException)
+        {
+            yield return at;
+        }
+    }
+
+    /// <summary>The application login with a pool of one connection, waiting at most two seconds for it.</summary>
+    private string PoolOfOne(string application) =>
+        new NpgsqlConnectionStringBuilder(AppConnection())
+        {
+            MaxPoolSize = 1,
+            Timeout = 2,
+            ApplicationName = application,
+        }.ConnectionString;
 
     [Fact]
     public async Task Projected_rows_written_through_ef_are_found_by_the_sql_finder()
@@ -232,17 +291,29 @@ public sealed class EfTenancyTests(DatabaseFixture database)
         return await db.InTransactionAsync(ct => db.Listings.CountAsync(l => l.Id == listing, ct), Ct);
     }
 
-    /// <summary>A request scope as the host builds one: tenant set, context with its interceptors.</summary>
-    private AsyncServiceScope Scope(Guid tenant)
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddScoped<TenantContext>();
-        services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
-        services.AddBrightTimeDbContext<OpportunitiesDbContext>(
-            AppConnection(), OpportunitiesDbContext.SchemaName, OpportunitiesDbContext.MigrationsHistoryTable);
+    // One provider per database, as a host has one: each provider owns its pools (D156).
+    private static readonly ConcurrentDictionary<string, ServiceProvider> Providers = new(StringComparer.Ordinal);
 
-        AsyncServiceScope scope = services.BuildServiceProvider().CreateAsyncScope();
+    /// <summary>The services a host composes on one login: its data source, and a module context.</summary>
+    private static ServiceProvider Provider(string connection) =>
+        Providers.GetOrAdd(connection, static connection =>
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddScoped<TenantContext>();
+            services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
+            services.AddDataSource(connection);
+            services.AddBrightTimeDbContext<OpportunitiesDbContext>(
+                connection, OpportunitiesDbContext.SchemaName, OpportunitiesDbContext.MigrationsHistoryTable);
+            return services.BuildServiceProvider();
+        });
+
+    /// <summary>A request scope as the host builds one: tenant set, context with its interceptors.</summary>
+    private AsyncServiceScope Scope(Guid tenant) => Scope(tenant, AppConnection());
+
+    private static AsyncServiceScope Scope(Guid tenant, string connection)
+    {
+        AsyncServiceScope scope = Provider(connection).CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>()
             .SetTenant(new TenantId(tenant), TimeZoneInfo.Utc, Locale.English);
         return scope;

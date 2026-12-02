@@ -836,6 +836,12 @@ These have not been asked for yet:
 - **The finder's instant.** `SearchQueryBuilder.Build` needs `SearchQuery.AsOf`, or a cursor
   that carries one. Finders take it from `IClock` on the first page. Only clocks may read
   the system time (an architecture test).
+- **Crypto objects aren't shared.** `AesGcm`, `HMAC`, `IncrementalHash` and their kind aren't
+  thread-safe. On Linux an `AesGcm` is one OpenSSL context, and one shared by a singleton across
+  requests corrupted ciphertexts under load (18,361 of 20,000 in `AesGcmFieldCipherTests`), while
+  Windows never showed it. Make one per operation, or use the static one-shot methods; cache
+  keys, not cipher objects. A concurrency test only proves this on Linux: run it in
+  `mcr.microsoft.com/dotnet/sdk:10.0-noble` with the repo mounted.
 - **Line endings on Windows.** `dotnet format --verify-no-changes` reports every file in a
   CRLF checkout. To check as CI does, run it in a clone made with `core.autocrlf=false`.
 - **Commits.** Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.

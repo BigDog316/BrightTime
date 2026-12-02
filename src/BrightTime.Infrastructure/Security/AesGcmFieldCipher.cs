@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using BrightTime.Abstractions.Security;
@@ -28,6 +27,12 @@ namespace BrightTime.Infrastructure.Security;
 /// cross-tenant write becomes a <see cref="CryptographicException"/> instead
 /// of a privacy incident.
 /// </para>
+/// <para>
+/// Each operation makes its own <see cref="AesGcm"/>. An instance is not thread-safe: on Linux it
+/// is one OpenSSL context, and one shared by concurrent requests failed decryption and wrote
+/// ciphertexts that never decrypt (18,361 of 20,000 operations in the concurrency test). Making
+/// one costs microseconds; the key itself stays cached by the key provider.
+/// </para>
 /// </remarks>
 public sealed class AesGcmFieldCipher : IFieldCipher, IDisposable
 {
@@ -39,7 +44,6 @@ public sealed class AesGcmFieldCipher : IFieldCipher, IDisposable
     private const int HeaderLength = VersionLength + KeyVersionLength + NonceLength;
 
     private readonly ITenantDataKeyProvider _keys;
-    private readonly ConcurrentDictionary<(Guid Tenant, short Version), AesGcm> _ciphers = new();
     private bool _disposed;
 
     public AesGcmFieldCipher(ITenantDataKeyProvider keys)
@@ -58,7 +62,7 @@ public sealed class AesGcmFieldCipher : IFieldCipher, IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         TenantDataKey key = await _keys.GetCurrentAsync(tenant, cancellationToken).ConfigureAwait(false);
-        AesGcm cipher = GetCipher(tenant, key);
+        using AesGcm cipher = NewCipher(key);
 
         int plaintextLength = Encoding.UTF8.GetByteCount(plaintext);
         byte[] output = new byte[HeaderLength + plaintextLength + TagLength];
@@ -108,7 +112,7 @@ public sealed class AesGcmFieldCipher : IFieldCipher, IDisposable
 
         short keyVersion = BinaryPrimitives.ReadInt16BigEndian(ciphertext.AsSpan(VersionLength, KeyVersionLength));
         TenantDataKey key = await _keys.GetByVersionAsync(tenant, keyVersion, cancellationToken).ConfigureAwait(false);
-        AesGcm cipher = GetCipher(tenant, key);
+        using AesGcm cipher = NewCipher(key);
 
         int payloadLength = ciphertext.Length - HeaderLength - TagLength;
         byte[] plaintextBytes = new byte[payloadLength];
@@ -129,27 +133,9 @@ public sealed class AesGcmFieldCipher : IFieldCipher, IDisposable
         }
     }
 
-    private AesGcm GetCipher(TenantId tenant, TenantDataKey key) =>
-        _ciphers.GetOrAdd(
-            (tenant.Value, key.Version),
-            static (_, k) => new AesGcm(k.Span, TagLength),
-            key);
+    private static AesGcm NewCipher(TenantDataKey key) => new(key.Span, TagLength);
 
     private static byte[] BuildAssociatedData(TenantId tenant) => tenant.Value.ToByteArray();
 
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        foreach (AesGcm cipher in _ciphers.Values)
-        {
-            cipher.Dispose();
-        }
-
-        _ciphers.Clear();
-        _disposed = true;
-    }
+    public void Dispose() => _disposed = true;
 }

@@ -133,4 +133,45 @@ public sealed class AesGcmFieldCipherTests
         encrypted[2].ShouldBe((byte)0x03, "key version, big-endian");
         encrypted.Length.ShouldBe(1 + 2 + 12 + Encoding.UTF8.GetByteCount("x") + 16);
     }
+
+    [Fact]
+    public async Task Many_requests_at_once_each_get_their_own_value_back()
+    {
+        // The cipher is a singleton, used by every request at once. .NET's AesGcm is not
+        // thread-safe: on Linux one instance is one OpenSSL context, and sharing it failed
+        // decryption under a registration surge on CI ("cipher operation failed"), and could write
+        // a ciphertext that never decrypts. Every value written here must read back, there and
+        // again afterwards on one thread.
+        using var cipher = new AesGcmFieldCipher(new TestKeyProvider());
+        const int Operations = 20_000;
+        var written = new byte[Operations][];
+        var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        await Parallel.ForAsync(0, Operations,
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(8, Environment.ProcessorCount * 2), CancellationToken = Ct },
+            async (i, ct) =>
+            {
+                string value = $"child-{i}-2011-09-23";
+                try
+                {
+                    written[i] = (await cipher.EncryptAsync(TenantA, value, ct))!;
+                    string? back = await cipher.DecryptAsync(TenantA, written[i], ct);
+                    if (back != value)
+                    {
+                        failures.Enqueue($"{i}: read back {back}");
+                    }
+                }
+                catch (CryptographicException e)
+                {
+                    failures.Enqueue($"{i}: {e.Message}");
+                }
+            });
+
+        failures.Take(5).ShouldBeEmpty($"{failures.Count} of {Operations} failed");
+
+        for (int i = 0; i < Operations; i++)
+        {
+            (await cipher.DecryptAsync(TenantA, written[i], Ct)).ShouldBe($"child-{i}-2011-09-23");
+        }
+    }
 }

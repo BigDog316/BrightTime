@@ -64,7 +64,22 @@ public sealed class ApplicationPagesTests(ConsoleFixture db)
         int index = Enumerable.Range(52, sorted.Count - 52).First(i =>
             db.Data.Listings.Any(l => l.OrgId == sorted[i].Id && l.Status == "published" && l.RegistrationMode == "builtin") && sorted[i].Status == "approved");
         SeedOrganisation provider = sorted[index];
-        Guid listing = db.Data.Listings.First(l => l.OrgId == provider.Id && l.Status == "published" && l.RegistrationMode == "builtin").Id;
+
+        // A listing nobody has touched yet: other classes that enrol someone (ReportAnywhereTests'
+        // free listing, say) may have given this provider's first one places, depending on order.
+        Guid listing = Guid.Empty;
+        foreach (SeedListing l in db.Data.Listings.Where(l => l.OrgId == provider.Id && l.Status == "published" && l.RegistrationMode == "builtin"))
+        {
+            if (await db.ScalarAsync<long>(
+                    "select (select count(*) from enrollment.seat_pool where listing_id = @l) + (select count(*) from enrollment.application where listing_id = @l)",
+                    ("l", l.Id)) == 0)
+            {
+                listing = l.Id;
+                break;
+            }
+        }
+
+        listing.ShouldNotBe(Guid.Empty, "every builtin listing at the provider already has places or applications");
         Guid owner = SeedIds.For("user/" + AdminOf(sorted[51]));
         Guid[] applied = await ApplyAsync(owner, listing, "Ama", "Kofi");
         string queue = $"/provider/orgs/{provider.Id}/listings/{listing}/applications";

@@ -812,6 +812,14 @@ These have not been asked for yet:
 - **Random order.** xUnit v3 shuffles tests, within a class too. Two tests that write to the same
   listing or organisation must not count each other's rows: give each its own, or assert only on
   what the test made (D70).
+- **State from the database, not the seed.** A test that needs something in a given state, such
+  as an organisation that isn't approved or a listing with no places, finds it in the database
+  when it runs. The seed's state may already have changed, because other classes approve
+  applicants and enrol young people in whatever order they run.
+- **Green here isn't green in CI.** CI runs on Linux. It was red from D100 to D155 without anyone
+  noticing. After each push, check it with `gh run list --branch main --limit 1`.
+- **Native assets.** A project that calls SkiaSharp itself, tests included, also references
+  `SkiaSharp.NativeAssets.Linux.NoDependencies`. Without it, Linux has no `libSkiaSharp`.
 - **A new public page** belongs in `PublicRoutes`, or neither the axe nor the keyboard gate sees it.
 - **Links to a spot on the same page** use `SamePageLink`, never a bare `href="#id"`, which
   `<base href="/">` sends to the home page.

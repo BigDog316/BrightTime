@@ -115,8 +115,12 @@ public sealed class FinderPlanTests(DatabaseFixture database)
 
         // Judged: the scans that hand rows up, not each arm of a BitmapOr/BitmapAnd (the planner
         // acts on their combination, estimated at the heap scan above them), and not a scan a
-        // LIMIT stopped early, whose estimate is for the whole scan by design.
-        string[] misestimates = [.. Walk(plan, underLimit: false, inBitmapSet: false)
+        // LIMIT stopped early, whose estimate is for the whole scan by design. The word probe is
+        // an EXISTS, which stops at its first row as a LIMIT 1 would, so it is judged the same
+        // way: an under-estimate still fails it. Its words often match nothing, and the planner
+        // can't estimate below a word's share in the column's statistics; for a word not listed
+        // there it guesses up to 0.5% of the table, depending on which rows ANALYZE sampled.
+        string[] misestimates = [.. Walk(plan, underLimit: scenario == WordProbe, inBitmapSet: false)
             .Where(w => !w.InBitmapSet && (Relation(w.Node) == "listing_search" || w.Node.TryGetProperty("Index Name", out _)))
             .Select(w => (w.Node, w.UnderLimit, Plan: w.Node.GetProperty("Plan Rows").GetDouble(), Actual: w.Node.GetProperty("Actual Rows").GetDouble()))
             .Where(x => !(x.UnderLimit && x.Actual <= x.Plan))

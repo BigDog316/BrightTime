@@ -47,9 +47,10 @@ public sealed partial class FinderPagesTests(ConsoleFixture db)
     public async Task An_organisation_that_is_not_approved_answers_as_if_it_did_not_exist()
     {
         RequireDatabase();
-        SeedOrganisation applying = db.Data.Organisations.First(o => o.Status != "approved");
+        // Not approved now: the organiser tests approve some of the seed's applicants (D100), in whatever order the classes run.
+        string applying = await db.ScalarAsync<string>("select slug from directory.organisation where status <> 'approved' order by slug limit 1");
 
-        await PageAsync($"/organisations/{applying.Slug}", HttpStatusCode.NotFound);
+        await PageAsync($"/organisations/{applying}", HttpStatusCode.NotFound);
         await PageAsync("/organisations/no-such-organisation", HttpStatusCode.NotFound);
     }
 

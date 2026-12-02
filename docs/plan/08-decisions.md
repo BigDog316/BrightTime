@@ -6255,7 +6255,7 @@ Tests:
   not again, rotate, disable, revoke; a provider's admin is refused the page.
 - `RolePermissionTests` and `ModuleBoundaryTests` for `api_clients.manage` and Integrations.
 
-### D150 — Widgets for partners' pages (**proposed**)
+### D150 — Widgets for partners' pages (**accepted 2026-12-02**)
 
 M8's second slice: plan/06's widget builder. Sam chose on 2026-12-02: an iframe from the website;
 a search, a collection or one listing; presets, an accent and a live preview.

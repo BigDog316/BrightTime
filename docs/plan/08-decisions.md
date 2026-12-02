@@ -6094,7 +6094,7 @@ Tests:
 - `RolePermissionTests`: a researcher's only permission beyond browsing is asking for an export
   (the read-only rule for researchers predates this).
 
-### D147 — Civic viewers read the county's dashboards; organisers open any organisation's (**proposed**)
+### D147 — Civic viewers read the county's dashboards; organisers open any organisation's (**accepted 2026-12-01**)
 
 M7's eleventh slice, closing two plan/04 gaps D144 and D145 left. Sam chose on 2026-12-01:
 - civic viewers get the dashboard, supply and deserts;

@@ -1,0 +1,608 @@
+using System.Globalization;
+using BrightTime.Infrastructure.Auditing;
+using BrightTime.Infrastructure.Tenancy;
+using BrightTime.Modules.Integrations.Persistence;
+using BrightTime.Modules.Platform.Contracts;
+using BrightTime.SharedKernel.Ids;
+using BrightTime.SharedKernel.Primitives;
+using BrightTime.SharedKernel.Time;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace BrightTime.Modules.Integrations.Districts;
+
+/// <summary>Where a district's data would come from (<c>ck_district_provider</c>).</summary>
+public static class DistrictProviders
+{
+    public const string OneRoster = "oneroster";
+    public const string EdFi = "edfi";
+    public const string Clever = "clever";
+    public const string ClassLink = "classlink";
+    public const string CsvSftp = "csv_sftp";
+
+    public static readonly string[] All = [OneRoster, EdFi, Clever, ClassLink, CsvSftp];
+}
+
+/// <summary>
+/// The fields a connection may ever read from a district (<c>ck_district_data_elements</c>), in
+/// the order they're shown. A connection names the ones its agreement covers; the sync (next)
+/// drops anything else it's sent.
+/// </summary>
+public static class DistrictDataElements
+{
+    public static readonly string[] All =
+        ["student_id", "first_name", "last_name", "grade", "school", "date_of_birth", "guardian_email", "guardian_phone", "enrollment_status"];
+}
+
+/// <summary>What switching a connection on still needs (D158), in the order they're asked for.</summary>
+public static class DistrictReadiness
+{
+    public const string Reference = "reference";
+    public const string SignedOn = "signed";
+    public const string Expired = "expired";
+    public const string Purpose = "purpose";
+    public const string Elements = "elements";
+}
+
+/// <summary>Why a connection was switched off (<c>ck_district_switched_off_reason</c>).</summary>
+public static class DistrictSwitchedOff
+{
+    /// <summary>An organiser switched it off.</summary>
+    public const string Organiser = "organiser";
+
+    /// <summary>Its agreement, purpose or fields changed while it was on: someone else has to look again.</summary>
+    public const string Changed = "changed";
+
+    /// <summary>Its agreement ran out, and the night's sweep switched it off.</summary>
+    public const string AgreementLapsed = "agreement_lapsed";
+}
+
+/// <summary>What an organiser writes about a district connection.</summary>
+public sealed record DistrictConnectionInput(
+    string? Provider,
+    Guid? DistrictId,
+    string? Name,
+    string? BaseUrl,
+    string? Purpose,
+    IReadOnlyList<string>? DataElements,
+    string? AgreementReference,
+    DateOnly? AgreementSignedOn,
+    DateOnly? AgreementExpiresOn);
+
+/// <summary>A district connection as its organisers see it.</summary>
+public sealed record DistrictConnectionView(
+    Guid Id,
+    string Provider,
+    Guid? DistrictId,
+    string? DistrictName,
+    string Name,
+    string? BaseUrl,
+    string? Purpose,
+    IReadOnlyList<string> DataElements,
+    string? AgreementReference,
+    DateOnly? AgreementSignedOn,
+    DateOnly? AgreementExpiresOn,
+    bool IsEnabled,
+    DateTimeOffset? EnabledAt,
+    Guid? EnabledBy,
+    Guid? UpdatedBy,
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? SwitchedOffAt,
+    string? SwitchedOffReason,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<string> StillNeeds);
+
+/// <summary>A <c>district_connection</c> row as read.</summary>
+public sealed record DistrictConnectionRow(
+    Guid Id,
+    string Provider,
+    Guid? DistrictId,
+    string Name,
+    string? BaseUrl,
+    string? Purpose,
+    string[] DataElements,
+    string? AgreementReference,
+    DateOnly? AgreementSignedOn,
+    DateOnly? AgreementExpiresOn,
+    bool IsEnabled,
+    DateTimeOffset? EnabledAt,
+    Guid? EnabledBy,
+    Guid? UpdatedBy,
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? SwitchedOffAt,
+    string? SwitchedOffReason,
+    DateTimeOffset CreatedAt);
+
+/// <summary>
+/// District connections (D158, <c>integration.district_connection</c>): where a school district's
+/// roster would come from, and the data-sharing agreement that allows it. A connection is recorded
+/// switched off, and can only be switched on with a current agreement (its reference and the day
+/// it was signed), a purpose, and the fields it may read; the schema's
+/// <c>ck_district_enabled_needs_dpa</c> holds that too. Whoever last changed a connection can't be
+/// the one who switches it on, and a change while it's on switches it off until someone else looks
+/// again. None of it happens while the county's <see cref="FeatureFlagKeys.DistrictConnections"/>
+/// flag is off, except switching off, which always works. Every step is audited. Nothing syncs
+/// yet: that's the connectors', next.
+/// </summary>
+public sealed class DistrictConnections(
+    IntegrationsDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock, IFeatureFlags flags, IGeographyQueries geography)
+{
+    public const string Created = "integration.district_connection.created";
+    public const string Changed = "integration.district_connection.changed";
+    public const string Enabled = "integration.district_connection.enabled";
+    public const string Disabled = "integration.district_connection.disabled";
+    public const string Lapsed = "integration.district_connection.lapsed";
+
+    /// <summary>Who looks after connections (plan/04): Identity holds the permission's name.</summary>
+    public const string ConfigurePermission = "district_connection.configure";
+
+    public const int MaxName = 120;
+    public const int MinPurpose = 20;
+    public const int MaxPurpose = 2000;
+    public const int MaxReference = 200;
+    public const int MaxBaseUrl = 500;
+
+    private const string Columns =
+        """
+        select id as "Id", provider as "Provider", district_id as "DistrictId", display_name as "Name", base_url as "BaseUrl",
+               purpose as "Purpose", data_elements as "DataElements", dpa_reference as "AgreementReference",
+               dpa_signed_on as "AgreementSignedOn", dpa_expires_on as "AgreementExpiresOn", is_enabled as "IsEnabled",
+               enabled_at as "EnabledAt", enabled_by as "EnabledBy", updated_by as "UpdatedBy", updated_at as "UpdatedAt",
+               switched_off_at as "SwitchedOffAt", switched_off_reason as "SwitchedOffReason", created_at as "CreatedAt"
+          from integration.district_connection
+        """;
+
+    /// <summary>Whether the county has district connections switched on at all.</summary>
+    public Task<bool> IsOnAsync(CancellationToken cancellationToken = default) =>
+        flags.IsEnabledAsync(FeatureFlagKeys.DistrictConnections, cancellationToken);
+
+    /// <summary>The county's today, which agreements run out by.</summary>
+    public DateOnly Today => clock.TodayIn(tenant.TimeZone);
+
+    /// <summary>The county's connections, those on first, then by name.</summary>
+    public async Task<IReadOnlyList<DistrictConnectionView>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        List<DistrictConnectionRow> rows = await db.InTransactionAsync(ct =>
+            db.Database.SqlQueryRaw<DistrictConnectionRow>(Columns + " order by is_enabled desc, display_name, id").ToListAsync(ct), cancellationToken)
+            .ConfigureAwait(false);
+        Dictionary<Guid, string> districts = await DistrictNamesAsync(cancellationToken).ConfigureAwait(false);
+        DateOnly today = Today;
+        return [.. rows.Select(r => View(r, districts, today))];
+    }
+
+    public async Task<DistrictConnectionView?> FindAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        DistrictConnectionRow? row = await db.InTransactionAsync(ct => RowAsync(id, ct), cancellationToken).ConfigureAwait(false);
+        return row is null ? null : View(row, await DistrictNamesAsync(cancellationToken).ConfigureAwait(false), Today);
+    }
+
+    /// <summary>Records a connection, switched off.</summary>
+    public async Task<Result<DistrictConnectionView>> CreateAsync(DistrictConnectionInput input, UserId actor, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (!await IsOnAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return Result<DistrictConnectionView>.Failure(Off());
+        }
+
+        Result<Checked> valid = await CheckAsync(input, cancellationToken).ConfigureAwait(false);
+        if (!valid.IsSuccess)
+        {
+            return Result<DistrictConnectionView>.Failure(valid.Error!);
+        }
+
+        Checked c = valid.Value;
+        Guid id = UuidV7.NewId();
+        Guid tenantId = tenant.TenantId.Value;
+        Guid by = actor.Value;
+        DateTimeOffset now = clock.StoredNow();
+        try
+        {
+            Result made = await db.InTransactionAsync(async ct =>
+            {
+                if (await TakenAsync(c, null, ct).ConfigureAwait(false))
+                {
+                    return Result.Failure(Duplicate());
+                }
+
+                await db.Database.ExecuteSqlAsync(
+                    $"""
+                     insert into integration.district_connection (id, tenant_id, district_id, provider, display_name, base_url, purpose, data_elements,
+                                                                  dpa_reference, dpa_signed_on, dpa_expires_on, is_enabled, created_at, created_by, updated_at, updated_by)
+                     values ({id}, {tenantId}, {c.DistrictId}, {c.Provider}, {c.Name}, {c.BaseUrl}, {c.Purpose}, {c.Elements},
+                             {c.Reference}, {c.SignedOn}, {c.ExpiresOn}, false, {now}, {by}, {now}, {by})
+                     """, ct).ConfigureAwait(false);
+                await AuditAsync(Created, id, actor, ct).ConfigureAwait(false);
+                return Result.Success();
+            }, cancellationToken).ConfigureAwait(false);
+            if (!made.IsSuccess)
+            {
+                return Result<DistrictConnectionView>.Failure(made.Error!);
+            }
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return Result<DistrictConnectionView>.Failure(Duplicate());
+        }
+
+        return Result<DistrictConnectionView>.Success((await FindAsync(id, cancellationToken).ConfigureAwait(false))!);
+    }
+
+    /// <summary>
+    /// Changes a connection. A change while it's on switches it off: whoever changed it can't
+    /// switch it back on, so someone else looks at the new terms. Saving it unchanged changes nothing.
+    /// </summary>
+    public async Task<Result> SaveAsync(Guid id, DistrictConnectionInput input, UserId actor, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (!await IsOnAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Failure(Off());
+        }
+
+        Result<Checked> valid = await CheckAsync(input, cancellationToken).ConfigureAwait(false);
+        if (!valid.IsSuccess)
+        {
+            return Result.Failure(valid.Error!);
+        }
+
+        Checked c = valid.Value;
+        Guid by = actor.Value;
+        DateTimeOffset now = clock.StoredNow();
+        try
+        {
+            return await db.InTransactionAsync(async ct =>
+            {
+                if (await RowAsync(id, ct, forUpdate: true).ConfigureAwait(false) is not { } row)
+                {
+                    return Result.Failure(NotFound());
+                }
+
+                if (Same(row, c))
+                {
+                    return Result.Success();
+                }
+
+                if (await TakenAsync(c, id, ct).ConfigureAwait(false))
+                {
+                    return Result.Failure(Duplicate());
+                }
+
+                bool switchOff = row.IsEnabled;
+                string? reason = switchOff ? DistrictSwitchedOff.Changed : row.SwitchedOffReason;
+                DateTimeOffset? offAt = switchOff ? now : row.SwitchedOffAt;
+                await db.Database.ExecuteSqlAsync(
+                    $"""
+                     update integration.district_connection
+                        set district_id = {c.DistrictId}, provider = {c.Provider}, display_name = {c.Name}, base_url = {c.BaseUrl}, purpose = {c.Purpose},
+                            data_elements = {c.Elements}, dpa_reference = {c.Reference}, dpa_signed_on = {c.SignedOn}, dpa_expires_on = {c.ExpiresOn},
+                            is_enabled = false, switched_off_at = {offAt}, switched_off_reason = {reason}, updated_at = {now}, updated_by = {by}
+                      where id = {id}
+                     """, ct).ConfigureAwait(false);
+                await AuditAsync(Changed, id, actor, ct, switchOff ? [("switched_off", "true")] : []).ConfigureAwait(false);
+                return Result.Success();
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return Result.Failure(Duplicate());
+        }
+    }
+
+    /// <summary>
+    /// Switches a connection on: the county's flag is on, its agreement is current and complete,
+    /// and the one switching it on isn't whoever last changed it.
+    /// </summary>
+    public async Task<Result> EnableAsync(Guid id, UserId actor, CancellationToken cancellationToken = default)
+    {
+        if (!await IsOnAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Failure(Off());
+        }
+
+        DateOnly today = Today;
+        Guid by = actor.Value;
+        DateTimeOffset now = clock.StoredNow();
+        try
+        {
+            return await db.InTransactionAsync(async ct =>
+            {
+                if (await RowAsync(id, ct, forUpdate: true).ConfigureAwait(false) is not { } row)
+                {
+                    return Result.Failure(NotFound());
+                }
+
+                if (row.IsEnabled)
+                {
+                    return Result.Failure(Error.Conflict("district.already_on", "That connection is already switched on."));
+                }
+
+                if (row.UpdatedBy == by)
+                {
+                    return Result.Failure(Error.Forbidden("district.own", "You made the last change to this connection, so someone else has to check it and switch it on."));
+                }
+
+                if (StillNeeds(row, today).Count > 0)
+                {
+                    return Result.Failure(NotReady());
+                }
+
+                await db.Database.ExecuteSqlAsync(
+                    $"""
+                     update integration.district_connection
+                        set is_enabled = true, enabled_at = {now}, enabled_by = {by}, switched_off_at = null, switched_off_reason = null
+                      where id = {id}
+                     """, ct).ConfigureAwait(false);
+                await AuditAsync(Enabled, id, actor, ct).ConfigureAwait(false);
+                return Result.Success();
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation)
+        {
+            // The database judges the agreement by its own date, which can be a day ahead of the county's late in the evening.
+            return Result.Failure(NotReady());
+        }
+    }
+
+    /// <summary>Switches a connection off. Always allowed, whatever the county's flag says.</summary>
+    public Task<Result> DisableAsync(Guid id, UserId actor, CancellationToken cancellationToken = default)
+    {
+        DateTimeOffset now = clock.StoredNow();
+        string reason = DistrictSwitchedOff.Organiser;
+        return db.InTransactionAsync(async ct =>
+        {
+            if (await RowAsync(id, ct, forUpdate: true).ConfigureAwait(false) is not { } row)
+            {
+                return Result.Failure(NotFound());
+            }
+
+            if (!row.IsEnabled)
+            {
+                return Result.Success();
+            }
+
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 update integration.district_connection
+                    set is_enabled = false, switched_off_at = {now}, switched_off_reason = {reason}
+                  where id = {id}
+                 """, ct).ConfigureAwait(false);
+            await AuditAsync(Disabled, id, actor, ct).ConfigureAwait(false);
+            return Result.Success();
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Switches every connection off, each audited: what turning the county's flag off does, so
+    /// turning it on again brings none back without someone switching it on. Returns how many.
+    /// </summary>
+    public Task<int> SwitchAllOffAsync(UserId actor, CancellationToken cancellationToken = default)
+    {
+        DateTimeOffset now = clock.StoredNow();
+        string reason = DistrictSwitchedOff.Organiser;
+        return db.InTransactionAsync(async ct =>
+        {
+            List<Guid> on = await db.Database.SqlQuery<Guid>(
+                    $"select id as \"Value\" from integration.district_connection where is_enabled for update")
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (Guid id in on)
+            {
+                await db.Database.ExecuteSqlAsync(
+                    $"""
+                     update integration.district_connection
+                        set is_enabled = false, switched_off_at = {now}, switched_off_reason = {reason}
+                      where id = {id}
+                     """, ct).ConfigureAwait(false);
+                await AuditAsync(Disabled, id, actor, ct, [("county_switched_off", "true")]).ConfigureAwait(false);
+            }
+
+            return on.Count;
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Switches off every connection whose agreement has run out by <paramref name="today"/>, each
+    /// audited; returns them (the night's sweep tells the county's organisers). Runs whatever the
+    /// county's flag says.
+    /// </summary>
+    public Task<IReadOnlyList<DistrictConnectionRow>> SwitchOffLapsedAsync(DateOnly today, CancellationToken cancellationToken = default)
+    {
+        DateTimeOffset now = clock.StoredNow();
+        string reason = DistrictSwitchedOff.AgreementLapsed;
+        return db.InTransactionAsync<IReadOnlyList<DistrictConnectionRow>>(async ct =>
+        {
+            List<DistrictConnectionRow> lapsed = await db.Database.SqlQueryRaw<DistrictConnectionRow>(
+                Columns + " where is_enabled and dpa_expires_on <= {0} for update", today).ToListAsync(ct).ConfigureAwait(false);
+            foreach (DistrictConnectionRow row in lapsed)
+            {
+                Guid id = row.Id;
+                await db.Database.ExecuteSqlAsync(
+                    $"""
+                     update integration.district_connection
+                        set is_enabled = false, switched_off_at = {now}, switched_off_reason = {reason}
+                      where id = {id}
+                     """, ct).ConfigureAwait(false);
+                await AuditAsync(Lapsed, id, null, ct, [("expired_on", row.AgreementExpiresOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))])
+                    .ConfigureAwait(false);
+            }
+
+            return lapsed;
+        }, cancellationToken);
+    }
+
+    /// <summary>The connections on whose agreement runs out after <paramref name="today"/> and by <paramref name="horizon"/>.</summary>
+    public Task<IReadOnlyList<DistrictConnectionRow>> ExpiringAsync(DateOnly today, DateOnly horizon, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<DistrictConnectionRow>>(async ct =>
+            await db.Database.SqlQueryRaw<DistrictConnectionRow>(
+                    Columns + " where is_enabled and dpa_expires_on > {0} and dpa_expires_on <= {1} order by dpa_expires_on, id", today, horizon)
+                .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+
+    /// <summary>What switching a connection on still needs, judged on the county's <paramref name="today"/>.</summary>
+    public static IReadOnlyList<string> StillNeeds(DistrictConnectionRow row, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        List<string> needs = [];
+        if (string.IsNullOrWhiteSpace(row.AgreementReference))
+        {
+            needs.Add(DistrictReadiness.Reference);
+        }
+
+        if (row.AgreementSignedOn is null)
+        {
+            needs.Add(DistrictReadiness.SignedOn);
+        }
+
+        if (row.AgreementExpiresOn is { } expires && expires <= today)
+        {
+            needs.Add(DistrictReadiness.Expired);
+        }
+
+        if (string.IsNullOrWhiteSpace(row.Purpose))
+        {
+            needs.Add(DistrictReadiness.Purpose);
+        }
+
+        if (row.DataElements.Length == 0)
+        {
+            needs.Add(DistrictReadiness.Elements);
+        }
+
+        return needs;
+    }
+
+    private sealed record Checked(
+        string Provider, Guid? DistrictId, string Name, string? BaseUrl, string? Purpose, string[] Elements,
+        string? Reference, DateOnly? SignedOn, DateOnly? ExpiresOn);
+
+    private async Task<Result<Checked>> CheckAsync(DistrictConnectionInput input, CancellationToken ct)
+    {
+        static Result<Checked> No(string code, string message, IReadOnlyDictionary<string, object>? arguments = null) =>
+            Result<Checked>.Failure(Error.Validation(code, message, arguments: arguments));
+
+        if (input.Provider is not { } provider || !DistrictProviders.All.Contains(provider, StringComparer.Ordinal))
+        {
+            return No("district.provider", "Choose where the district's data would come from.");
+        }
+
+        if (input.DistrictId is { } districtId && !(await DistrictNamesAsync(ct).ConfigureAwait(false)).ContainsKey(districtId))
+        {
+            return No("district.district", "Choose one of the county's school districts.");
+        }
+
+        if (input.Name?.Trim() is not { Length: > 0 and <= MaxName } name)
+        {
+            return No("district.name", "Give the connection a name, up to 120 characters.");
+        }
+
+        string? baseUrl = input.BaseUrl?.Trim() is { Length: > 0 } u ? u : null;
+        if (baseUrl is not null && !AcceptableAddress(baseUrl, provider))
+        {
+            return provider == DistrictProviders.CsvSftp
+                ? No("district.address_sftp", "Give the district's file server as sftp://host/folder, with no user name or password in it.")
+                : No("district.address", "Give the district's address as https://..., with no user name, password or query in it.");
+        }
+
+        string? purpose = input.Purpose?.Trim() is { Length: > 0 } p ? p : null;
+        if (purpose is not null && purpose.Length is < MinPurpose or > MaxPurpose)
+        {
+            return No("district.purpose", $"Say what the district's data is for in a sentence or more: {MinPurpose} to {MaxPurpose} characters.",
+                new Dictionary<string, object>(StringComparer.Ordinal) { ["min"] = MinPurpose, ["max"] = MaxPurpose });
+        }
+
+        string[] given = [.. (input.DataElements ?? []).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim())];
+        if (given.Any(e => !DistrictDataElements.All.Contains(e, StringComparer.Ordinal)))
+        {
+            return No("district.elements", "Choose the fields from the list.");
+        }
+
+        string[] elements = [.. DistrictDataElements.All.Where(e => given.Contains(e, StringComparer.Ordinal))];
+
+        string? reference = input.AgreementReference?.Trim() is { Length: > 0 } r ? r : null;
+        if (reference is { Length: > MaxReference })
+        {
+            return No("district.reference", "The agreement's reference can be up to 200 characters.");
+        }
+
+        DateOnly today = Today;
+        if (input.AgreementSignedOn is { } signed && signed > today)
+        {
+            return No("district.signed", "The agreement can't have been signed after today.");
+        }
+
+        if (input.AgreementExpiresOn is { } expires && input.AgreementSignedOn is { } from && expires <= from)
+        {
+            return No("district.expires", "The agreement has to run out after the day it was signed.");
+        }
+
+        return Result<Checked>.Success(new Checked(
+            provider, input.DistrictId, name, baseUrl, purpose, elements, reference, input.AgreementSignedOn, input.AgreementExpiresOn));
+    }
+
+    /// <summary>
+    /// An address the connector could use without carrying a secret: https for the APIs, sftp for a
+    /// file drop; no user name or password (credentials live in the vault), and no query or fragment.
+    /// </summary>
+    public static bool AcceptableAddress(string address, string provider)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        if (address.Length > MaxBaseUrl || !Uri.TryCreate(address, UriKind.Absolute, out Uri? uri))
+        {
+            return false;
+        }
+
+        string scheme = provider == DistrictProviders.CsvSftp ? "sftp" : Uri.UriSchemeHttps;
+        return uri.Scheme == scheme && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0
+               && uri.Host.Length > 0 && !address.Contains('@', StringComparison.Ordinal);
+    }
+
+    private static bool Same(DistrictConnectionRow row, Checked c) =>
+        row.Provider == c.Provider && row.DistrictId == c.DistrictId && row.Name == c.Name && row.BaseUrl == c.BaseUrl
+        && row.Purpose == c.Purpose && row.DataElements.SequenceEqual(c.Elements, StringComparer.Ordinal)
+        && row.AgreementReference == c.Reference && row.AgreementSignedOn == c.SignedOn && row.AgreementExpiresOn == c.ExpiresOn;
+
+    private async Task<bool> TakenAsync(Checked c, Guid? except, CancellationToken ct)
+    {
+        Guid none = except ?? Guid.Empty;
+        Guid? district = c.DistrictId;
+        string provider = c.Provider;
+        return await db.Database.SqlQuery<int>(
+                $"""
+                 select 1 as "Value" from integration.district_connection
+                  where provider = {provider} and district_id is not distinct from {district} and id <> {none}
+                 """)
+            .AnyAsync(ct).ConfigureAwait(false);
+    }
+
+    private Task<DistrictConnectionRow?> RowAsync(Guid id, CancellationToken ct, bool forUpdate = false) =>
+        db.Database.SqlQueryRaw<DistrictConnectionRow>(forUpdate ? Columns + " where id = {0} for update" : Columns + " where id = {0}", id).FirstOrDefaultAsync(ct);
+
+    private async Task<Dictionary<Guid, string>> DistrictNamesAsync(CancellationToken ct) =>
+        (await geography.GetSchoolDistrictsAsync(ct).ConfigureAwait(false)).ToDictionary(d => d.Id, d => d.Name);
+
+    private static DistrictConnectionView View(DistrictConnectionRow r, Dictionary<Guid, string> districts, DateOnly today) =>
+        new(r.Id, r.Provider, r.DistrictId, r.DistrictId is { } d ? districts.GetValueOrDefault(d) : null, r.Name, r.BaseUrl, r.Purpose, r.DataElements,
+            r.AgreementReference, r.AgreementSignedOn, r.AgreementExpiresOn, r.IsEnabled, r.EnabledAt, r.EnabledBy, r.UpdatedBy, r.UpdatedAt,
+            r.SwitchedOffAt, r.SwitchedOffReason, r.CreatedAt, StillNeeds(r, today));
+
+    private static Error Off() =>
+        Error.Conflict("district.off", "District connections are switched off for the county: none can be made, changed or switched on.");
+
+    private static Error NotFound() => Error.NotFound("district.not_found", "There's no such district connection.");
+
+    private static Error Duplicate() =>
+        Error.Conflict("district.duplicate", "There's already a connection of that kind for that district.");
+
+    private static Error NotReady() =>
+        Error.Validation("district.not_ready",
+            "Before it can be switched on, it needs the agreement's reference and the day it was signed, an agreement that hasn't run out, a purpose, and at least one field.");
+
+    private Task AuditAsync(string action, Guid id, UserId? actor, CancellationToken ct, params (string Key, string Value)[] detail) =>
+        audit.RecordInTransactionAsync(db, new AuditAccess
+        {
+            Action = action,
+            ActorId = actor,
+            SubjectKind = "district_connection",
+            SubjectIds = [id],
+            Detail = detail.Length == 0 ? null : detail.ToDictionary(d => d.Key, d => d.Value, StringComparer.Ordinal),
+        }, ct);
+}

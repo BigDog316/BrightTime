@@ -206,6 +206,12 @@ public static class Permissions
         public const string Manage = "api_clients.manage";
     }
 
+    public static class Districts
+    {
+        /// <summary>Recording district connections and their data-sharing agreements, and switching them on and off (docs/plan/04, D158): the county's network organisers and platform admins. Whoever last changed an agreement can't switch it on.</summary>
+        public const string Configure = "district_connection.configure";
+    }
+
     public static class Research
     {
         /// <summary>Asking for a de-identified, k-anonymous research extract, with a purpose (docs/plan/04, D146): researchers and the county's network organisers.</summary>
@@ -370,7 +376,7 @@ public static class Permissions
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
         Census.Load, Transit.Load, Dashboards.Ecosystem, Dashboards.Provider,
-        Research.Request, Research.Approve, Analytics.Refresh, ApiClients.Manage,
+        Research.Request, Research.Approve, Analytics.Refresh, ApiClients.Manage, Districts.Configure,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

@@ -182,6 +182,12 @@ public static class JobsComposition
             BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.SchemaName, BrightTime.Modules.Analytics.Persistence.AnalyticsDbContext.MigrationsHistoryTable);
         BrightTime.Rollup.RollupServices.AddRollupJobs(services);
 
+        // District agreements (D158): a quarter past midnight in the county's time, connections whose
+        // agreement has run out are switched off, and the organisers who look after them told.
+        services.AddBrightTimeDbContext<BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext>(connection,
+            BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.SchemaName, BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.MigrationsHistoryTable);
+        BrightTime.Modules.Integrations.IntegrationsServices.AddDistrictJobs(services);
+
         return services;
     }
 }

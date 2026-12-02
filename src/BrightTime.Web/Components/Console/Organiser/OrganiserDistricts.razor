@@ -1,0 +1,247 @@
+@page "/organiser/districts"
+@using System.Globalization
+@using BrightTime.Modules.Identity.Authorization
+@using BrightTime.Modules.Integrations.Districts
+@using BrightTime.Modules.Platform.Contracts
+@using BrightTime.Modules.Platform.Tenancy
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.DistrictsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    District connections (D158): where a school district's roster would come from, and the
+    data-sharing agreement that allows it. Off for the county until an organiser who may change
+    feature flags turns them on. A connection is made switched off; switching it on needs a
+    current agreement, a purpose and the fields, and someone other than whoever last changed it.
+    Nothing is read from a district yet.
+*@
+<PageTitle>@T["districts.title"] · BrightTime</PageTitle>
+
+<h1>@T["districts.title"]</h1>
+<p class="hint">@T["districts.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done is { Length: > 0 } && T.Has("districts.done." + Done))
+    {
+        <p class="notice success" role="status">@T["districts.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    <section aria-labelledby="county-heading">
+        <h2 id="county-heading">@T["districts.county.heading"]</h2>
+        <p><strong>@T[_on ? "districts.county.on" : "districts.county.off"]</strong></p>
+        <p class="hint">@T["districts.county.hint"]</p>
+        @if (_canSwitchCounty)
+        {
+            <form method="post" @formname="county" @onsubmit="SwitchCountyAsync" class="inline-form">
+                <AntiforgeryToken />
+                <input type="hidden" name="county" value="@(_on ? "off" : "on")" />
+                <button type="submit" class="@(_on ? "secondary-button" : null)">@T[_on ? "districts.county.switch_off" : "districts.county.switch_on"]</button>
+            </form>
+        }
+    </section>
+
+    <h2>@T["districts.list.heading"]</h2>
+    @if (_connections.Count == 0)
+    {
+        <p>@T["districts.none"]</p>
+    }
+    @foreach (DistrictConnectionView c in _connections)
+    {
+        Guid id = c.Id;
+        bool mine = c.UpdatedBy == Actor.Value;
+        <article class="district-connection" aria-labelledby="@($"d-{id}")">
+            <h3 id="@($"d-{id}")"><span dir="auto">@c.Name</span> · @(T[c.IsEnabled ? "districts.state.on" : c.SwitchedOffReason is null ? "districts.state.off" : "districts.state.off_" + c.SwitchedOffReason])</h3>
+            <dl>
+                <dt>@T["districts.field.provider"]</dt>
+                <dd>@T["districts.provider." + c.Provider]</dd>
+                <dt>@T["districts.field.district"]</dt>
+                <dd>@(c.DistrictName ?? T["districts.field.district_none"].ToString())</dd>
+                @if (c.BaseUrl is { } address)
+                {
+                    <dt>@T["districts.field.address"]</dt>
+                    <dd><span dir="ltr">@address</span></dd>
+                }
+                <dt>@T["districts.field.purpose"]</dt>
+                <dd class="pre-line" dir="auto">@(c.Purpose ?? T["districts.not_given"].ToString())</dd>
+                <dt>@T["districts.field.elements"]</dt>
+                <dd>@(c.DataElements.Count == 0 ? T["districts.not_given"].ToString() : string.Join(", ", c.DataElements.Select(e => T["districts.element." + e].ToString())))</dd>
+                <dt>@T["districts.field.agreement"]</dt>
+                <dd>@Agreement(c)</dd>
+            </dl>
+            @if (c.IsEnabled && c.AgreementExpiresOn is { } ends && ends.DayNumber - _today.DayNumber <= DistrictAgreementSweepHandler.WarningDays)
+            {
+                <p class="notice warning">@T.Format("districts.runs_out_soon", ("date", T.DateShort(ends)))</p>
+            }
+            @if (!c.IsEnabled && c.StillNeeds.Count > 0)
+            {
+                <p>@T["districts.still_needs"]</p>
+                <ul>
+                    @foreach (string need in c.StillNeeds)
+                    {
+                        <li>@T["districts.need." + need]</li>
+                    }
+                </ul>
+            }
+            @if (c.IsEnabled)
+            {
+                <form method="post" @formname="@("off-" + id)" @onsubmit="() => DisableAsync(id)" class="inline-form">
+                    <AntiforgeryToken />
+                    <button type="submit" class="secondary-button">@T["districts.switch_off"]</button>
+                </form>
+            }
+            else if (_on && c.StillNeeds.Count == 0)
+            {
+                @if (mine)
+                {
+                    <p class="hint">@T["districts.someone_else"]</p>
+                }
+                else
+                {
+                    <form method="post" @formname="@("on-" + id)" @onsubmit="() => EnableAsync(id)" class="inline-form">
+                        <AntiforgeryToken />
+                        <button type="submit">@T["districts.switch_on"]</button>
+                    </form>
+                }
+            }
+            @if (_on)
+            {
+                <details>
+                    <summary>@T["districts.change"]</summary>
+                    @if (c.IsEnabled)
+                    {
+                        <p class="hint">@T["districts.change_switches_off"]</p>
+                    }
+                    <form method="post" @formname="@("save-" + id)" @onsubmit="() => SaveAsync(id)">
+                        <AntiforgeryToken />
+                        <DistrictFields Prefix="@($"s{id:N}")" Connection="c" Districts="_districts" />
+                        <button type="submit">@T["districts.save"]</button>
+                    </form>
+                </details>
+            }
+        </article>
+    }
+
+    @if (_on)
+    {
+        <h2 id="new-heading">@T["districts.new.heading"]</h2>
+        <p class="hint">@T["districts.new.hint"]</p>
+        <form method="post" @formname="create" @onsubmit="CreateAsync" aria-labelledby="new-heading">
+            <AntiforgeryToken />
+            <DistrictFields Prefix="new" Connection="null" Districts="_districts" />
+            <button type="submit">@T["districts.new.submit"]</button>
+        </form>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<DistrictConnectionView> _connections = [];
+    private IReadOnlyList<SchoolDistrictEntry> _districts = [];
+    private bool _on;
+    private bool _canSwitchCounty;
+    private DateOnly _today;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        DistrictConnections store = Get<DistrictConnections>();
+        _on = await store.IsOnAsync();
+        _today = store.Today;
+        _connections = await store.ListAsync();
+        _districts = await Get<IGeographyQueries>().GetSchoolDistrictsAsync();
+        _canSwitchCounty = User.HasPermission(Permissions.Tenant.FeatureFlags);
+    }
+
+    private string Agreement(DistrictConnectionView c)
+    {
+        if (c.AgreementReference is null && c.AgreementSignedOn is null)
+        {
+            return T["districts.not_given"].ToString();
+        }
+
+        string signed = c.AgreementSignedOn is { } on ? T.DateShort(on) : T["districts.not_given"].ToString();
+        string ends = c.AgreementExpiresOn is { } off ? T.DateShort(off) : T["districts.no_end"].ToString();
+        return T.Format("districts.agreement", ("reference", c.AgreementReference ?? T["districts.not_given"].ToString()), ("signed", signed), ("ends", ends));
+    }
+
+    private DistrictConnectionInput Input(string prefix)
+    {
+        IFormCollection form = HttpContext.Request.Form;
+        return new DistrictConnectionInput(
+            form[prefix + "-provider"].ToString(),
+            Guid.TryParse(form[prefix + "-district"].ToString(), out Guid district) ? district : null,
+            form[prefix + "-name"].ToString(),
+            form[prefix + "-address"].ToString(),
+            form[prefix + "-purpose"].ToString(),
+            [.. form[prefix + "-element"].Where(e => e is not null).Select(e => e!)],
+            form[prefix + "-reference"].ToString(),
+            Day(form[prefix + "-signed"].ToString()),
+            Day(form[prefix + "-expires"].ToString()));
+    }
+
+    private static DateOnly? Day(string value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day) ? day : null;
+
+    private async Task SwitchCountyAsync()
+    {
+        if (!User.HasPermission(Permissions.Tenant.FeatureFlags))
+        {
+            Forbid();
+            return;
+        }
+
+        bool on = FormValue("county") == "on";
+        await Get<FeatureFlagSettings>().SetAsync(new Dictionary<string, bool>(StringComparer.Ordinal) { [FeatureFlagKeys.DistrictConnections] = on }, Actor);
+        if (!on)
+        {
+            // Turning the county's switch off switches every connection off, so turning it on again brings none back unchecked.
+            await Get<DistrictConnections>().SwitchAllOffAsync(Actor);
+        }
+
+        Navigation.NavigateTo($"/organiser/districts?done=county_{(on ? "on" : "off")}");
+    }
+
+    private async Task CreateAsync()
+    {
+        Result<DistrictConnectionView> made = await Get<DistrictConnections>().CreateAsync(Input("new"), Actor);
+        await FinishAsync(made.IsSuccess ? Result.Success() : Result.Failure(made.Error!), "created");
+    }
+
+    private async Task SaveAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().SaveAsync(id, Input($"s{id:N}"), Actor), "saved");
+
+    private async Task EnableAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().EnableAsync(id, Actor), "enabled");
+
+    private async Task DisableAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().DisableAsync(id, Actor), "disabled");
+
+    private async Task FinishAsync(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/districts?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+        await LoadAsync();
+    }
+}

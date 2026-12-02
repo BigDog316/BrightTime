@@ -26,6 +26,7 @@
     <ProjectReference Include="../BrightTime.Modules.Workforce/BrightTime.Modules.Workforce.csproj" />
     <ProjectReference Include="../BrightTime.Modules.Landscape/BrightTime.Modules.Landscape.csproj" />
     <ProjectReference Include="../BrightTime.Rollup/BrightTime.Rollup.csproj" />
+    <ProjectReference Include="../BrightTime.Modules.Integrations/BrightTime.Modules.Integrations.csproj" />
   </ItemGroup>
 
 </Project>

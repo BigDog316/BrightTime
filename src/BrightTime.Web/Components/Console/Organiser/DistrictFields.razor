@@ -1,0 +1,83 @@
+@* What an organiser writes about a district connection (D158): where the data would come from, the district, the agreement, the purpose and the fields. *@
+@using System.Globalization
+@using BrightTime.Modules.Integrations.Districts
+@using BrightTime.Modules.Platform.Contracts
+
+<div class="field">
+    <label for="@($"{Prefix}-name")">@T["districts.field.name"]</label>
+    <input id="@($"{Prefix}-name")" name="@($"{Prefix}-name")" type="text" maxlength="@DistrictConnections.MaxName" required dir="auto" value="@Connection?.Name" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-provider")">@T["districts.field.provider"]</label>
+    <select id="@($"{Prefix}-provider")" name="@($"{Prefix}-provider")" required>
+        @foreach (string provider in DistrictProviders.All)
+        {
+            <option value="@provider" selected="@(Connection?.Provider == provider)">@T["districts.provider." + provider]</option>
+        }
+    </select>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-district")">@T["districts.field.district"]</label>
+    <select id="@($"{Prefix}-district")" name="@($"{Prefix}-district")">
+        <option value="" selected="@(Connection?.DistrictId is null)">@T["districts.field.district_none"]</option>
+        @foreach (SchoolDistrictEntry d in Districts)
+        {
+            <option value="@d.Id" selected="@(Connection?.DistrictId == d.Id)">@d.Name</option>
+        }
+    </select>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-address")">@T["districts.field.address"]</label>
+    <input id="@($"{Prefix}-address")" name="@($"{Prefix}-address")" type="text" maxlength="@DistrictConnections.MaxBaseUrl" dir="ltr" value="@Connection?.BaseUrl"
+           aria-describedby="@($"{Prefix}-address-hint")" />
+    <p id="@($"{Prefix}-address-hint")" class="hint">@T["districts.field.address_hint"]</p>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-purpose")">@T["districts.field.purpose"]</label>
+    <textarea id="@($"{Prefix}-purpose")" name="@($"{Prefix}-purpose")" rows="3" maxlength="@DistrictConnections.MaxPurpose" dir="auto"
+              aria-describedby="@($"{Prefix}-purpose-hint")">@Connection?.Purpose</textarea>
+    <p id="@($"{Prefix}-purpose-hint")" class="hint">@T["districts.field.purpose_hint"]</p>
+</div>
+<fieldset aria-describedby="@($"{Prefix}-elements-hint")">
+    <legend>@T["districts.field.elements"]</legend>
+    <p id="@($"{Prefix}-elements-hint")" class="hint">@T["districts.field.elements_hint"]</p>
+    @foreach (string element in DistrictDataElements.All)
+    {
+        string id = $"{Prefix}-element-{element}";
+        <div class="check">
+            <input id="@id" name="@($"{Prefix}-element")" type="checkbox" value="@element" checked="@(Connection?.DataElements.Contains(element) ?? false)" />
+            <label for="@id">@T["districts.element." + element]</label>
+        </div>
+    }
+</fieldset>
+<fieldset>
+    <legend>@T["districts.field.agreement"]</legend>
+    <div class="field">
+        <label for="@($"{Prefix}-reference")">@T["districts.field.reference"]</label>
+        <input id="@($"{Prefix}-reference")" name="@($"{Prefix}-reference")" type="text" maxlength="@DistrictConnections.MaxReference" dir="auto"
+               value="@Connection?.AgreementReference" />
+    </div>
+    <div class="field">
+        <label for="@($"{Prefix}-signed")">@T["districts.field.signed"]</label>
+        <input id="@($"{Prefix}-signed")" name="@($"{Prefix}-signed")" type="date" value="@Iso(Connection?.AgreementSignedOn)" />
+    </div>
+    <div class="field">
+        <label for="@($"{Prefix}-expires")">@T["districts.field.expires"]</label>
+        <input id="@($"{Prefix}-expires")" name="@($"{Prefix}-expires")" type="date" value="@Iso(Connection?.AgreementExpiresOn)"
+               aria-describedby="@($"{Prefix}-expires-hint")" />
+        <p id="@($"{Prefix}-expires-hint")" class="hint">@T["districts.field.expires_hint"]</p>
+    </div>
+</fieldset>
+
+@code {
+    /// <summary>Prefixes every field's name and id, so several forms can share a page.</summary>
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+
+    /// <summary>The connection being changed, or null for a new one.</summary>
+    [Parameter] public DistrictConnectionView? Connection { get; set; }
+
+    /// <summary>The county's school districts.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<SchoolDistrictEntry> Districts { get; set; } = [];
+
+    private static string? Iso(DateOnly? day) => day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

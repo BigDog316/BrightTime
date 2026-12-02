@@ -90,6 +90,10 @@
                 <a href="/organiser/api-clients">@T["site.nav.api_clients"]</a>
                 <a href="/organiser/widgets">@T["site.nav.widgets"]</a>
             }
+            @if (user.HasPermission(Permissions.Districts.Configure))
+            {
+                <a href="/organiser/districts">@T["site.nav.districts"]</a>
+            }
             @if (user.HasPermission(Permissions.Dashboards.Ecosystem))
             {
                 <a href="/organiser/supply">@T["site.nav.supply"]</a>

@@ -206,6 +206,20 @@ location, payment and USB, and HSTS outside Development (D153).
 - **The API** sends `default-src 'none'; frame-ancestors 'none'` and `no-referrer` on everything.
 - **The E2E gate** fails on anything the policy refuses, in both engines.
 
+## District data
+
+No district data comes in yet; what's built is the gate it will come through (D158).
+- A **district connection** names the fields it may read, from a fixed list of nine
+  (`ck_district_data_elements`). The sync will drop anything else a district sends.
+- It can't be switched on without a current **data-sharing agreement** (reference, signed day,
+  run-out day), a purpose and fields (`ck_district_enabled_needs_dpa`), or by whoever last
+  changed it (`ck_district_enabled_by_another`). A change while on switches it off.
+- The county's flag `integrations.district_connections` is off by default; turning it off
+  switches every connection off. Each night, a connection whose agreement has run out is
+  switched off.
+- Its address can't carry a user name or password; credentials will be in the vault.
+- District student IDs will be kept only as keyed hashes (`external_identity_map`).
+
 ## Supply chain
 
 What BrightTime runs on is checked for known vulnerabilities (D157):

@@ -624,9 +624,12 @@ POST   /api/v1/imports                           CSV / HSDS; dry-run by default
 GET    /api/v1/imports/{id}                      row-level errors
 POST   /api/v1/imports/{id}/apply
 
-GET    /api/v1/organiser/district-connections
+GET    /api/v1/organiser/district-connections    D158: with whether the county's switch is on
 POST   /api/v1/organiser/district-connections    created disabled; DPA required to enable
-POST   /api/v1/organiser/district-connections/{id}/enable
+GET    /api/v1/organiser/district-connections/{id}
+PUT    /api/v1/organiser/district-connections/{id}         a change while on switches it off
+POST   /api/v1/organiser/district-connections/{id}/enable  not by whoever last changed it
+POST   /api/v1/organiser/district-connections/{id}/disable
 POST   /api/v1/organiser/district-connections/{id}/sync
 GET    /api/v1/organiser/district-connections/{id}/runs
 GET    /api/v1/auth/sso/{provider}/start          clever | classlink; flag-gated, off by default

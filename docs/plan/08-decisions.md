@@ -6702,6 +6702,72 @@ Tests: `SupplyChainTests` (architecture): the audit settings, both exception lis
 dates, the ignore-file reader on a file with entries, commit pinning, and Trivy's version. Each
 fails when its rule is broken.
 
+### D158 — District connections: the agreement, four eyes, and the county's switch (**proposed**)
+
+M8's first piece of district rostering (plan/09: "OneRoster and Ed-Fi connectors, Clever and
+ClassLink SSO, all flag-gated and disabled, with the DPA constraint live"). Sam chose on
+2026-12-02 to build the connection records now, with the sync next, and answered Q2: build it,
+keep it off, and keep `ny-ed-law-2d` as the pack.
+
+**What a connection is** (`integration.district_connection`, the schema planned from the start):
+where a district's data would come from (OneRoster, Ed-Fi, Clever, ClassLink or files over
+SFTP), which of the county's school districts (or none), an address, the data-sharing
+agreement (its reference, the day it was signed, the day it runs out, if it does), a purpose,
+and the fields it may read, from the schema's fixed list of nine. `DistrictConnections` in
+Integrations does the work; the console page is **District connections**
+(`/organiser/districts`) and the API is `/api/v1/organiser/district-connections` (list, one,
+create, change, enable, disable). Both need the new `district_connection.configure`: network
+organisers and platform admins, as plan/04 has it.
+
+**Switching one on.** A connection is recorded switched off. Switching it on needs:
+- the agreement's reference and signed day, an agreement that hasn't run out by the county's
+  today, a purpose (20 to 2,000 characters) and at least one field. The page lists what's still
+  missing. The schema's `ck_district_enabled_needs_dpa`, there since the start, refuses the same
+  thing whatever writes it;
+- **someone other than whoever last changed it** (four eyes). The new
+  `ck_district_enabled_by_another` holds it in the schema too: `enabled_by` must differ from
+  `updated_by`. A change to a connection that's on switches it off (`switched_off_reason`
+  `changed`), so someone else looks at the new terms. Saving it unchanged changes nothing.
+
+I added the four-eyes rule myself, as D146 did for research exports: one organiser shouldn't
+both write down an agreement and open the flow of district data on it.
+
+**The county's switch** is the feature flag `integrations.district_connections`, off by default
+and set like D99's flags (`tenant.feature_flags`, audited as `platform.feature_flag.changed`).
+While it's off, nothing can be made, changed or switched on (`district.off`), and none counts
+as live. Turning it off also switches every connection off, so turning it on again brings none
+back without a second look. Switching a connection off always works.
+
+**Agreements run out.** At a quarter past midnight in the county's time,
+`integration.district_agreements` switches off any connection whose agreement ran out by today
+(`agreement_lapsed`, audited `integration.district_connection.lapsed`) and tells everyone who
+holds the permission (notification kind `district_agreement`). It also warns of one running out
+within 30 days, once for each organiser, connection and date. It runs whether the flag is on or
+not, and is booked at the worker's start, so one that lapsed while the worker was down goes off
+at once. An agreement's run-out day is the first day it doesn't cover, as the schema's
+`dpa_expires_on > current_date` already had it.
+
+**Smaller rules.**
+- An address may not carry a secret: https for the APIs, sftp for files, with no user name,
+  password, query or fragment. Credentials will live in the vault (`credential_ref`), with the sync.
+- One connection per kind and district (`ux_district_connection`, there already).
+- The schema gains who created, changed and switched on each connection, when, and why it went
+  off, plus checks on the name, purpose, reference and dates.
+- The database judges "run out" by its own date, which can be a day ahead of the county's in the
+  evening. Switching on just then fails as not ready, not as an error.
+
+**Not in this:** reading anything from a district. The sync (OneRoster first, with the field
+allowlist enforced on what arrives, keyed hashes for district IDs in `external_identity_map`,
+and `roster_sync_run` with its dropped fields), credentials in the vault, the `sync` and `runs`
+routes, and Clever and ClassLink sign-in are the next slices. Recording that a district has
+published the parents' bill of rights and supplemental information that Part 121 asks for is
+for the agreement itself, not this record.
+
+Tests: `DistrictConnectionTests` (integration): the flag, validation, four eyes, change switches
+off, the county's switch, the audit trail, the schema's own refusals, and the night's sweep and
+notices; `DistrictApiTests`; `DistrictsConsoleTests`; `RolePermissionTests` for who holds the
+permission.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming
@@ -6718,6 +6784,9 @@ annual training records, DPA before connection) attach meaningfully once
 district data flows. If no district integration is planned for year one, I
 would keep the pack active for the encryption and notification requirements
 and leave `district_connection` disabled — which is already the default.
+*Answered 2026-12-02: build it, keep it off. The pack stays `ny-ed-law-2d`. D158 records
+connections behind the county's switch, off by default; nothing is read from a district until
+a signed agreement and the sync exist.*
 
 **Q3 — Verifiable parental consent method.** COPPA permits several. The
 schema supports email-plus, payment-card verification, government-ID match,

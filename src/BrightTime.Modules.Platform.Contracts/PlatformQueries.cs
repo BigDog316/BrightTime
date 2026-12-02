@@ -47,6 +47,9 @@ public sealed record NeighbourhoodShape(
 /// </summary>
 public sealed record NeighbourhoodEntry(Guid Id, string Code, string Name, string? ParentCode = null);
 
+/// <summary>A school district in the county (<c>platform.school_district</c>), for naming a district connection (D158).</summary>
+public sealed record SchoolDistrictEntry(Guid Id, string Name);
+
 /// <summary>Place-name lookups for other modules.</summary>
 public interface IGeographyQueries
 {
@@ -69,6 +72,9 @@ public interface IGeographyQueries
 
     /// <summary>The current neighbourhood (the smallest kind of area) whose boundary covers a point, or null outside them all (D137).</summary>
     Task<Guid?> GetNeighbourhoodAtAsync(double longitude, double latitude, CancellationToken cancellationToken = default);
+
+    /// <summary>The county's school districts, by name (D158).</summary>
+    Task<IReadOnlyList<SchoolDistrictEntry>> GetSchoolDistrictsAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Sample data has no map: no neighbourhood shapes, no names beyond the listings' own.</summary>
@@ -88,6 +94,9 @@ public sealed class NoGeography : IGeographyQueries
 
     public Task<Guid?> GetNeighbourhoodAtAsync(double longitude, double latitude, CancellationToken cancellationToken = default) =>
         Task.FromResult<Guid?>(null);
+
+    public Task<IReadOnlyList<SchoolDistrictEntry>> GetSchoolDistrictsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<SchoolDistrictEntry>>([]);
 }
 
 /// <summary>Per-tenant switches (<c>platform.feature_flag</c>). An absent flag is off.</summary>
@@ -104,4 +113,11 @@ public static class FeatureFlagKeys
 {
     /// <summary>Approving an organisation needs a current certificate of insurance on the vetting checklist.</summary>
     public const string VettingInsuranceRequired = "vetting.insurance_required";
+
+    /// <summary>
+    /// District connections may be recorded and switched on (D158). Off until the county has a
+    /// district integration in scope. While it's off, no connection can be made, changed or
+    /// switched on, and none counts as live, whatever its own switch says.
+    /// </summary>
+    public const string DistrictConnections = "integrations.district_connections";
 }

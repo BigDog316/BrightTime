@@ -28,6 +28,23 @@ create table district_connection (
   last_sync_at  timestamptz,
   last_sync_state text,
   created_at    timestamptz not null default now(),
+  -- D158: who recorded it and who last changed it, who switched it on, and why it went off.
+  created_by    uuid,
+  updated_at    timestamptz not null default now(),
+  updated_by    uuid,
+  enabled_at    timestamptz,
+  enabled_by    uuid,
+  switched_off_at timestamptz,
+  switched_off_reason text,
+  constraint ck_district_name check (length(btrim(display_name)) between 1 and 120),
+  constraint ck_district_purpose check (purpose is null or length(btrim(purpose)) between 20 and 2000),
+  constraint ck_district_dpa_reference check (dpa_reference is null or length(btrim(dpa_reference)) between 1 and 200),
+  constraint ck_district_dpa_dates check (dpa_expires_on is null or dpa_signed_on is null or dpa_expires_on > dpa_signed_on),
+  -- Four eyes (D158): whoever last changed the agreement can't be the one who switches it on.
+  constraint ck_district_enabled_by_another
+    check (not is_enabled or (enabled_by is not null and enabled_at is not null and enabled_by is distinct from updated_by)),
+  constraint ck_district_switched_off_reason
+    check (switched_off_reason is null or switched_off_reason in ('organiser','changed','agreement_lapsed')),
   constraint ck_district_provider check (provider in ('oneroster','edfi','clever','classlink','csv_sftp')),
   constraint ck_district_enabled_needs_dpa
     check (not is_enabled or (dpa_reference is not null

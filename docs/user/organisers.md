@@ -439,6 +439,31 @@ A widget puts the county's programs on a partner's own page: **Widgets** makes t
   partner. They paste it where the widget should go; links in it open the county's site.
 - **Switch off** a widget to empty it on every page; disabling or revoking its key does the same.
 
+## District connections
+
+A district connection is where a school district's student records would come from, and the
+data-sharing agreement that allows it. Nothing is read from a district yet: this is where the
+agreement is recorded and the connection switched on, ready for when it is.
+
+- **For the county**: district connections are off until someone who may change the county's
+  settings turns them on. Leave them off until a district integration is planned. While they're
+  off, nothing can be recorded, changed or switched on; turning them off switches every
+  connection off.
+- **Record a connection**: a name, where the data comes from (OneRoster, Ed-Fi, Clever,
+  ClassLink, or files over SFTP), the school district, its address if you have it, what the
+  county uses the data for, the fields it may read, and the agreement: its reference, the day it
+  was signed and the day it runs out. Choose only the fields the agreement covers. Never put a
+  user name or password in the address. It's recorded switched off; the agreement can be filled
+  in later.
+- **Switch it on**: once it has the agreement's reference and signed day, an agreement that
+  hasn't run out, a purpose and at least one field (the page lists what's missing). Someone other
+  than whoever last changed it has to switch it on, so two organisers see every agreement.
+- **Change** it any time; if it was on, saving a change switches it off until someone else
+  switches it on again. **Switch off** works at any time.
+- **When an agreement runs out**, the connection is switched off that night, and you're told in
+  your notices. You're warned 30 days before. Record the new agreement, and have someone else
+  switch it on.
+
 ## Supply and need
 
 **Supply and need** shows where the county has fewest places for young people. For each

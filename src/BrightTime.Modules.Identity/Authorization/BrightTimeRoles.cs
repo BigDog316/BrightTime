@@ -183,6 +183,7 @@ public static class BrightTimeRoles
                 Permissions.Research.Approve,
                 Permissions.Analytics.Refresh,
                 Permissions.ApiClients.Manage,
+                Permissions.Districts.Configure,
                 Permissions.Gigs.Post,
                 Permissions.Gigs.Decide,
             ],
@@ -206,6 +207,7 @@ public static class BrightTimeRoles
                 Permissions.Audit.Read,
                 Permissions.SubjectRequests.Fulfil,
                 Permissions.ApiClients.Manage,
+                Permissions.Districts.Configure,
             ],
         };
 

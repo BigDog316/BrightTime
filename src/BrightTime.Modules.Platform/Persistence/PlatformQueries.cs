@@ -143,6 +143,12 @@ public sealed class PlatformQueries(PlatformDbContext db) : ITaxonomyQueries, IG
             return found.Count == 0 ? null : found[0];
         }, cancellationToken);
 
+    public Task<IReadOnlyList<SchoolDistrictEntry>> GetSchoolDistrictsAsync(CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<SchoolDistrictEntry>>(async ct =>
+            await db.Database.SqlQuery<SchoolDistrictEntry>(
+                    $"select id as \"Id\", name as \"Name\" from platform.school_district order by name, id")
+                .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+
     public Task<IReadOnlyList<NeighbourhoodEntry>> GetNeighbourhoodListAsync(string locale, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<IReadOnlyList<NeighbourhoodEntry>>(async ct =>
             await db.Database.SqlQuery<NeighbourhoodEntry>(

@@ -1,0 +1,106 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace BrightTime.Api.Tests;
+
+/// <summary>
+/// District connections over the API (D158). Only the county's organisers reach them. While the
+/// county's switch is off nothing can be made; once on, a connection is made switched off, whoever
+/// made it can't switch it on, and a second organiser can. Its address can't carry a password.
+/// </summary>
+[Collection(ApiDatabase.Name)]
+public sealed class DistrictApiTests(ApiFixture api)
+{
+    private const string Organiser = "organiser@kettle.example.org";
+    private const string SecondOrganiser = "organiser2@kettle.example.org";
+    private static readonly Uri Connections = new("api/v1/organiser/district-connections", UriKind.Relative);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private void RequireDatabase() =>
+        Assert.SkipUnless(api.IsAvailable, "Set BRIGHTTIME_TEST_CONNECTION to a PostgreSQL 18 + PostGIS superuser connection.");
+
+    private async Task<HttpClient> SignedInAsync(string email)
+    {
+        string password = await api.SetPasswordAsync(email);
+        TokenPair tokens = await api.SignInAsync(email, password);
+        return ApiFixture.WithBearer(api.Client(), tokens.AccessToken);
+    }
+
+    private static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode status = HttpStatusCode.OK)
+    {
+        response.StatusCode.ShouldBe(status, await response.Content.ReadAsStringAsync(Ct));
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
+
+    private static async Task ProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code) =>
+        (await JsonAsync(response, status)).GetProperty("type").GetString().ShouldBe("urn:brighttime:problem:" + code);
+
+    private Task SetCountySwitchAsync(bool on) => api.ExecuteAsync(
+        """
+        insert into platform.feature_flag (tenant_id, key, is_enabled)
+        select id, 'integrations.district_connections', @on from platform.tenant
+        on conflict (tenant_id, key) do update set is_enabled = excluded.is_enabled
+        """, ("on", on));
+
+    [Fact]
+    public async Task One_organiser_records_it_and_another_switches_it_on()
+    {
+        RequireDatabase();
+        string family = await api.NewAdultAsync();
+        HttpClient someone = await SignedInAsync(family);
+        await ProblemAsync(await someone.GetAsync(Connections, Ct), HttpStatusCode.Forbidden, "district.forbidden");
+
+        HttpClient organiser = await SignedInAsync(Organiser);
+        HttpClient second = await SignedInAsync(SecondOrganiser);
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        object connection = new
+        {
+            provider = "csv_sftp",
+            name = "County-wide roster files",
+            baseUrl = "sftp://files.kettle.example.org/rosters",
+            purpose = "Matching enrolled students to the county's free after-school places by school and grade.",
+            dataElements = new[] { "student_id", "grade", "school" },
+            agreementReference = "KC-DPA-2026-01",
+            agreementSignedOn = today.AddDays(-10),
+            agreementExpiresOn = today.AddYears(1),
+        };
+
+        try
+        {
+            await SetCountySwitchAsync(false);
+            (await JsonAsync(await organiser.GetAsync(Connections, Ct))).GetProperty("isOn").GetBoolean().ShouldBeFalse();
+            await ProblemAsync(await organiser.PostAsJsonAsync(Connections, connection, Ct), HttpStatusCode.Conflict, "district.off");
+
+            await SetCountySwitchAsync(true);
+            await ProblemAsync(await organiser.PostAsJsonAsync(Connections, new
+            {
+                provider = "oneroster",
+                name = "With a password",
+                baseUrl = "https://user:secret@roster.example.org",
+            }, Ct), HttpStatusCode.BadRequest, "district.address");
+
+            JsonElement made = await JsonAsync(await organiser.PostAsJsonAsync(Connections, connection, Ct), HttpStatusCode.Created);
+            made.GetProperty("isEnabled").GetBoolean().ShouldBeFalse();
+            made.GetProperty("stillNeeds").GetArrayLength().ShouldBe(0);
+            string id = made.GetProperty("id").GetString()!;
+            await ProblemAsync(await organiser.PostAsJsonAsync(Connections, connection, Ct), HttpStatusCode.Conflict, "district.duplicate");
+
+            await ProblemAsync(await organiser.PostAsync(new Uri($"{Connections}/{id}/enable", UriKind.Relative), null, Ct), HttpStatusCode.Forbidden, "district.own");
+            (await second.PostAsync(new Uri($"{Connections}/{id}/enable", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            JsonElement on = await JsonAsync(await organiser.GetAsync(new Uri($"{Connections}/{id}", UriKind.Relative), Ct));
+            on.GetProperty("isEnabled").GetBoolean().ShouldBeTrue();
+            on.GetProperty("dataElements").EnumerateArray().Select(e => e.GetString()).ShouldBe(["student_id", "grade", "school"]);
+
+            (await second.PostAsync(new Uri($"{Connections}/{id}/disable", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await JsonAsync(await organiser.GetAsync(new Uri($"{Connections}/{id}", UriKind.Relative), Ct))).GetProperty("switchedOffReason").GetString()
+                .ShouldBe("organiser");
+            await ProblemAsync(await organiser.GetAsync(new Uri($"{Connections}/{Guid.NewGuid()}", UriKind.Relative), Ct), HttpStatusCode.NotFound, "district.not_found");
+        }
+        finally
+        {
+            await SetCountySwitchAsync(false);
+        }
+    }
+}

@@ -6183,7 +6183,7 @@ Tests:
 - `FamilyCardsScreenTests`: the cards on Home with each to-do linking to its application, and a
   young person's record so far.
 
-### D149 — Partners' keys for the public API, and its traffic (**proposed**)
+### D149 — Partners' keys for the public API, and its traffic (**accepted 2026-12-01**)
 
 M8's first slice: plan/06's "API clients" screen, without the widget builder. Sam chose on
 2026-12-01: keys optional, scoped and faster; one key, shown once and hashed; traffic counted per

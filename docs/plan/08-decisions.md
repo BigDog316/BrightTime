@@ -6139,7 +6139,7 @@ Tests:
   - an organiser picks an organisation.
 - `RolePermissionTests`: the civic viewer's set is browsing plus `dashboard.ecosystem`.
 
-### D148 — The family dashboard, and a young person's record so far (**proposed**)
+### D148 — The family dashboard, and a young person's record so far (**accepted 2026-12-01**)
 
 M7's last item: plan/09's youth and guardian dashboards. Sam chose plan/06's family dashboard on
 2026-12-01, with a small summary for young people.

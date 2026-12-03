@@ -101,6 +101,10 @@ public sealed record DistrictConnectionInput(
     string? PrivacyContactEmail = null,
     string? ApiProfile = null);
 
+/// <summary>A district agreement in force, as the public may see it (D168).</summary>
+public sealed record AgreementInForce(
+    string District, string Purpose, IReadOnlyList<string> DataElements, DateOnly? SignedOn, DateOnly? ExpiresOn);
+
 /// <summary>A district connection as its organisers see it.</summary>
 public sealed record DistrictConnectionView(
     Guid Id,
@@ -233,6 +237,19 @@ public sealed class DistrictConnections(
         DateOnly today = Today;
         return [.. rows.Select(r => View(r, districts, today))];
     }
+
+    /// <summary>
+    /// The agreements in force, as the parents' bill of rights lists them for anyone (D168): each
+    /// connection that's on, with what it's for, the fields it may read and its agreement's days.
+    /// Nothing about where or how it connects.
+    /// </summary>
+    public async Task<IReadOnlyList<AgreementInForce>> InForceAsync(CancellationToken cancellationToken = default) =>
+    [
+        .. (await ListAsync(cancellationToken).ConfigureAwait(false))
+            .Where(c => c.IsEnabled)
+            .Select(c => new AgreementInForce(
+                c.DistrictName ?? c.Name, c.Purpose ?? "", c.DataElements, c.AgreementSignedOn, c.AgreementExpiresOn)),
+    ];
 
     public async Task<DistrictConnectionView?> FindAsync(Guid id, CancellationToken cancellationToken = default)
     {

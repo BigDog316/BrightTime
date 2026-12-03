@@ -28,6 +28,9 @@ public sealed record AppEndpoints(Uri ApiBase, Uri SiteBase)
     /// <summary>A listing's calendar file, which the phone's calendar opens.</summary>
     public Uri Calendar(string slug) => new(SiteBase, $"/listings/{Uri.EscapeDataString(slug)}/calendar.ics");
 
+    /// <summary>The privacy notice on the website (D168), which the stores and the app link to.</summary>
+    public Uri Privacy() => new(SiteBase, "/privacy");
+
     /// <summary>A listing's web page, for sharing with someone who has no app.</summary>
     public Uri Listing(string slug) => new(SiteBase, $"/listings/{Uri.EscapeDataString(slug)}");
 

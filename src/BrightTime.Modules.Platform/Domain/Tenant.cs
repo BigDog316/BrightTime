@@ -39,6 +39,12 @@ public sealed class Tenant
     /// </summary>
     public short MinCellSize { get; set; } = 10;
 
+    /// <summary>Whom to write to about privacy, named in the privacy notice (D168). Set when the tenant is brought on.</summary>
+    public string? PrivacyContactEmail { get; set; }
+
+    /// <summary>Where the tenant's data is kept, as the notice and the parents' bill of rights say it (D168), e.g. "the United States".</summary>
+    public string? DataLocation { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public DateTimeOffset UpdatedAt { get; set; }

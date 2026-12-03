@@ -15,7 +15,8 @@ asks for (D167). The declarations are kept in one file,
   camera);
 - the app carries only the declared packages, so an analytics or advertising library can't
   arrive unnoticed;
-- the deletion page the declarations name exists.
+- the deletion page and the privacy page the declarations name exist (and the notice names
+  every kind declared, `PrivacyNoticeTests`, D168).
 
 **When the app starts collecting something new**, change `declarations.json` first, then the
 manifests, then the answers in both consoles. The tests fail until all three agree.
@@ -23,9 +24,10 @@ manifests, then the answers in both consoles. The tests fail until all three agr
 ## Before either store
 
 These are not done, and both stores refuse an app without them:
-- **A privacy policy page.** Both consoles ask for its address. The site has the terms of use
-  (`/terms`, D37) but no privacy notice yet, and no parents' bill of rights, which
-  NY Education Law 2-d requires. The wording is counsel's; the pages are a small build.
+- **Counsel's review of the privacy notice** (D168). Its address, for both consoles, is the
+  tenant's site with `/privacy` (for Kettle, `https://<primary host>/privacy`), and the
+  parents' bill of rights is at `/privacy/student-data`. Both are drafts until counsel
+  reviews them; take `.draft` off the version then.
 - **The iOS app has never been compiled** (M2). Build it on a Mac, then run Xcode's privacy
   report (Product → Archive → Generate Privacy Report). It checks the manifest against the
   required-reason APIs that the .NET and MAUI libraries use.

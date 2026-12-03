@@ -178,7 +178,11 @@ There's no provisioning screen yet. A tenant is a set of rows, written as the se
    - `default_locale`;
    - `min_cell_size` (5 or more);
    - `student_privacy_pack`: `ny-ed-law-2d` for a New York county. It sets the breach clock
-     (above) and the consent copy.
+     (above) and the consent copy, and gives the site the parents' bill of rights (D168);
+   - `privacy_contact_email` and `data_location` (for example `the United States`), which the
+     privacy notice and the bill of rights show (D168). An existing database gets the columns
+     with `alter table platform.tenant add column privacy_contact_email text, add column
+     data_location text` plus the two checks from `10-platform.sql`, then an `update`.
 3. **`platform.tenant_domain`**, one marked primary: the tenant's address in every link and
    email. Also **`platform.tenant_locale`** for each language offered.
 4. **Geography and words:**

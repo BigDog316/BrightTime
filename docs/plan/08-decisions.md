@@ -7503,6 +7503,89 @@ Tests:
   - the website's erasures equal the modules'.
 - E2E: `/account/delete` joins the public routes the accessibility and keyboard gates visit.
 
+### D168 — The privacy notice and the parents' bill of rights (**proposed**)
+
+Both stores ask for a privacy policy address, and New York's Education Law 2-d asks a
+contractor that receives student data for a parents' bill of rights with supplemental
+information for each agreement. D167 left both as known gaps. Sam chose on 2026-12-03:
+- the privacy notice and the bill of rights as the slice;
+- the notice's text versioned in code, as the terms are (D37);
+- the bill of rights as the rights, plus a live supplement for each district agreement in force.
+
+**The notice.** `PrivacyNotice` (Identity, `Consent`) holds one current version in English, with
+`Version` and a SHA-256 `Hash` of the words before they're filled in. Counsel changes the words
+in review with the code, and `Version` moves with them. Its headings: what we keep, why, who sees
+it, what we never do, young people, keeping it safe, how long we keep it, your choices, changes,
+and contact. **`/privacy`** shows it to anyone. The tenant fills in:
+- its name and region;
+- `privacy_contact_email`, whom to write to;
+- `data_location`, where its data is kept.
+
+Both are new nullable columns on `platform.tenant`. The first must look like an address, and the
+second must be 2 to 200 characters. While they're not set, the notice says "the county's
+BrightTime organisers" and "the place the county has chosen", never a blank. Kettle's seed sets
+both. `TenantPrivacy` (Platform) reads them for the current tenant.
+
+The page's chrome is translated, and a reader in another language is told the notice is in
+English, as the consent disclosure does. It links to the bill of rights (under Ed Law 2-d), to
+deleting an account and to the terms. Every page's footer links to it. In the app, **Account**
+opens it in the browser. `declarations.json` names it as `privacyPolicy`, and
+`StoreDeclarationTests` checks the page exists, as it does the deletion page.
+
+**Held to the declarations.** `PrivacyNoticeTests` (architecture) map each kind of data the app
+declares to the stores to words in the notice. A kind added to `declarations.json` fails the test
+until the notice names it. The same goes for each kind declared not collected, and for no
+tracking, no ads, nothing sold, the 14-day wait and the youngest account.
+
+**The bill of rights.** **`/privacy/student-data`** exists only for a tenant on `ny-ed-law-2d`.
+Any other tenant gets not found. `ParentsBillOfRights` (Integrations, `Districts`) holds:
+- **the rights:** the statute's eight, in plain words;
+- **the supplement, for each agreement in force:** each district connection that's switched on
+  (`DistrictConnections.InForceAsync`):
+  - the district;
+  - the agreement's purpose;
+  - the fields it may read;
+  - the days it was signed and ends;
+- **how BrightTime handles every district's data,** the same for each agreement:
+  - subcontractors;
+  - what happens when the agreement ends (D161);
+  - challenging accuracy (the district, or a correction request, D163);
+  - where it's kept and how (the tenant's `data_location`; the hashed student id; only grade
+    and school);
+  - encryption and who can change a connection (D158).
+
+The supplement shows nothing about where or how a connection connects, nor the agreement's
+reference, nor the district's breach contact. Because it's drawn from the connections, it changes
+the moment one is switched on or off. The web consent page links to the notice and, under Ed Law
+2-d, to the bill of rights, which the pack wants at every consent point.
+
+**Production.** The configuration checklist now asks for the database's volumes and backups on
+encrypted storage, which the bill of rights says they are, and for the tenant's contact and data
+location. The tenant-onboarding runbook sets both.
+
+**Known gaps.**
+- **The words are drafts** until counsel reviews them: the notice, the rights and the handling.
+  `Version` ends `.draft` until then.
+- **The app's own consent screens** link to the notice only through **Account**, not to the bill
+  of rights. The web consent page links to both.
+- **Encrypted disks and backups** are a deployment promise, on the checklist; no code checks it.
+- **Nothing records which version someone saw.** The notice is information, not something agreed
+  to, so unlike the terms (D37) no acceptance is kept. `Hash` is there if that changes.
+
+Tests:
+- `PrivacyNoticeTests`: each declared kind named in the notice, each kind not collected said not
+  to be kept, the declared promises in its words; filling it in, never blank; the hash; the
+  bill of rights' items and handling.
+- `StoreDeclarationTests`: the privacy page, like the deletion page, exists.
+- `PrivacyPagesTests`:
+  - `/privacy` read without signing in, filled in for Kettle, footer link;
+  - `/privacy/student-data` lists an agreement that's switched on, not one that's off, and none
+    of its reference or contact;
+  - not found on another pack;
+  - the tenant's constraints.
+- `YouthAccountPagesTests`: the consent page links to both.
+- E2E: `/privacy` and `/privacy/student-data` join the public routes.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

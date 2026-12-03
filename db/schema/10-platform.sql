@@ -21,6 +21,10 @@ create table tenant (
   branding            jsonb       not null default '{}'::jsonb,
   student_privacy_pack text       not null default 'us-ferpa-baseline',
   min_cell_size       smallint    not null default 10,
+  -- The privacy notice's contact and where the data is kept (D168): shown to everyone, so the
+  -- notice and the parents' bill of rights never name a person's own address.
+  privacy_contact_email text,
+  data_location       text,
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now(),
   constraint ux_tenant_slug unique (slug),
@@ -31,6 +35,11 @@ create table tenant (
   constraint ck_tenant_privacy_pack
     check (student_privacy_pack in ('us-ferpa-baseline','ny-ed-law-2d','ca-sopipa')),
   constraint ck_tenant_min_cell check (min_cell_size >= 5),
+  constraint ck_tenant_privacy_contact
+    check (privacy_contact_email is null
+           or (length(privacy_contact_email) <= 320 and privacy_contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$')),
+  constraint ck_tenant_data_location
+    check (data_location is null or length(btrim(data_location)) between 2 and 200),
   constraint ck_tenant_locale check (default_locale ~ '^[a-z]{2}(-[A-Za-z0-9]{2,8})*$')
 );
 create trigger tenant_touch before update on tenant

@@ -1,0 +1,86 @@
+@page "/privacy/student-data"
+@using BrightTime.Modules.Integrations.Districts
+@using BrightTime.Modules.Platform.Tenancy
+@using BrightTime.SharedKernel.Primitives
+@inherits ConsoleComponent
+
+@* The parents' bill of rights for data privacy and security (D168), for a tenant under New York's
+   Education Law 2-d; anyone else gets not found. The rights, then the supplemental information
+   for each district agreement in force, drawn from the connections so it's never out of date. *@
+
+<PageTitle>@T["privacy.student_data.title"] · BrightTime</PageTitle>
+
+<h1>@T["privacy.student_data.title"]</h1>
+
+@if (T.Locale != Locale.English)
+{
+    <p class="hint">@T["email.consent.disclosure_in_english"]</p>
+}
+<p class="note">@T.Format("privacy.version", ("version", ParentsBillOfRights.Version))</p>
+<p>@T["privacy.student_data.intro"]</p>
+
+<ol class="terms" lang="en" dir="ltr">
+    @foreach (string right in ParentsBillOfRights.Rights)
+    {
+        <li>@right</li>
+    }
+</ol>
+
+<h2>@T["privacy.student_data.supplement"]</h2>
+@if (_agreements.Count == 0)
+{
+    <p>@T["privacy.student_data.none"]</p>
+}
+@foreach (AgreementInForce agreement in _agreements)
+{
+    <section class="agreement" aria-label="@agreement.District">
+        <h3>@agreement.District</h3>
+        <dl>
+            <dt>@T["privacy.student_data.purpose"]</dt>
+            <dd lang="en" dir="ltr">@agreement.Purpose</dd>
+            <dt>@T["privacy.student_data.elements"]</dt>
+            <dd>@string.Join(", ", agreement.DataElements.Select(e => T["districts.element." + e]))</dd>
+            <dt>@T["privacy.student_data.term"]</dt>
+            <dd>@T.Format("privacy.student_data.term_dates",
+                    ("signed", agreement.SignedOn is { } s ? T.DateShort(s) : "-"),
+                    ("ends", agreement.ExpiresOn is { } e2 ? T.DateShort(e2) : "-"))</dd>
+            @foreach ((string label, string words) in ParentsBillOfRights.Handling)
+            {
+                <dt>@T["privacy.student_data.handling." + label]</dt>
+                <dd lang="en" dir="ltr">@ParentsBillOfRights.Fill(words, _facts?.DataLocation)</dd>
+            }
+        </dl>
+    </section>
+}
+
+<p>
+    @if (_facts?.PrivacyContactEmail is { } contact)
+    {
+        @T.Format("privacy.student_data.contact", ("email", contact))
+    }
+    else
+    {
+        @T["privacy.student_data.contact_county"]
+    }
+</p>
+<p><a href="/privacy">@T["privacy.title"]</a></p>
+
+@code {
+    private TenantPrivacyFacts? _facts;
+    private IReadOnlyList<AgreementInForce> _agreements = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _facts = Services.GetService<TenantPrivacy>() is { } privacy ? await privacy.GetAsync(HttpContext.RequestAborted) : null;
+        if (_facts?.IsNewYorkEdLaw2d != true)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (Services.GetService<DistrictConnections>() is { } districts)
+        {
+            _agreements = await districts.InForceAsync(HttpContext.RequestAborted);
+        }
+    }
+}

@@ -249,12 +249,14 @@ public sealed partial class StoreDeclarationTests
                 "A new package in the app is looked at for what it collects, then added to declarations.json.");
     }
 
-    [Fact]
-    public void Deletion_has_the_web_page_both_stores_ask_for()
+    [Theory]
+    [InlineData("deletion")]
+    [InlineData("privacyPolicy")]
+    public void Each_address_both_stores_ask_for_is_a_web_page(string declared)
     {
-        JsonElement deletion = Declared().GetProperty("deletion");
-        string path = deletion.GetProperty("webPath").GetString()!;
-        deletion.GetProperty("inApp").GetString().ShouldNotBeNullOrWhiteSpace();
+        JsonElement page = Declared().GetProperty(declared);
+        string path = page.GetProperty("webPath").GetString()!;
+        page.GetProperty("inApp").GetString().ShouldNotBeNullOrWhiteSpace();
 
         string web = Path.Combine(Repository.Root, "src", "BrightTime.Web", "Components");
         Directory.EnumerateFiles(web, "*.razor", SearchOption.AllDirectories)

@@ -270,6 +270,10 @@ District data comes in only through a connection that's on (D158), and only from
   data is involved and keeps the clock: under `ny-ed-law-2d`, each is to be told within seven
   days of discovery. Notices go to each district's privacy contact, and to families once the
   county approves the wording. See [runbooks.md](runbooks.md#2-breach-notification-part-121).
+- **The parents' bill of rights** (D168). Under `ny-ed-law-2d`, `/privacy/student-data` shows the
+  rights and, for each connection that's on, its purpose, fields and days, with how every
+  district's data is handled. It's drawn from the connections, so it's never behind them. The
+  privacy notice is at `/privacy`.
 
 ## Supply chain
 
@@ -365,5 +369,8 @@ result: an honest caller should be told why.
 - **Signed images and an attested SBOM** wait for a registry and a release pipeline.
 - **Retention periods** (Q4) are open. Deletion on request is built (D164), with the audit log
   kept and the person's id pseudonymised (Q5).
+- **The privacy notice and the bill of rights are drafts** for counsel (D168), and encrypted
+  database disks and backups, which the bill of rights promises, are a deployment item no code
+  checks.
 - **Deleting organisations, listings or community reports** would fail against append-only tables
   (D46). That needs a decision before anything deletes them.

@@ -14,6 +14,9 @@ internal static class KettleSeed
 
     public const string RegionName = "Kettle County, New York";
 
+    /// <summary>The county's privacy contact, named in the privacy notice (D168).</summary>
+    public const string PrivacyContactEmail = "privacy@kettle.example.org";
+
     /// <summary>Hosts that will resolve to the tenant once host-based resolution exists.</summary>
     public static readonly string[] Hosts = ["kettle.localhost", "kettle.brighttime.test"];
 

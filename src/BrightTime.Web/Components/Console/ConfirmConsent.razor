@@ -52,6 +52,14 @@ else
         <p>@T["email.consent.disclosure_in_english"]</p>
     }
     <p lang="en" dir="ltr" class="disclosure">@_disclosure</p>
+    @* Ed Law 2-d's pack puts the parents' bill of rights at every consent point (D168). *@
+    <p>
+        <a href="/privacy">@T["privacy.title"]</a>
+        @if (_studentDataRights)
+        {
+            <text> · </text><a href="/privacy/student-data">@T["privacy.student_data.title"]</a>
+        }
+    </p>
 
     @if (_problem is not null)
     {
@@ -78,6 +86,7 @@ else
     private LinkToConfirm? _link;
     private string? _problem;
     private bool _finished;
+    private bool _studentDataRights;
     private readonly string _disclosure = ConsentDisclosures.For(ConsentScope.Account).Text;
 
     private string SignInHref => "/sign-in?returnUrl=" + Uri.EscapeDataString($"/app/guardian-links/{Id:D}/verify");
@@ -90,6 +99,8 @@ else
         }
 
         _link = await Get<Guardianship>().LinkToConfirmAsync(Actor, Id, HttpContext.RequestAborted);
+        _studentDataRights = Services.GetService<BrightTime.Modules.Platform.Tenancy.TenantPrivacy>() is { } privacy
+                             && (await privacy.GetAsync(HttpContext.RequestAborted)).IsNewYorkEdLaw2d;
         // Once it is verified the token is spent: the script may forget it.
         _finished = _link?.Status == GuardianLinkStatus.Verified;
     }

@@ -45,10 +45,12 @@ internal sealed class SeedWriter(NpgsqlDataSource dataSource)
 
         await RunAsync(connection, tx, counts, "platform.tenant",
             [Row("""
-                 insert into platform.tenant (id, slug, display_name, region_name, region_kind, default_locale, timezone, status, student_privacy_pack)
-                 values ($1, $2, $3, $4, 'county', 'en', 'America/New_York', 'active', 'ny-ed-law-2d')
+                 insert into platform.tenant (id, slug, display_name, region_name, region_kind, default_locale, timezone, status, student_privacy_pack,
+                                              privacy_contact_email, data_location)
+                 values ($1, $2, $3, $4, 'county', 'en', 'America/New_York', 'active', 'ny-ed-law-2d', $5, 'the United States')
                  on conflict do nothing
-                 """, t, Kettle.KettleSeed.TenantSlug, Kettle.KettleSeed.DisplayName, Kettle.KettleSeed.RegionName)], ct).ConfigureAwait(false);
+                 """, t, Kettle.KettleSeed.TenantSlug, Kettle.KettleSeed.DisplayName, Kettle.KettleSeed.RegionName,
+                Kettle.KettleSeed.PrivacyContactEmail)], ct).ConfigureAwait(false);
 
         await RunAsync(connection, tx, counts, "platform.tenant_domain",
             [.. Kettle.KettleSeed.Hosts.Select((host, i) => Row(

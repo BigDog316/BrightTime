@@ -1,0 +1,55 @@
+@page "/privacy"
+@using BrightTime.Modules.Identity.Consent
+@using BrightTime.Modules.Platform.Tenancy
+@using BrightTime.SharedKernel.Primitives
+@inherits ConsoleComponent
+
+@* The privacy notice (D168), in its exact words, for anyone: the address both app stores and the
+   app link to. The county's name, contact and where its data is kept come from the tenant. A
+   tenant under New York's Education Law 2-d also has the parents' bill of rights. *@
+
+<PageTitle>@T["privacy.title"] · BrightTime</PageTitle>
+
+<h1>@T["privacy.title"]</h1>
+
+@if (T.Locale != Locale.English)
+{
+    <p class="hint">@T["email.consent.disclosure_in_english"]</p>
+}
+<p class="note">@T.Format("privacy.version", ("version", PrivacyNotice.Version))</p>
+
+<div class="terms" lang="en" dir="ltr">
+    @foreach ((bool heading, string words) in _notice)
+    {
+        if (heading)
+        {
+            <h2>@words</h2>
+        }
+        else
+        {
+            <p>@words</p>
+        }
+    }
+</div>
+
+<ul>
+    @if (_facts?.IsNewYorkEdLaw2d == true)
+    {
+        <li><a href="/privacy/student-data">@T["privacy.student_data.title"]</a></li>
+    }
+    <li><a href="/account/delete">@T["account.delete.title"]</a></li>
+    <li><a href="/terms">@T["app.terms.title"]</a></li>
+</ul>
+
+@code {
+    private TenantPrivacyFacts? _facts;
+    private IReadOnlyList<(bool Heading, string Words)> _notice = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Sample mode has no database: the notice still reads, naming the site.
+        _facts = Services.GetService<TenantPrivacy>() is { } privacy ? await privacy.GetAsync(HttpContext.RequestAborted) : null;
+        string name = _facts?.DisplayName ?? Get<BrightTime.Hosting.Tenancy.SiteContext>().Site?.DisplayName ?? "BrightTime";
+        _notice = PrivacyNotice.Fill(name, _facts?.RegionName ?? name, _facts?.PrivacyContactEmail, _facts?.DataLocation);
+    }
+}

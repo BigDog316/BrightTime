@@ -406,3 +406,9 @@ age are optional. If your child is under 13, please answer for them.
   organisation always reads along, and everyone in the conversation is told so.
 - Reports that organisations give funders hide small numbers, so nobody can be picked out.
 - Card details never pass through BrightTime.
+
+The whole **Privacy notice** is on the website, linked at the bottom of every page and from
+**Account** in the app. It says what's kept, why, who sees it, and how to reach the county. In
+New York, the **Parents' bill of rights for student data** is linked from it too. It lists your
+rights, and every school district that shares data with BrightTime: what for, what it sends, and
+for how long.

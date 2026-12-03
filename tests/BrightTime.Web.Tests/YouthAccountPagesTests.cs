@@ -61,6 +61,9 @@ public sealed partial class YouthAccountPagesTests(ConsoleFixture db)
         await browser.SignInAsync(guardian);
         await browser.GetAsync(page);
         browser.Html.ShouldContain("Philippa");
+        // Ed Law 2-d puts the parents' bill of rights at the consent point, with the notice (D168).
+        browser.Html.ShouldContain("href=\"/privacy\"");
+        browser.Html.ShouldContain("href=\"/privacy/student-data\"");
         // The token field is there, and empty: the script fills it, never the server.
         string input = TokenInput().Match(browser.Html).Value;
         input.ShouldNotBeEmpty();

@@ -21,6 +21,10 @@
     "webPath": "/account/delete",
     "waitDays": 14
   },
+  "privacyPolicy": {
+    "inApp": "Account → Privacy notice",
+    "webPath": "/privacy"
+  },
   "collected": [
     {
       "what": "Name",

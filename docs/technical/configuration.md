@@ -145,5 +145,8 @@ Before a host serves real people:
 8. `Auth:CheckBreachedPasswords=true`.
 9. `Auth:DevelopmentSignIn` unset.
 10. `Media:Clamd:Host` in all three hosts, naming a clamd they can reach (D123).
-11. Optional: `Payments:Stripe:*`, `Push:Fcm:*`, `Auth:External:*`, `AppLinks:*`,
+11. The database's volumes and its backups on encrypted storage. The parents' bill of rights
+    says they are (D168), and the `ny-ed-law-2d` pack requires it. The tenant's
+    `privacy_contact_email` and `data_location` set, for the privacy notice.
+12. Optional: `Payments:Stripe:*`, `Push:Fcm:*`, `Auth:External:*`, `AppLinks:*`,
     `Passkeys:AppOrigins`, `Reports:QuestPdfLicence`.

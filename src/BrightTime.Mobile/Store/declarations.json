@@ -1,0 +1,170 @@
+{
+  "about": "What the BrightTime app declares to the App Store and Google Play (D167). One place, held by StoreDeclarationTests to the privacy manifest, Info.plist, AndroidManifest.xml and the app's packages; docs/technical/store-submission.md turns it into the answers each console asks for. Change this first when the app starts collecting something new.",
+  "audience": {
+    "minimumAge": 13,
+    "why": "Registration refuses anyone under 13 (a birth month is asked). Children under 13 exist only as profiles a guardian manages in the guardian's own account.",
+    "appleKidsCategory": false,
+    "appleAgeRating": "13+",
+    "appleAgeRatingWhy": "Messaging and posts are user-generated content, screened and moderated (D114 to D121); no unrestricted web access, no gambling, no mature themes.",
+    "googleTargetAges": [ "13-15", "16-17", "18+" ],
+    "googleFamiliesPolicy": false
+  },
+  "tracking": false,
+  "trackingDomains": [],
+  "advertising": false,
+  "dataSold": false,
+  "dataShared": false,
+  "dataSharedWhy": "Applications go to the organisation the family applies to, at the family's own choosing; payments go through the payment processor as a service provider; research exports are de-identified (D146). None of these is sharing under either store's definition.",
+  "encryptedInTransit": true,
+  "deletion": {
+    "inApp": "Account → Your data → Delete my account",
+    "webPath": "/account/delete",
+    "waitDays": 14
+  },
+  "collected": [
+    {
+      "what": "Name",
+      "apple": "NSPrivacyCollectedDataTypeName",
+      "google": [ "Personal info: Name" ],
+      "optional": false,
+      "examples": "The account's name; household members' names; a young person's given name."
+    },
+    {
+      "what": "Email address",
+      "apple": "NSPrivacyCollectedDataTypeEmailAddress",
+      "google": [ "Personal info: Email address" ],
+      "optional": false,
+      "examples": "Signing in, confirming guardians, notices by email."
+    },
+    {
+      "what": "Phone number",
+      "apple": "NSPrivacyCollectedDataTypePhoneNumber",
+      "google": [ "Personal info: Phone number" ],
+      "optional": true,
+      "examples": "A household contact's phone; a verified phone for notices."
+    },
+    {
+      "what": "User ID",
+      "apple": "NSPrivacyCollectedDataTypeUserID",
+      "google": [ "Personal info: User IDs" ],
+      "optional": false,
+      "examples": "The account's id, on everything it does."
+    },
+    {
+      "what": "Device ID",
+      "apple": "NSPrivacyCollectedDataTypeDeviceID",
+      "google": [ "Device or other IDs" ],
+      "optional": false,
+      "examples": "The device a sign-in or an offline attendance roster belongs to, so it can be signed out or wiped; a push registration. Never an advertising identifier."
+    },
+    {
+      "what": "Health",
+      "apple": "NSPrivacyCollectedDataTypeHealth",
+      "google": [ "Health and fitness: Health info" ],
+      "optional": true,
+      "examples": "A young person's support needs a family chooses to give: allergies, medication, mobility, medical notes."
+    },
+    {
+      "what": "Sensitive info",
+      "apple": "NSPrivacyCollectedDataTypeSensitiveInfo",
+      "google": [ "Personal info: Race and ethnicity", "Personal info: Other info" ],
+      "optional": true,
+      "examples": "Answers an organisation's form may ask for a funder: race or ethnicity, disability detail, immigration status. Kept out of every report and export."
+    },
+    {
+      "what": "Other financial info",
+      "apple": "NSPrivacyCollectedDataTypeOtherFinancialInfo",
+      "google": [ "Financial info: Other financial info" ],
+      "optional": true,
+      "examples": "A household's income band, when a family asks for a fee waiver."
+    },
+    {
+      "what": "Purchase history",
+      "apple": "NSPrivacyCollectedDataTypePurchaseHistory",
+      "google": [ "Financial info: Purchase history" ],
+      "optional": true,
+      "examples": "Fees paid for activities. Card details are entered on the payment processor's page and never reach us."
+    },
+    {
+      "what": "Precise location",
+      "apple": "NSPrivacyCollectedDataTypePreciseLocation",
+      "google": [ "Location: Precise location" ],
+      "optional": true,
+      "examples": "Where a place is, when a field collector records it (D139). Staff only, foreground only."
+    },
+    {
+      "what": "Photos",
+      "apple": "NSPrivacyCollectedDataTypePhotosorVideos",
+      "google": [ "Photos and videos: Photos" ],
+      "optional": true,
+      "examples": "Pictures for a young person's project, and a field collector's photo of a place."
+    },
+    {
+      "what": "Other user content",
+      "apple": "NSPrivacyCollectedDataTypeOtherUserContent",
+      "google": [ "Messages: Other in-app messages", "App activity: Other user-generated content" ],
+      "optional": true,
+      "examples": "Messages, posts, projects, reflections, challenge work, survey answers, reports."
+    },
+    {
+      "what": "Product interaction",
+      "apple": "NSPrivacyCollectedDataTypeProductInteraction",
+      "google": [ "App activity: App interactions" ],
+      "optional": false,
+      "examples": "The audit record of who read or changed a young person's record, kept for safety and security. No analytics of taps or screens."
+    },
+    {
+      "what": "Other data",
+      "apple": "NSPrivacyCollectedDataTypeOtherDataTypes",
+      "google": [ "Personal info: Other info" ],
+      "optional": false,
+      "examples": "Birth month; school and grade; pronouns; search preferences (a neighbourhood or school, never a home address)."
+    }
+  ],
+  "notCollected": [
+    {
+      "what": "Coarse location",
+      "why": "\"Near me\" sends a low-accuracy position with the search, and nothing keeps it. Apple counts that as not collected. Google may count it as collected but processed ephemerally: answer Approximate location, ephemeral, if its form asks."
+    },
+    {
+      "what": "Physical address",
+      "why": "No home address is kept anywhere: a typed address is geocoded for the search and dropped."
+    },
+    {
+      "what": "Payment card details",
+      "why": "Entered on the payment processor's own page."
+    },
+    {
+      "what": "Crash and performance data",
+      "why": "The app has no crash-reporting or analytics library."
+    }
+  ],
+  "android": {
+    "permissions": [
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.INTERNET",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.CAMERA"
+    ],
+    "removedPermissions": [
+      "com.google.android.gms.permission.AD_ID"
+    ]
+  },
+  "ios": {
+    "usageDescriptions": [
+      "NSLocationWhenInUseUsageDescription",
+      "NSCameraUsageDescription"
+    ]
+  },
+  "packages": [
+    "Microsoft.Maui.Controls",
+    "Microsoft.AspNetCore.Components.WebView.Maui",
+    "Microsoft.AspNetCore.Components.Web",
+    "Microsoft.Extensions.Logging.Abstractions",
+    "NetTopologySuite",
+    "Xamarin.AndroidX.Credentials",
+    "Xamarin.AndroidX.Credentials.PlayServicesAuth",
+    "QRCoder"
+  ]
+}

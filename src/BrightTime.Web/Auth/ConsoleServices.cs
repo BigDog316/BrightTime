@@ -169,6 +169,8 @@ public static class ConsoleServices
                 sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
             services.AddScoped<BrightTimePrincipalFactory>();
             services.AddSingleton(sp => new AccountProvisioning(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey)));
+            // Asking to delete one's account here signs out everywhere, the app too (D167).
+            services.AddSingleton(sp => new TokenSessions(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
             services.AddScoped<AccountClaims>();
 
             // WebAuthn's relying party is the tenant's own address, as for reset links: the

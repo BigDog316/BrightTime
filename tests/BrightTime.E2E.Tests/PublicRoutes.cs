@@ -33,6 +33,7 @@ public static class PublicRoutes
         "/account/reset",
         "/account/claim",
         "/terms",
+        "/account/delete",
         "/app/guardian-links/00000000-0000-0000-0000-000000000001/verify",
         "/access-denied",
         "/listings/no-such-listing",

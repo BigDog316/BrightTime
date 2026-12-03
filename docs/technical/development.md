@@ -65,7 +65,7 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
   `pwsh artifacts/bin/BrightTime.E2E.Tests/debug/playwright.ps1 install chromium webkit`.
   A failure leaves a trace in `artifacts/e2e-traces/`.
 
-The full suite is 1656 tests (at D166), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1668 tests (at D167), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 
 **Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
 native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a
@@ -156,6 +156,8 @@ The order that has worked through D66:
 | In-page links use `SamePageLink`, never a bare `#id` (`<base href="/">` sends it home) | Review, and the keyboard gate |
 | Formatting, including `using` order (System first) | `dotnet format` in CI |
 | No sequential scan in the finder's plans | CI's plans job |
+| The app's privacy manifest, permissions, usage descriptions and packages match `Store/declarations.json` | `StoreDeclarationTests` (D167) |
+| A module's `ISubjectErasure` is registered in the website as in the API and the worker | `DeleteAccountPageTests` (D167) |
 
 More of the traps, such as the static SSR form rule, draining queues in tests and shared test
 accounts, are in [HANDOFF.md](../HANDOFF.md#conventions-that-bite).

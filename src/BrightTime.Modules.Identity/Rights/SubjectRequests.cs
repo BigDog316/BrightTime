@@ -674,10 +674,15 @@ public sealed class CopyExpiresHandler(SubjectRequests requests) : IJobHandler
 
 public static class SubjectRequestModule
 {
-    /// <summary>Subject requests (D163), for the API and the website. Needs the Identity context and queries.</summary>
+    /// <summary>
+    /// Subject requests (D163), for the API and the website. Needs the Identity context and
+    /// queries; asking for a deletion (<see cref="AccountDeletions"/>) needs every module's
+    /// <see cref="ISubjectErasure"/> and <see cref="SignIn.TokenSessions"/> too.
+    /// </summary>
     public static IServiceCollection AddSubjectRequests(this IServiceCollection services)
     {
         services.AddScoped<SubjectRequests>();
+        services.AddScoped<AccountDeletions>();
         return services;
     }
 

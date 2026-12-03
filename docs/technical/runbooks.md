@@ -133,7 +133,8 @@ asked for themselves:
 
 Anything held past its due date is marked late.
 
-**A deletion** takes effect 14 days after it's asked for. Nothing needs answering, but watch
+**A deletion** is asked for in the app or on the website's `/account/delete` page (D167), the
+page both app stores link to. It takes effect 14 days after it's asked for. Nothing needs answering, but watch
 `/organiser/subject-requests` for deletions marked late because something holds them:
 
 | Hold | What lifts it |

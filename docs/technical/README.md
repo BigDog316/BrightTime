@@ -1,7 +1,7 @@
 # Technical documentation
 
-How BrightTime is built and run, as of D166 (2026-12-03). This set describes the system as it is.
-For why it is that way, follow the decision numbers (D1 to D166) into
+How BrightTime is built and run, as of D167 (2026-12-03). This set describes the system as it is.
+For why it is that way, follow the decision numbers (D1 to D167) into
 [plan/08-decisions.md](../plan/08-decisions.md). For the plan as approved, see
 [plan/](../plan/README.md).
 
@@ -13,6 +13,7 @@ For why it is that way, follow the decision numbers (D1 to D166) into
 | [Configuration](configuration.md) | configure a host: every setting, its default, and which hosts read it |
 | [Operations](operations.md) | run the stack, apply the schema, seed, keep the worker healthy, rotate keys, back up and restore, load-test, size the connection pools, triage the supply-chain scans, set up payments, push and mail |
 | [Development](development.md) | build, test, and keep CI green, including the conventions the tests enforce |
+| [Store submission](store-submission.md) | answer the App Store's and Google Play's privacy, age and deletion questions, and keep the app's declarations true |
 | [Runbooks](runbooks.md) | respond to an incident, tell districts and families of a breach within Part 121's seven days, answer requests about a person's data, bring a new tenant on |
 
 ## The system in one paragraph
@@ -39,5 +40,5 @@ keeps every youth-record table closed to a request with no signed-in actor. The 
 | Moderation: screening what people write (D117, D118), held messages and reports (D114 to D116, D121), muting and suspending (D119), media scanning (D123); spaces and posts (D120); challenges, feedback and rubrics (D122, D125); the showcase (D124, D126 to D128) | Server, consoles and the app | M5 |
 | Workforce: mentors and availability (D129), training (D130) and training badges (D135), the gig board (D131) and assignments (D132), hours (D133), the curriculum library (D134), notices (D136) | Server and consoles | M6 |
 | Landscape and analytics: the asset inventory (D137) and field collection in the app (D138, D139), surveys (D140), supply against need (D141), transit reach (D142), desert scores (D143); the ecosystem, provider and family dashboards (D144, D145, D147, D148); research exports (D146) | Server, consoles and the app | M7 |
-| Integrations and hardening: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151), security headers and CSP (D153), backups and the restore drill (D154), load testing and registration admission (D155), one pool per connection string (D156), supply-chain scanning (D157), district connections and their agreements (D158), key rotation (D159), the OneRoster sync (D160), roster retention (D161), school sign-in (D162), requests about one's data (D163), deleting an account (D164), security incidents and the runbooks (D165), the Ed-Fi sync (D166) | Server, consoles and CI | M8, under way |
-| The Ed-Fi sync; the accessibility audit; store submission; the pen test | Not built | M8 |
+| Integrations and hardening: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151), security headers and CSP (D153), backups and the restore drill (D154), load testing and registration admission (D155), one pool per connection string (D156), supply-chain scanning (D157), district connections and their agreements (D158), key rotation (D159), the OneRoster sync (D160), roster retention (D161), school sign-in (D162), requests about one's data (D163), deleting an account (D164), security incidents and the runbooks (D165), the Ed-Fi sync (D166), store readiness and deletion on the web (D167) | Server, consoles and CI | M8, under way |
+| The accessibility audit; the privacy notice and parents' bill of rights; the store listings themselves (D167 prepares their answers); the pen test | Not built | M8 |

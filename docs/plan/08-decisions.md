@@ -7398,6 +7398,111 @@ Tests:
   the connection off.
 - `DistrictsConsoleTests`: the field.
 
+### D167 — Store readiness: what the app declares, held to the app, and deletion on the web (**proposed**)
+
+M8 asks for store submission: Apple's privacy manifest, Google's Data Safety form, the
+kids-category review and both checklists. Sam chose on 2026-12-03:
+- store readiness as the slice;
+- the listings declare an audience of 13 and over, plus parents, in neither Apple's Kids Category
+  nor Google's Families program.
+
+**Declared once, held to the app.** `src/BrightTime.Mobile/Store/declarations.json` says:
+- the audience and age rating;
+- no tracking, no advertising, no data sold or shared;
+- each kind of data collected, with Apple's type, Google's types, whether it's optional and
+  examples;
+- what isn't collected and why;
+- the permissions, the iOS usage descriptions and the app's packages.
+
+It isn't packaged. `StoreDeclarationTests` (architecture) fails when the app and the file
+disagree:
+- the privacy manifest's `NSPrivacyCollectedDataTypes` must equal the declared types, each
+  linked, never for tracking, and for app functionality only;
+- every Apple and Google type must be one the stores know;
+- the Android manifest must ask for exactly the declared permissions, remove exactly the
+  declared ones, and never ask for background location, contacts, audio, broad storage, SMS or
+  the advertising ID; backups must stay off;
+- `Info.plist` must have exactly the declared usage descriptions, no background modes, no
+  "always" location, and no non-exempt encryption;
+- code that reaches precise location, pictures or the camera must come with that data declared;
+- the app's packages, through its project references, must equal the declared list;
+- the deletion page it names must exist.
+
+**What's declared.** All of it linked, none for tracking, for app functionality:
+- name, email, phone, user id, device id;
+- health (support needs), sensitive info (a funder's form questions);
+- other financial info (income band for a waiver), purchase history;
+- precise location (staff field collection), photos, other user content;
+- product interaction (the audit of who read a young person's record);
+- other data (birth month, school, grade, pronouns, search preferences).
+
+Not collected:
+- coarse location: "near me" is sent with one search and not kept, which Apple counts as not
+  collected (Google may want "processed ephemerally");
+- a home address, which is never stored (the schema's own rule);
+- card details;
+- crash and performance data.
+
+The manifest gains the fourteen types. The Android manifest removes
+`com.google.android.gms.permission.AD_ID` with `tools:node="remove"`, so no library can merge
+it back.
+
+**Why not Kids or Families.** Registration refuses anyone under 13, and a child under 13 is a
+profile in a guardian's account, not a user. Apple's Kids Category is for apps made mainly for
+children 11 and under. It would add parental gates on every link out, forbid most third-party
+code, and bring a stricter review, none of which fits. Google's Families policy applies only
+when a target age is under 13; the declared ages are 13 to 15, 16 to 17, and 18 and over. The
+age rating is 13+, for moderated user content and messaging.
+
+**Deletion on the web.** Google Play requires a web page where people can ask to delete their
+account without the app, and App Review checks for one too. **`/account/delete`** is public.
+- It says how (the app, this page, a child's profile through the guardian in the app), what
+  happens (14 days, signed out everywhere, what can hold it, guardians told), what's deleted, and
+  what's kept with no name on it, per D164.
+- Someone signed in asks there:
+  - a recent sign-in is needed (`StepUp`), as in the app; an older one is sent to confirm first;
+  - they tick that they understand, then choose **Delete my account**;
+  - the website's session ends at once.
+- Signing in again shows the day, anything holding it (in the app's words), and **Keep my
+  account**.
+- It's linked from every page's footer and from **Sign-in and security**.
+
+The API and the website now share **`AccountDeletions`** (Identity): every module's holds, the
+request, and signing out everywhere for one's own account. To ask every module for its holds,
+the website now registers all twelve `ISubjectErasure`, which means a reference to the
+Notifications module and its context. A web test holds the website's list to every
+implementation in the module assemblies.
+
+**`docs/technical/store-submission.md`** turns the file into each console's answers: App
+Privacy, the age rating, export compliance, deletion, In-App Purchase, sign-in with another
+service, Data Safety, ads, app access and the government-apps declaration.
+
+**Known gaps.**
+- **No privacy notice page**, and no parents' bill of rights, which Ed Law 2-d requires. Both
+  stores require a privacy policy address. The wording is counsel's.
+- **The iOS app has never been compiled**, so the manifest hasn't been through Xcode's privacy
+  report.
+- Only the Android debug build's merged manifest has been looked at:
+  - it has no `AD_ID`;
+  - libraries add `USE_BIOMETRIC` and `USE_FINGERPRINT`, for passkeys through Credential
+    Manager, which gives the app no biometric data;
+  - the app's own dynamic-receiver permission is there too.
+
+  A release build is to be checked the same way.
+- Guideline 4.8: a consumer sign-in provider configured for the app may need Sign in with Apple
+  alongside it.
+
+Tests:
+- `StoreDeclarationTests`: the manifest, the store type lists, the permissions and usage
+  descriptions, device APIs, packages, and the deletion page.
+- `DeleteAccountPageTests`:
+  - the page read without signing in;
+  - asking (refused without the tick), held as the last owner of an organisation, the erase job
+    booked, signed out;
+  - signing in again to keep it, which withdraws it;
+  - the website's erasures equal the modules'.
+- E2E: `/account/delete` joins the public routes the accessibility and keyboard gates visit.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

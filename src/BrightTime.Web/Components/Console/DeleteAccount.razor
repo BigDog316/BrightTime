@@ -1,0 +1,172 @@
+@page "/account/delete"
+@using BrightTime.Modules.Identity.Rights
+@using BrightTime.SharedKernel.Primitives
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using Microsoft.AspNetCore.Authorization
+@inherits ConsoleComponent
+
+@* Deleting an account (D167): the web page both stores ask for. Anyone can read how it works, and
+   what goes and what stays (D164), without the app or an account; someone signed in asks here as
+   in the app. Asking needs a recent sign-in and signs out everywhere; signing in again before the
+   day and choosing to keep it withdraws it. A child's profile is deleted by its guardian in the app. *@
+
+<PageTitle>@T["account.delete.title"] · BrightTime</PageTitle>
+
+<h1>@T["account.delete.title"]</h1>
+<p>@T["account.delete.intro"]</p>
+
+@if (Done == "asked")
+{
+    <p class="notice success" role="status">@T.Format("account.delete.asked", ("days", SubjectRequests.DeleteWaitDays))</p>
+}
+else if (Done == "kept")
+{
+    <p class="notice success" role="status">@T["account.delete.kept"]</p>
+}
+
+<section aria-labelledby="how-heading">
+    <h2 id="how-heading">@T["account.delete.how.heading"]</h2>
+    <ul>
+        <li>@T["account.delete.how.app"]</li>
+        <li>@T["account.delete.how.web"]</li>
+        <li>@T["account.delete.how.child"]</li>
+        <li>@T["account.delete.how.cannot_sign_in"]</li>
+    </ul>
+</section>
+
+<section aria-labelledby="happens-heading">
+    <h2 id="happens-heading">@T["account.delete.happens.heading"]</h2>
+    <ul>
+        <li>@T.Format("account.delete.happens.wait", ("days", SubjectRequests.DeleteWaitDays))</li>
+        <li>@T["account.delete.happens.signed_out"]</li>
+        <li>@T["account.delete.happens.holds"]</li>
+        <li>@T["account.delete.happens.guardians"]</li>
+    </ul>
+</section>
+
+<section aria-labelledby="deleted-heading">
+    <h2 id="deleted-heading">@T["account.delete.deleted.heading"]</h2>
+    <p>@T["account.delete.deleted.text"]</p>
+    <h2>@T["account.delete.kept_records.heading"]</h2>
+    <p>@T["account.delete.kept_records.text"]</p>
+</section>
+
+@if (Availability.CanSignIn)
+{
+    <section aria-labelledby="yours-heading">
+        <h2 id="yours-heading">@T["account.delete.yours.heading"]</h2>
+        @if (_problem is not null)
+        {
+            <p class="notice error" role="alert" id="delete-error">@_problem</p>
+        }
+
+        @if (User.Identity?.IsAuthenticated != true)
+        {
+            <p><a href="/sign-in?returnUrl=%2Faccount%2Fdelete">@T["account.delete.sign_in"]</a></p>
+        }
+        else if (_open is { } open)
+        {
+            <p class="notice" role="status">@T.Format("account.delete.pending", ("date", T.DateShort(open.DueAt)))</p>
+            @foreach (string hold in open.HeldFor ?? [])
+            {
+                <p>@T["app.data.held." + hold]</p>
+            }
+            @if (open.State == "received")
+            {
+                <form method="post" class="editor" @formname="keep" @onsubmit="KeepAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="request" value="@open.Id" />
+                    <div class="actions">
+                        <button type="submit">@T["app.data.keep"]</button>
+                    </div>
+                </form>
+            }
+        }
+        else if (!_recent)
+        {
+            @* Asking needs a recent sign-in, as in the app; confirming brings them back here. *@
+            <p>@T["account.delete.confirm_first"]</p>
+            <p><a href="@BrightTime.Web.Auth.StepUp.ConfirmPath("/account/delete")">@T["account.delete.confirm_link"]</a></p>
+        }
+        else
+        {
+            <form method="post" class="editor danger-zone" @formname="delete" @onsubmit="DeleteAsync">
+                <AntiforgeryToken />
+                <div class="field checkbox">
+                    <input id="understood" name="understood" type="checkbox" value="yes" required />
+                    <label for="understood">@T.Format("account.delete.understood", ("days", SubjectRequests.DeleteWaitDays))</label>
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["app.data.delete.mine"]</button>
+                </div>
+            </form>
+        }
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private SubjectRequestView? _open;
+    private bool _recent;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.CanSignIn || User.Identity?.IsAuthenticated != true)
+        {
+            return;
+        }
+
+        // On a post too: the form being answered has to be on the page to receive it.
+        _recent = (await Authorization.AuthorizeAsync(User, BrightTime.Web.Auth.StepUp.Policy)).Succeeded;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() =>
+        _open = (await Get<SubjectRequests>().MineAsync(Actor, HttpContext.RequestAborted))
+            .FirstOrDefault(r => r.Kind == SubjectRequests.Delete && !r.ForChild && r.State is "received" or "in_progress");
+
+    private async Task DeleteAsync()
+    {
+        if (!_recent)
+        {
+            Navigation.NavigateTo(BrightTime.Web.Auth.StepUp.ConfirmPath("/account/delete"));
+            return;
+        }
+
+        if (FormValue("understood") != "yes")
+        {
+            _problem = T["account.delete.not_understood"];
+            return;
+        }
+
+        Result<SubjectRequestView> asked = await Get<AccountDeletions>().AskAsync(Actor, childId: null, HttpContext.RequestAborted);
+        if (!asked.IsSuccess)
+        {
+            _problem = T.Error(asked.Error);
+            await LoadAsync();
+            return;
+        }
+
+        // Every session has ended with the stamp; this one ends now, not at its next check.
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        Navigation.NavigateTo("/account/delete?done=asked");
+    }
+
+    private async Task KeepAsync()
+    {
+        Result kept = Guid.TryParse(FormValue("request"), out Guid id)
+            ? await Get<SubjectRequests>().WithdrawAsync(id, Actor, HttpContext.RequestAborted)
+            : Result.Failure(Error.Validation("subject_request.not_found", "There's no such request."));
+        if (!kept.IsSuccess)
+        {
+            _problem = T.Error(kept.Error);
+            await LoadAsync();
+            return;
+        }
+
+        Navigation.NavigateTo("/account/delete?done=kept");
+    }
+}

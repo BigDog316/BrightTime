@@ -1,10 +1,7 @@
 using System.Security.Claims;
 using BrightTime.Api.Auth;
-using BrightTime.Infrastructure.Privacy;
-using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Identity.Authorization;
 using BrightTime.Modules.Identity.Rights;
-using BrightTime.Modules.Identity.SignIn;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
 
@@ -54,13 +51,11 @@ public static class SubjectRequestEndpoints
 
     private static async Task<IResult> AskAsync(
         SubjectRequestInput body, ClaimsPrincipal user, SubjectRequests requests, SubjectCopies copies,
-        IEnumerable<ISubjectErasure> erasures, TokenSessions sessions, ITenantContext tenant, CancellationToken ct)
+        AccountDeletions deletions, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(copies);
-        ArgumentNullException.ThrowIfNull(erasures);
-        ArgumentNullException.ThrowIfNull(sessions);
-        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(deletions);
         UserId me = Actor(user);
         if (body?.Kind == SubjectRequests.Export)
         {
@@ -72,32 +67,16 @@ public static class SubjectRequestEndpoints
             return ApiProblems.From(Error.Validation("subject_request.kind", "Ask for a copy (export), a correction (correct) or a deletion (delete)."));
         }
 
+        if (body.Kind == SubjectRequests.Delete)
+        {
+            // Holds saved for the asker to see to; their own signs them out everywhere.
+            return Created(await deletions.AskAsync(me, body.ChildId, ct).ConfigureAwait(false));
+        }
+
         Result<UserId> subject = await requests.SubjectForAsync(me, body.ChildId, ct).ConfigureAwait(false);
-        if (!subject.IsSuccess)
-        {
-            return ApiProblems.From(subject.Error);
-        }
-
-        if (body.Kind == SubjectRequests.Correct)
-        {
-            return Created(await requests.AskCorrectionAsync(subject.Value, me, body.Details, ct).ConfigureAwait(false));
-        }
-
-        // What would hold it now, so the asker can see to it in the next 14 days.
-        List<string> holds = [];
-        foreach (ISubjectErasure module in erasures)
-        {
-            holds.AddRange(await module.HoldsAsync(subject.Value, ct).ConfigureAwait(false));
-        }
-
-        Result<SubjectRequestView> asked = await requests.AskDeletionAsync(subject.Value, me, holds, ct).ConfigureAwait(false);
-        if (asked.IsSuccess && subject.Value == me)
-        {
-            // Signed out everywhere; signing in again within the wait is how they keep the account.
-            await sessions.SignOutEverywhereAsync(tenant.TenantId, me, ct).ConfigureAwait(false);
-        }
-
-        return Created(asked);
+        return subject.IsSuccess
+            ? Created(await requests.AskCorrectionAsync(subject.Value, me, body.Details, ct).ConfigureAwait(false))
+            : ApiProblems.From(subject.Error);
     }
 
     private static async Task<IResult> DownloadAsync(Guid requestId, HttpContext http, ClaimsPrincipal user, SubjectRequests requests, CancellationToken ct)

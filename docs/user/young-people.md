@@ -123,6 +123,8 @@ activity and some of its staff, and always says who is in it and that the organi
   in again before then and choose **Keep my account** if you change your mind. Your guardian is
   told, but it's your choice. Some things stay with no name on them, like attendance and messages
   other people got from you. If a safety matter is being looked at, it waits until that's done.
+  You can do the same on the website, on the **Deleting your account** page linked at the bottom
+  of every page.
 
 ## Your portfolio and badges (app)
 

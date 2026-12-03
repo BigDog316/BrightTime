@@ -221,6 +221,11 @@ their profile first, or add another guardian); while you're the last owner or ad
 or while a safety matter is looked at. It's carried out once nothing holds it. If your child of
 13 to 17 deletes their own account, you're told; it's their choice.
 
+You can also delete your account without the app, on the website: the **Deleting your account**
+page, linked at the bottom of every page, says how and what's kept. Sign in there and choose
+**Delete my account**; signing in again later shows the day and **Keep my account**. A child's
+profile is deleted in the app.
+
 Getting a copy, asking for a correction or deleting asks you to sign in again if you signed in a
 while ago.
 

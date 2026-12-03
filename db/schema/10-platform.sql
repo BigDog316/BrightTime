@@ -528,6 +528,42 @@ create table retention_policy (
 -- links they're about.
 
 -- ---------------------------------------------------------------------
+-- Barriers reported from the accessibility statement (D169): anyone, signed in or not, says
+-- where something on the site or app got in their way. No account is recorded; an email address
+-- is kept only if they leave one for a reply, and only until the report is closed.
+-- ---------------------------------------------------------------------
+create table accessibility_report (
+  id             uuid primary key,
+  tenant_id      uuid not null references tenant(id) on delete cascade,
+  received_at    timestamptz not null default now(),
+  page           text,
+  what_happened  text not null,
+  assistive_tech text,
+  contact_email  text,
+  locale         text not null,
+  state          text not null default 'open',
+  closed_at      timestamptz,
+  closed_by      uuid,
+  outcome        text,
+  note           text,
+  constraint ck_accessibility_report_page check (page is null or length(btrim(page)) between 1 and 500),
+  constraint ck_accessibility_report_what check (length(btrim(what_happened)) between 10 and 4000),
+  constraint ck_accessibility_report_tech check (assistive_tech is null or length(btrim(assistive_tech)) between 1 and 200),
+  constraint ck_accessibility_report_contact
+    check (contact_email is null or (length(contact_email) <= 320 and contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$')),
+  constraint ck_accessibility_report_locale check (locale ~ '^[a-z]{2,3}(-[A-Za-z]{2,4})?$'),
+  constraint ck_accessibility_report_state check (state in ('open','closed')),
+  constraint ck_accessibility_report_outcome check (outcome is null or outcome in ('fixed','planned','workaround','not_reproduced','duplicate')),
+  constraint ck_accessibility_report_note check (note is null or length(btrim(note)) between 1 and 2000),
+  -- Closed says by whom, when and how; and the reply address goes with it.
+  constraint ck_accessibility_report_closed
+    check ((state = 'closed') = (closed_at is not null and closed_by is not null and outcome is not null)
+           and (state = 'open' or contact_email is null))
+);
+
+create index ix_accessibility_report_state on accessibility_report (tenant_id, state, received_at desc);
+
+-- ---------------------------------------------------------------------
 -- Public read API clients and widget embeds.
 -- ---------------------------------------------------------------------
 create table api_client (

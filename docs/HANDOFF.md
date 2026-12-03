@@ -8,7 +8,7 @@ server work: D30 to D41; M3 from D42).
 
 ## State
 
-**Where things stand (2026-12-03, through D168).** M1 to M7 are built.
+**Where things stand (2026-12-03, through D169).** M1 to M7 are built.
 - **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
 - **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
 - **M8 is under way:**
@@ -24,10 +24,11 @@ server work: D30 to D41; M3 from D42).
     Ed-Fi sync, read through the district's API Profile (D166), and store readiness: the app's
     declarations held to the app, and deleting an account on the website (D167), and the
     privacy notice and parents' bill of rights, the latter with a live supplement for each
-    district agreement (D168);
-  - left: counsel's review of the notice, rights and terms, the remaining roster providers (files over SFTP), the accessibility audit, the store checklists, and the vendor
+    district agreement (D168), and the accessibility statement with barrier reports and the
+    audit worksheet (D169);
+  - left: counsel's review of the notice, rights and terms, the remaining roster providers (files over SFTP), the manual accessibility audit and screen-reader pass (`docs/accessibility/audit.md`), the store checklists, and the vendor
     pen test (plan/09).
-- **The full suite** is 1685 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 1692 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -607,6 +608,13 @@ Rebuild the compose volume first: the schema and the role permissions changed.
     and a supplement for each connection that's on (`DistrictConnections.InForceAsync`).
   - Linked from every footer, the web consent page and the app's **Account**. All the words are
     drafts for counsel.
+- **Accessibility statement** (D169):
+  - `/accessibility`: WCAG 2.2 AA, partial for now (`AccessibilityStatement` in Platform), how
+    it's checked, what doesn't work well yet, and a form to report a barrier (no account
+    recorded; the public report rate limit).
+  - `platform.accessibility_report`; `/organiser/accessibility` under the new
+    `accessibility.respond` (organisers, platform admins); closing forgets the reply address.
+  - `docs/accessibility/audit.md`: the worksheet for the manual audit.
   - `docs/technical/store-submission.md` has each console's answers. Missing before submission:
     a privacy notice page, an iOS build through Xcode's privacy report, a review account.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
@@ -852,6 +860,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D168 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D162 on 2026-12-02, D163 to D168 on 2026-12-03).
+D169 (the accessibility statement and barrier reports) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

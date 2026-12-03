@@ -7586,6 +7586,101 @@ Tests:
 - `YouthAccountPagesTests`: the consent page links to both.
 - E2E: `/privacy` and `/privacy/student-data` join the public routes.
 
+### D169 — The accessibility statement and barrier reports (**proposed**)
+
+M8 asks for "a full manual audit, screen-reader pass, published conformance statement". The
+audit needs people with assistive technology; the statement and a way to be told about barriers
+don't. Sam chose on 2026-12-03:
+- the accessibility statement as the slice;
+- a claim of **partial** conformance until the manual audit is done;
+- reports of a barrier through a public form into an organisers' queue.
+
+**The statement.** **`/accessibility`** is public, in all six languages, and linked from every
+page's footer and from the app's **Account**. It says:
+- the county wants everyone to be able to use BrightTime;
+- the standard aimed at: WCAG 2.2, level AA;
+- how far the site meets it: partly, for now;
+- the day it was last checked;
+- how it's checked:
+  - axe on every public page, in two browsers, on each change;
+  - the keyboard gate;
+  - six languages, one right to left;
+  - plain English;
+  - tagged PDFs;
+- what doesn't work well yet:
+  - no manual audit yet;
+  - signed-in pages aren't checked by axe;
+  - the app hasn't been through a phone screen reader;
+  - the legal texts are English only.
+
+The claim lives beside the code in `AccessibilityStatement` (Platform): `Standard`, `Level`,
+`Conformance` (`partial` or `full`) and `ReviewedOn`. The words are catalogue drafts, so they're
+held to grade 8 like every other string.
+
+**Reporting a barrier.** A form on the statement asks:
+- what happened (required);
+- where;
+- what they use (optional);
+- an email for a reply (optional).
+
+Anyone may send one, signed in or not. **No account is recorded**, even when someone is signed in,
+and the page says so. Their language is kept, so the reply can be in it. The POST shares the
+public report limit (`Moderation:PublicReportsPerHour`, ten an hour per address, D128).
+
+Reports go in **`platform.accessibility_report`**, under tenant isolation. The checks:
+- what happened is 10 to 4,000 characters;
+- the email looks like one;
+- the outcome is one of five;
+- a closed report says when, by whom and how, and **has no email**.
+
+`BarrierReports` (Platform) receives, lists and closes them. Receiving and closing are audited,
+never with what was written.
+
+**The queue.** **`/organiser/accessibility`**, under a new permission, **`accessibility.respond`**
+(network organisers and platform admins), lists:
+- the open reports, oldest first, each with a `mailto:` link where an address was left;
+- the 50 most recently closed.
+
+Closing records the outcome and a note:
+- fixed;
+- fix planned;
+- helped another way;
+- couldn't find it;
+- already reported.
+
+It also forgets the address, so the organiser replies first. Existing tenants' organiser and
+admin roles need the new claim (runbooks, tenant onboarding).
+
+**The audit worksheet.** `docs/accessibility/audit.md` is for whoever does the audit:
+- what to audit (pages, flows, the app, the PDFs);
+- the screen reader and browser pairs;
+- what the machine checks already cover;
+- each WCAG 2.2 AA criterion, with what's covered and what's for people;
+- what to change afterwards: `ReviewedOn`, `Conformance`, the listed gaps.
+
+**Known gaps.**
+- **The manual audit and screen-reader pass aren't done.** They need people using NVDA, JAWS,
+  VoiceOver and TalkBack. The statement says so.
+- **Nobody is told when a report arrives.** Organisers see it in the queue; an email to them is a
+  follow-up.
+- **The reply is by the organiser's own email,** not sent or recorded by BrightTime.
+- **Closed reports aren't deleted** after any period. What happened stays, with no name or
+  address.
+- An email left on an open report isn't found by a request about one's data (D163), which works
+  by account. It's gone when the report closes.
+
+Tests:
+- `AccessibilityPagesTests`:
+  - the statement read without signing in, with the claim, the date and the gaps, and the
+    footer link;
+  - a report refused when too short, keeping what was typed, then sent, stored with its language
+    and audited;
+  - the organiser's queue with the reply address, a bad outcome refused, closing it, which
+    forgets the address, audits it and moves it to recently closed;
+  - the constraint against a closed report keeping an address;
+  - a provider's admin refused the queue.
+- E2E: `/accessibility` joins the public routes.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

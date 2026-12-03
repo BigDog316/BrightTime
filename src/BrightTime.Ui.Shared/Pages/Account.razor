@@ -24,6 +24,7 @@
 
 @* The privacy notice is on the website (D168); both stores want it reachable from the app. *@
 <p><button type="button" class="link" @onclick="() => Launcher.OpenAsync(Endpoints.Privacy())">@T["privacy.title"]</button></p>
+<p><button type="button" class="link" @onclick="() => Launcher.OpenAsync(Endpoints.Accessibility())">@T["accessibility.title"]</button></p>
 
 @if (Session.Me is not { } me)
 {

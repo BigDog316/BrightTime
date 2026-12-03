@@ -102,6 +102,10 @@
             {
                 <a href="/organiser/incidents">@T["site.nav.incidents"]</a>
             }
+            @if (user.HasPermission(Permissions.Accessibility.Respond))
+            {
+                <a href="/organiser/accessibility">@T["site.nav.accessibility_reports"]</a>
+            }
             @if (user.HasPermission(Permissions.Dashboards.Ecosystem))
             {
                 <a href="/organiser/supply">@T["site.nav.supply"]</a>
@@ -149,6 +153,7 @@
     <p><a href="/showcase">@T["showcase.page.title"]</a></p>
     <p><a href="/terms">@T["app.terms.title"]</a></p>
     <p><a href="/privacy">@T["privacy.title"]</a></p>
+    <p><a href="/accessibility">@T["accessibility.title"]</a></p>
     <p><a href="/account/delete">@T["account.delete.title"]</a></p>
 </footer>
 

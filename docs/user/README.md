@@ -47,6 +47,8 @@ nothing in these guides promises a screen that doesn't exist yet.
 | Children's profiles and consent | The consent email's link | Yes | |
 | Agreeing to the terms of use | Yes | Yes | |
 | The privacy notice, and in New York the parents' bill of rights | Yes | Opens the website | |
+| The accessibility statement, and reporting a barrier | Yes | Opens the website | |
+| **Network organisers:** accessibility reports | Yes | | |
 | A personal feed, interests, your area, reminders, notifications | | Yes | |
 | **Organisations:** profile, sites, staff, listings, import | Yes | | |
 | **Organisations:** forms, eligibility, waivers, applications, fees, attendance, messages, reports | Yes | | |

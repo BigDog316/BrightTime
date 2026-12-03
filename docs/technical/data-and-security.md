@@ -369,6 +369,8 @@ result: an honest caller should be told why.
 - **Signed images and an attested SBOM** wait for a registry and a release pipeline.
 - **Retention periods** (Q4) are open. Deletion on request is built (D164), with the audit log
   kept and the person's id pseudonymised (Q5).
+- **Barrier reports** (D169) keep an email address left for a reply until the report is
+  closed. A request about one's data (D163) works by account, so it doesn't find one.
 - **The privacy notice and the bill of rights are drafts** for counsel (D168), and encrypted
   database disks and backups, which the bill of rights promises, are a deployment item no code
   checks.

@@ -212,6 +212,12 @@ public static class Permissions
         public const string Configure = "district_connection.configure";
     }
 
+    public static class Accessibility
+    {
+        /// <summary>Reading and closing the barriers people report from the accessibility statement (docs/plan/04, D169): the county's network organisers and platform admins.</summary>
+        public const string Respond = "accessibility.respond";
+    }
+
     public static class Incidents
     {
         /// <summary>Recording security incidents, the districts and families to tell, and writing and approving the notices (docs/plan/04, D165): the county's network organisers and platform admins. Whoever wrote a notice can't approve it.</summary>
@@ -382,7 +388,7 @@ public static class Permissions
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
         Census.Load, Transit.Load, Dashboards.Ecosystem, Dashboards.Provider,
-        Research.Request, Research.Approve, Analytics.Refresh, ApiClients.Manage, Districts.Configure, Incidents.Manage,
+        Research.Request, Research.Approve, Analytics.Refresh, ApiClients.Manage, Districts.Configure, Incidents.Manage, Accessibility.Respond,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

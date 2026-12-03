@@ -81,6 +81,8 @@ public static class FinderServices
             services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<PlatformQueries>());
             // The privacy notice and the parents' bill of rights name the county (D168).
             services.AddScoped<BrightTime.Modules.Platform.Tenancy.TenantPrivacy>();
+            // Barriers reported from the accessibility statement (D169).
+            services.AddScoped<BrightTime.Modules.Platform.Accessibility.BarrierReports>();
             services.AddScoped<IListingDetails, SqlListingDetails>();
             services.AddScoped<ICurationQueries, Modules.Opportunities.Curation.CurationQueries>();
 

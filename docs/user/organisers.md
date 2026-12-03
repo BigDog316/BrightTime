@@ -620,6 +620,26 @@ and families involved. The steps in full are in the
 The districts have duties of their own under Part 121, such as telling parents; the county's
 notice to families doesn't replace theirs.
 
+## Accessibility reports
+
+Anyone can tell the county about a barrier from the **Accessibility** page, linked at the bottom
+of every page. It might be something a screen reader can't read or a button a keyboard can't
+reach. **Accessibility reports** lists the open ones, oldest first, with:
+- what happened and where;
+- what they use, such as a screen reader or zoom;
+- their language;
+- an address to reply to, if they left one.
+
+Nothing says who sent it, even if they were signed in.
+
+1. **Reply first**, from your own email, if they left an address. BrightTime doesn't send the
+   reply.
+2. **Close it**, saying what came of it: fixed, fix planned, helped them another way, couldn't
+   find the problem, or already reported. Add a note if it helps. Closing deletes their address.
+
+Nobody is emailed when a report arrives, so look at the list regularly. The last 50 closed
+reports are under it.
+
 ## Requests about people's data
 
 **Requests about people's data** (`/organiser/subject-requests`) is for network organisers and

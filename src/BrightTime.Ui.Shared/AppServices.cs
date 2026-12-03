@@ -31,6 +31,9 @@ public sealed record AppEndpoints(Uri ApiBase, Uri SiteBase)
     /// <summary>The privacy notice on the website (D168), which the stores and the app link to.</summary>
     public Uri Privacy() => new(SiteBase, "/privacy");
 
+    /// <summary>The accessibility statement, where a barrier can be reported (D169).</summary>
+    public Uri Accessibility() => new(SiteBase, "/accessibility");
+
     /// <summary>A listing's web page, for sharing with someone who has no app.</summary>
     public Uri Listing(string slug) => new(SiteBase, $"/listings/{Uri.EscapeDataString(slug)}");
 

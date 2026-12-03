@@ -54,4 +54,4 @@ python tools/docs-pdf/build.py . docs/pdf
   the milestone reports.
 - [HANDOFF.md](HANDOFF.md): where the work stands, and setting up a development machine.
 - [seed.md](seed.md) and [import.md](import.md): the Kettle County seed, and importing listings.
-- [accessibility/](accessibility/): the keyboard-only pass.
+- [accessibility/](accessibility/): the keyboard-only pass, and the worksheet for the manual audit.

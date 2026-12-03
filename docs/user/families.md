@@ -412,3 +412,11 @@ The whole **Privacy notice** is on the website, linked at the bottom of every pa
 New York, the **Parents' bill of rights for student data** is linked from it too. It lists your
 rights, and every school district that shares data with BrightTime: what for, what it sends, and
 for how long.
+
+## Accessibility
+
+The **Accessibility** page, at the bottom of every page and under **Account** in the app, says
+how well BrightTime works with a screen reader, a keyboard, voice control or zoom. It also says
+what doesn't work well yet. If something gets in your way, tell the county on that page. You
+don't need to sign in, and it doesn't record who you are. Leave an email address if you'd like a
+reply.

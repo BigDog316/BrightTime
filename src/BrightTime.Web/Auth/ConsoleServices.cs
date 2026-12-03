@@ -74,6 +74,9 @@ public static class ConsoleServices
     /// <summary>The register of security incidents (D165): the county's network organisers and platform admins.</summary>
     public const string IncidentsPolicy = "console.incidents";
 
+    /// <summary>Barriers reported from the accessibility statement (D169): the county's network organisers and platform admins.</summary>
+    public const string AccessibilityPolicy = "console.accessibility";
+
     private const string AuthDataSourceKey = "auth";
 
     /// <summary>How long a cookie's claims are trusted before they are rebuilt from the database.</summary>
@@ -140,6 +143,7 @@ public static class ConsoleServices
             .AddPolicy(DistrictsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Districts.Configure)))
             .AddPolicy(SubjectRequestsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.SubjectRequests.Fulfil)))
             .AddPolicy(IncidentsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Incidents.Manage)))
+            .AddPolicy(AccessibilityPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Accessibility.Respond)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))
@@ -226,7 +230,8 @@ public static class ConsoleServices
         int perMinute = Math.Max(1, auth.SignInAttemptsPerMinute);
 
         // D128: a report from a public page (the showcase, a shown portfolio) is open to anyone, so
-        // it's limited per address too, over an hour.
+        // it's limited per address too, over an hour. A barrier reported from the accessibility
+        // statement (D169) shares the limit.
         int reportsPerHour = Math.Max(1, configuration.GetValue("Moderation:PublicReportsPerHour", 10));
 
         // D140: a resident's answer to a public survey, by anyone, per address over an hour: enough
@@ -376,7 +381,8 @@ public static class ConsoleServices
 
     /// <summary>The public pages whose only form is a report (D128).</summary>
     private static bool IsPublicReportPath(PathString path) =>
-        path.Equals("/showcase", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/portfolios", StringComparison.OrdinalIgnoreCase);
+        path.Equals("/showcase", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/portfolios", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/accessibility", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<bool> IsValidPostAsync(HttpContext http, IAntiforgery antiforgery)
     {

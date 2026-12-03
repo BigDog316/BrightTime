@@ -1,0 +1,142 @@
+@page "/organiser/accessibility"
+@using BrightTime.Modules.Platform.Accessibility
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.AccessibilityPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Barriers reported from the accessibility statement (D169), for the county's organisers: the
+    open ones, oldest first, each with the address to reply to if one was left; then the most
+    recently closed. Closing records what came of it and forgets the address.
+*@
+<PageTitle>@T["accessibility.queue.title"] · BrightTime</PageTitle>
+
+<h1>@T["accessibility.queue.title"]</h1>
+<p class="hint">@T["accessibility.queue.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (Done == "closed")
+    {
+        <p class="notice success" role="status">@T["accessibility.queue.closed_done"]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    IReadOnlyList<BarrierReportView> open = [.. _reports.Where(r => r.IsOpen)];
+    @if (open.Count == 0)
+    {
+        <p>@T["accessibility.queue.none"]</p>
+    }
+    @foreach (BarrierReportView r in open)
+    {
+        string id = r.Id.ToString("N");
+        <section aria-labelledby="@($"report-{id}")">
+            <h2 id="@($"report-{id}")">@T.Format("accessibility.queue.received", ("date", T.DateTime(r.ReceivedAt)))</h2>
+            <dl>
+                <dt>@T["accessibility.queue.what"]</dt>
+                <dd dir="auto" class="brief">@r.WhatHappened</dd>
+                <dt>@T["accessibility.queue.page"]</dt>
+                <dd dir="auto">@(r.Page ?? "-")</dd>
+                <dt>@T["accessibility.queue.tech"]</dt>
+                <dd dir="auto">@(r.AssistiveTech ?? "-")</dd>
+                <dt>@T["accessibility.queue.language"]</dt>
+                <dd>@T["language." + r.Locale]</dd>
+                <dt>@T["accessibility.queue.contact"]</dt>
+                <dd>
+                    @if (r.ContactEmail is { } email)
+                    {
+                        <a href="@($"mailto:{email}")">@email</a>
+                    }
+                    else
+                    {
+                        @T["accessibility.queue.no_contact"]
+                    }
+                </dd>
+            </dl>
+            <form method="post" class="editor" @formname="@($"close-{id}")" @onsubmit="() => CloseAsync(r.Id)">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label for="@($"outcome-{id}")">@T["accessibility.queue.outcome"]</label>
+                    <select id="@($"outcome-{id}")" name="outcome" required>
+                        @foreach (string outcome in BarrierOutcomes.All)
+                        {
+                            <option value="@outcome">@T["accessibility.outcome." + outcome]</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="@($"note-{id}")">@T["accessibility.queue.note"]</label>
+                    <textarea id="@($"note-{id}")" name="note" rows="2" maxlength="@BarrierReports.MaxNote" dir="auto"></textarea>
+                </div>
+                <div class="actions">
+                    <button type="submit">@T["accessibility.queue.close"]</button>
+                </div>
+            </form>
+        </section>
+    }
+
+    IReadOnlyList<BarrierReportView> closed = [.. _reports.Where(r => !r.IsOpen)];
+    @if (closed.Count > 0)
+    {
+        <h2>@T["accessibility.queue.closed_heading"]</h2>
+        <table>
+            <caption class="visually-hidden">@T["accessibility.queue.closed_heading"]</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@T["accessibility.queue.what"]</th>
+                    <th scope="col">@T["accessibility.queue.outcome"]</th>
+                    <th scope="col">@T["accessibility.queue.note"]</th>
+                    <th scope="col">@T["accessibility.queue.closed_on"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (BarrierReportView r in closed)
+                {
+                    <tr>
+                        <td dir="auto">@r.WhatHappened</td>
+                        <td>@T["accessibility.outcome." + r.Outcome]</td>
+                        <td dir="auto">@(r.Note ?? "-")</td>
+                        <td>@(r.ClosedAt is { } at ? T.DateShort(at) : "-")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IReadOnlyList<BarrierReportView> _reports = [];
+    private string? _problem;
+
+    // Loaded on a post too: each close form must be rendered for its handler to run.
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _reports = await Get<BarrierReports>().ListAsync(HttpContext.RequestAborted);
+        }
+    }
+
+    private async Task CloseAsync(Guid id)
+    {
+        Result closed = await Get<BarrierReports>().CloseAsync(id, FormValue("outcome"), FormValue("note"), Actor, HttpContext.RequestAborted);
+        if (closed.IsSuccess)
+        {
+            Navigation.NavigateTo("/organiser/accessibility?done=closed");
+            return;
+        }
+
+        _problem = T.Error(closed.Error!);
+    }
+}

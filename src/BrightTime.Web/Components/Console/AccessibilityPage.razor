@@ -1,0 +1,116 @@
+@page "/accessibility"
+@using BrightTime.Modules.Platform.Accessibility
+@using BrightTime.SharedKernel.Primitives
+@inherits ConsoleComponent
+
+@* The accessibility statement (D169), for anyone: the standard aimed at and how far the site
+   meets it, how it's checked, what's known not to work well yet, and a form to report a barrier.
+   A report records no account, even when someone is signed in; the host limits how often an
+   address may send one. *@
+
+<PageTitle>@T["accessibility.title"] · BrightTime</PageTitle>
+
+<h1>@T["accessibility.title"]</h1>
+
+@if (Sent == "1")
+{
+    <p class="notice success" role="status">@T["accessibility.report.sent"]</p>
+}
+
+<p>@T.Format("accessibility.intro", ("name", _name))</p>
+<p>@T.Format("accessibility.standard", ("standard", AccessibilityStatement.Standard), ("level", AccessibilityStatement.Level))</p>
+<p>@T["accessibility.status." + AccessibilityStatement.Conformance]</p>
+<p class="note">@T.Format("accessibility.reviewed", ("date", T.DateShort(AccessibilityStatement.ReviewedOn)))</p>
+
+<h2>@T["accessibility.checks.heading"]</h2>
+<ul>
+    <li>@T["accessibility.checks.automated"]</li>
+    <li>@T["accessibility.checks.keyboard"]</li>
+    <li>@T["accessibility.checks.languages"]</li>
+    <li>@T["accessibility.checks.reading"]</li>
+    <li>@T["accessibility.checks.pdf"]</li>
+</ul>
+
+<h2>@T["accessibility.gaps.heading"]</h2>
+<ul>
+    <li>@T["accessibility.gaps.audit"]</li>
+    <li>@T["accessibility.gaps.signed_in"]</li>
+    <li>@T["accessibility.gaps.app"]</li>
+    <li>@T["accessibility.gaps.english"]</li>
+</ul>
+
+<h2 id="report-heading">@T["accessibility.report.heading"]</h2>
+<p>@T["accessibility.report.intro"]</p>
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert" id="report-error">@_problem</p>
+    }
+    <form method="post" class="editor" @formname="barrier" @onsubmit="ReportAsync" aria-labelledby="report-heading">
+        <AntiforgeryToken />
+        <div class="field">
+            <label for="barrier-what">@T["accessibility.report.what"]</label>
+            <textarea id="barrier-what" name="what" rows="5" required minlength="10" maxlength="@BarrierReports.MaxWhat" dir="auto"
+                      aria-describedby="@(_problem is null ? null : "report-error")">@_what</textarea>
+        </div>
+        <div class="field">
+            <label for="barrier-page">@T["accessibility.report.page"]</label>
+            <input id="barrier-page" name="page" type="text" maxlength="@BarrierReports.MaxPage" dir="auto" value="@_page" aria-describedby="barrier-page-hint" />
+            <p id="barrier-page-hint" class="hint">@T["accessibility.report.page_hint"]</p>
+        </div>
+        <div class="field">
+            <label for="barrier-tech">@T["accessibility.report.tech"]</label>
+            <input id="barrier-tech" name="tech" type="text" maxlength="@BarrierReports.MaxTech" dir="auto" value="@_tech" aria-describedby="barrier-tech-hint" />
+            <p id="barrier-tech-hint" class="hint">@T["accessibility.report.tech_hint"]</p>
+        </div>
+        <div class="field">
+            <label for="barrier-contact">@T["accessibility.report.contact"]</label>
+            <input id="barrier-contact" name="contact" type="email" autocomplete="email" maxlength="320" value="@_contact" aria-describedby="barrier-contact-hint" />
+            <p id="barrier-contact-hint" class="hint">@T["accessibility.report.contact_hint"]</p>
+        </div>
+        <p class="hint">@T["accessibility.report.no_account"]</p>
+        <div class="actions">
+            <button type="submit">@T["accessibility.report.send"]</button>
+        </div>
+    </form>
+}
+
+<ul>
+    <li><a href="/privacy">@T["privacy.title"]</a></li>
+    <li><a href="/terms">@T["app.terms.title"]</a></li>
+</ul>
+
+@code {
+    [SupplyParameterFromQuery(Name = "sent")] public string? Sent { get; set; }
+
+    private string _name = "BrightTime";
+    private string? _problem;
+    private string? _what;
+    private string? _page;
+    private string? _tech;
+    private string? _contact;
+
+    protected override void OnInitialized() =>
+        _name = Get<BrightTime.Hosting.Tenancy.SiteContext>().Site?.DisplayName ?? "BrightTime";
+
+    private async Task ReportAsync()
+    {
+        _what = FormValue("what");
+        _page = FormValue("page");
+        _tech = FormValue("tech");
+        _contact = FormValue("contact");
+        Result<Guid> received = await Get<BarrierReports>().ReceiveAsync(new BarrierInput(_page, _what, _tech, _contact), T.Locale.Code, HttpContext.RequestAborted);
+        if (!received.IsSuccess)
+        {
+            _problem = T.Error(received.Error!);
+            return;
+        }
+
+        Navigation.NavigateTo("/accessibility?sent=1");
+    }
+}

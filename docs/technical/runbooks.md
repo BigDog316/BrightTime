@@ -192,8 +192,8 @@ There's no provisioning screen yet. A tenant is a set of rows, written as the se
    Census bands and the transit timetable are loaded later in the console (D141, D142).
 5. **Roles:** `identity.app_role` and `identity.app_role_claim`, one role for each in
    `BrightTimeRoles`, with its permissions, as `SeedWriter` writes them. Permissions are read from
-   these rows. So when a release adds a permission, as D165 adds `incident.manage`, every
-   existing tenant's roles need the new claim.
+   these rows. So when a release adds a permission, as D165 adds `incident.manage` and D169
+   `accessibility.respond`, every existing tenant's roles need the new claim.
 6. **The first organisers:** at least **two** network organisers. Several things need a second
    person:
    - switching a district connection on;

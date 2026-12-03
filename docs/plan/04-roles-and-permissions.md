@@ -196,6 +196,7 @@ network organisers only.
 | `taxonomy.manage` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
 | `district_connection.configure` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |
 | `incident.manage` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |
+| `accessibility.respond` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |
 | `api_clients.manage` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |
 | `audit.read` | — | ◐ own | — | ◐ children | — | ◐ org | — | ● | ● | — | — | — | ● |
 | `subject_request.fulfil` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |

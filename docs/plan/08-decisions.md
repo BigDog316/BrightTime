@@ -6911,7 +6911,7 @@ scopes asked for, and a field sent unasked dropped; a missing secret and a 401 f
 and changing nothing; asking books one job and needs a ready connection that's on; grades,
 name folding, credentials and the nightly time), `DistrictApiTests` and `DistrictsConsoleTests`.
 
-### D161 — Roster retention: what a district filled in is taken back, and students are forgotten (**proposed**)
+### D161 — Roster retention: what a district filled in is taken back, and students are forgotten (**accepted 2026-12-02**)
 
 D160 kept what it learned with no end: every matched student stayed remembered, and the grades
 and schools it filled in stayed whatever happened to the agreement. Education Law 2-d wants a

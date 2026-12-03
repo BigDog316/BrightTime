@@ -7586,7 +7586,7 @@ Tests:
 - `YouthAccountPagesTests`: the consent page links to both.
 - E2E: `/privacy` and `/privacy/student-data` join the public routes.
 
-### D169 — The accessibility statement and barrier reports (**proposed**)
+### D169 — The accessibility statement and barrier reports (**accepted 2026-12-03**)
 
 M8 asks for "a full manual audit, screen-reader pass, published conformance statement". The
 audit needs people with assistive technology; the statement and a way to be told about barriers

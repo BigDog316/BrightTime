@@ -7244,7 +7244,7 @@ day, the holds, keep while it can be kept).
 
 *Q5 answered 2026-12-03 and built here: pseudonymise, keep.*
 
-### D165 — Security incidents: a register, the seven-day clock, notices four-eyed; runbooks (**proposed**)
+### D165 — Security incidents: a register, the seven-day clock, notices four-eyed; runbooks (**accepted 2026-12-03**)
 
 M8 asks for breach notification within Part 121's seven days and four runbooks. Sam chose on
 2026-12-03:

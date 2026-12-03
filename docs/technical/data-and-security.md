@@ -226,11 +226,15 @@ location, payment and USB, and HSTS outside Development (D153).
 
 ## District data
 
-District data comes in only through a connection that's on (D158), and only from OneRoster so
-far (D160).
+District data comes in only through a connection that's on (D158), and only from OneRoster
+(D160) or Ed-Fi (D166).
 - A **district connection** names the fields it may read, from a fixed list of nine
-  (`ck_district_data_elements`). The sync asks for only those (`fields=`); anything else a
-  district sends is named in the run and dropped.
+  (`ck_district_data_elements`). The OneRoster sync asks for only those (`fields=`). Ed-Fi can't
+  select fields, so an Ed-Fi connection must name the district's **API Profile**
+  (`ck_district_api_profile`), and every read asks for that profile's media type, which the
+  district has limited to the agreed fields. Either way, anything else a district sends is named
+  in the run and dropped. A change of profile is a change of terms and switches the connection
+  off.
 - It can't be switched on without a current **data-sharing agreement** (reference, signed day,
   run-out day), a purpose and fields (`ck_district_enabled_needs_dpa`), or by whoever last
   changed it (`ck_district_enabled_by_another`). A change while on switches it off.
@@ -242,7 +246,9 @@ far (D160).
 - Its address can't carry a user name or password. Its credentials are in the vault, named by
   `credential_ref`, which can only be a name (`ck_district_credential_ref`).
 - **Matching** never creates anything. A student is matched only to a young person their family
-  added, in a household of a guardian whose **confirmed** account email the district lists, by
+  added, in a household of a guardian whose **confirmed** account email the district lists (for
+  Ed-Fi, only a legal guardian or a mother, father, parent or guardian; never an emergency
+  contact), by
   name and day of birth if given. An unconfirmed address, or a household contact's phone, could
   be anyone's, so neither is used; otherwise typing a guardian's email and a child's name would
   reveal the child's school. Two fits are ambiguous and neither is used.

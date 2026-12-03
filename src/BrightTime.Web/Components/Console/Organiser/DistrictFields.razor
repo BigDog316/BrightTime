@@ -1,4 +1,4 @@
-@* What an organiser writes about a district connection (D158): where the data would come from, the district, the agreement, the purpose and the fields; for OneRoster, the vault name of its credentials (D160); and who at the district is told of a breach (D165). *@
+@* What an organiser writes about a district connection (D158): where the data would come from, the district, the agreement, the purpose and the fields; for OneRoster and Ed-Fi, the vault name of its credentials (D160); for Ed-Fi, the API Profile it reads through (D166); and who at the district is told of a breach (D165). *@
 @using System.Globalization
 @using BrightTime.Modules.Integrations.Districts
 @using BrightTime.Modules.Platform.Contracts
@@ -37,6 +37,12 @@
     <input id="@($"{Prefix}-credential")" name="@($"{Prefix}-credential")" type="text" maxlength="@DistrictConnections.MaxCredentialRef" dir="ltr"
            autocomplete="off" spellcheck="false" value="@Connection?.CredentialRef" aria-describedby="@($"{Prefix}-credential-hint")" />
     <p id="@($"{Prefix}-credential-hint")" class="hint">@T["districts.field.credential_hint"]</p>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-profile")">@T["districts.field.profile"]</label>
+    <input id="@($"{Prefix}-profile")" name="@($"{Prefix}-profile")" type="text" maxlength="@DistrictConnections.MaxApiProfile" dir="ltr"
+           autocomplete="off" spellcheck="false" value="@Connection?.ApiProfile" aria-describedby="@($"{Prefix}-profile-hint")" />
+    <p id="@($"{Prefix}-profile-hint")" class="hint">@T["districts.field.profile_hint"]</p>
 </div>
 <div class="field">
     <label for="@($"{Prefix}-purpose")">@T["districts.field.purpose"]</label>

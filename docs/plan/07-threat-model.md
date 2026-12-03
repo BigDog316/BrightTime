@@ -309,6 +309,12 @@ widen our collection. District identifiers are stored only as keyed hashes
 (`ck_district_enabled_needs_contact`), so a breach always has someone at the district to tell; the
 incident register keeps the Part 121 clock for each district involved.
 
+*Built (D166):* Ed-Fi has no field selection, so an Ed-Fi connection can't sync without naming
+the district's API Profile (`ck_district_api_profile`), and every read asks for the profile's
+media type: the district's server, not only ours, limits what's sent. What still arrives beyond
+what's used is named in `fields_dropped`. Only legal guardians or parents match, never an
+emergency contact.
+
 ### T19 — Media as a malware or CSAM vector
 **Controls:** uploads are quarantined until `scan_state='clean'`; nothing
 unscanned is servable; content-type sniffed server-side, not trusted from the

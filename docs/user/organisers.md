@@ -442,9 +442,9 @@ A widget puts the county's programs on a partner's own page: **Widgets** makes t
 ## District connections
 
 A district connection is where a school district's student records come from, and the
-data-sharing agreement that allows it. A OneRoster connection that's on reads the district's
-roster each night, to fill in grade and school for young people their families have already
-added. The other kinds don't read anything yet.
+data-sharing agreement that allows it. A OneRoster or Ed-Fi connection that's on reads the
+district's roster each night, to fill in grade and school for young people their families have
+already added. The other kinds don't read anything yet.
 
 - **For the county**: district connections are off until someone who may change the county's
   settings turns them on. Leave them off until a district integration is planned. While they're
@@ -473,6 +473,14 @@ added. The other kinds don't read anything yet.
   type the secret itself into the page), and among its fields the student ID, first name, last
   name and a parent or guardian's email. The page lists what's missing. Once it's on, it syncs
   each night at half past four, and **Sync now** asks for one straight away.
+- **Syncing an Ed-Fi connection** needs the same, and also the name of the district's **API
+  Profile** for BrightTime. Ed-Fi can't be asked for only some fields, so the district sets up a
+  profile that shows only the fields the agreement covers, and the sync reads through it. Ask the
+  district's Ed-Fi administrator to make one and give it to the county's client. The address is
+  the API's data address, ending `/data/v3` (and the school year, if the district uses one).
+  Changing the profile is a change of terms: if the connection was on, it switches off until
+  someone else switches it on. Only a student's legal guardians, or those the district lists as
+  mother, father, parent or guardian, are used to find them; an emergency contact never is.
 - **What a sync does**: each student is looked for among the young people families have added,
   through a parent or guardian whose confirmed email the district lists, by name (and day of
   birth, if the agreement allows it). When exactly one fits, their grade and school are filled in
@@ -483,7 +491,9 @@ added. The other kinds don't read anything yet.
   fit, and not active, and how many young people were updated. If the district sent fields that
   weren't asked for, they're named: they were dropped, and it's worth telling the district. If a
   sync stopped, it shows a code, and nothing was changed: `oneroster.token` or
-  `oneroster.http_401` usually means the credentials are wrong or revoked.
+  `oneroster.http_401` (`edfi.token`, `edfi.http_401` for Ed-Fi) usually means the credentials
+  are wrong or revoked, and `edfi.profile` that the district hasn't set up the profile, or
+  hasn't given it to the county's client.
 - **What a connection keeps**: the young people it has matched (by a scrambled form of the
   district's ID, never the ID itself), and for each grade or school it filled in, what the family
   had entered before. A young person it hasn't matched for 30 days is forgotten, and if the

@@ -16,7 +16,7 @@
     data-sharing agreement that allows it. Off for the county until an organiser who may change
     feature flags turns them on. A connection is made switched off; switching it on needs a
     current agreement, a purpose and the fields, and someone other than whoever last changed it.
-    A OneRoster connection that's on syncs each night and when asked (D160); its last run is shown
+    A OneRoster or Ed-Fi connection that's on syncs each night and when asked (D160, D166); its last run is shown
     as counts, never as the students it read. One that's off can have everything it holds about
     students removed (D161). School sign-in has its own switch (D162): signing in with a school's
     provider, Clever or ClassLink, configured for the deployment.
@@ -109,6 +109,11 @@ else
                     <dt>@T["districts.field.credential"]</dt>
                     <dd><span dir="ltr">@credential</span></dd>
                 }
+                @if (c.ApiProfile is { } apiProfile)
+                {
+                    <dt>@T["districts.field.profile"]</dt>
+                    <dd><span dir="ltr">@apiProfile</span></dd>
+                }
                 <dt>@T["districts.field.purpose"]</dt>
                 <dd class="pre-line" dir="auto">@(c.Purpose ?? T["districts.not_given"].ToString())</dd>
                 <dt>@T["districts.field.elements"]</dt>
@@ -141,7 +146,7 @@ else
                     }
                 </ul>
             }
-            @if (c.Provider == DistrictProviders.OneRoster)
+            @if (DistrictProviders.Syncs(c.Provider))
             {
                 <section aria-labelledby="@($"sync-{id}")">
                     <h4 id="@($"sync-{id}")">@T["districts.sync.heading"]</h4>
@@ -281,7 +286,7 @@ else
         _today = store.Today;
         _connections = await store.ListAsync();
         _lastRuns = [];
-        foreach (DistrictConnectionView c in _connections.Where(c => c.Provider == DistrictProviders.OneRoster))
+        foreach (DistrictConnectionView c in _connections.Where(c => DistrictProviders.Syncs(c.Provider)))
         {
             if ((await store.RunsAsync(c.Id, 1)) is [var last, ..])
             {
@@ -323,7 +328,8 @@ else
             Day(form[prefix + "-expires"].ToString()),
             form[prefix + "-credential"].ToString(),
             form[prefix + "-contact-name"].ToString(),
-            form[prefix + "-contact-email"].ToString());
+            form[prefix + "-contact-email"].ToString(),
+            form[prefix + "-profile"].ToString());
     }
 
     private string Count(int n) => T.Number(n);

@@ -12,6 +12,7 @@ using BrightTime.Modules.Enrollment.Persistence;
 using BrightTime.Modules.Identity.Contracts;
 using BrightTime.Modules.Identity.Persistence;
 using BrightTime.Modules.Integrations.Districts;
+using BrightTime.Modules.Integrations.EdFi;
 using BrightTime.Modules.Integrations.OneRoster;
 using BrightTime.Modules.Integrations.Persistence;
 using BrightTime.SharedKernel.Ids;
@@ -35,7 +36,7 @@ namespace BrightTime.IntegrationTests;
 /// where the district's is still there.
 /// </summary>
 [Collection(nameof(DatabaseCollection))]
-public sealed class RosterSyncTests(DatabaseFixture database)
+public sealed partial class RosterSyncTests(DatabaseFixture database)
 {
     private const string Secret = """{"client_id": "brighttime", "client_secret": "not-a-real-secret", "token_url": "https://auth.kcsd.example.org/token"}""";
 
@@ -417,7 +418,9 @@ public sealed class RosterSyncTests(DatabaseFixture database)
         Guid Tenant, Guid Connection, Guid Organiser, Guid MiddleSchool, Guid Jose, Guid Ana,
         string MotherEmail, string UnconfirmedEmail, string TwinsEmail);
 
-    private async Task<World> SeedAsync(IReadOnlyList<string> elements)
+    private async Task<World> SeedAsync(
+        IReadOnlyList<string> elements, string provider = DistrictProviders.OneRoster, string? apiProfile = null,
+        string address = "https://roster.kcsd.example.org/ims/oneroster/rostering/v1p2")
     {
         Guid tenant = UuidV7.NewId();
         Guid district = UuidV7.NewId();
@@ -451,14 +454,15 @@ public sealed class RosterSyncTests(DatabaseFixture database)
               (@ms, @t, @d, 'Kettle Middle School', '360000000001'), (@hs, @t, @d, 'Kettle High School', null);
             insert into integration.district_connection (id, tenant_id, district_id, provider, display_name, base_url, purpose, data_elements,
                                                          dpa_reference, dpa_signed_on, dpa_expires_on, credential_ref, is_enabled, enabled_at, enabled_by,
-                                                         created_by, updated_by, privacy_contact_name, privacy_contact_email)
-            values (@c, @t, @d, 'oneroster', 'Kettle Central rosters', 'https://roster.kcsd.example.org/ims/oneroster/rostering/v1p2',
+                                                         created_by, updated_by, privacy_contact_name, privacy_contact_email, api_profile)
+            values (@c, @t, @d, @provider, 'Kettle Central rosters', @address,
                     'Matching enrolled students to the county''s free after-school places by school and grade.', @el,
                     'KCSD-DPA-2026-04', current_date - 30, current_date + 300, 'kcsd.oneroster', true, now(), @o, @other, @other,
-                    'Pat Reyes', 'privacy@kcsd.example.org');
+                    'Pat Reyes', 'privacy@kcsd.example.org', @profile);
             insert into platform.feature_flag (tenant_id, key, is_enabled) values (@t, 'integrations.district_connections', true);
             """,
-            [("t", tenant), ("d", district), ("ms", middle), ("hs", high), ("c", connectionId), ("el", elements.ToArray()), ("o", organiser), ("other", other)]);
+            [("t", tenant), ("d", district), ("ms", middle), ("hs", high), ("c", connectionId), ("el", elements.ToArray()), ("o", organiser), ("other", other),
+             ("provider", provider), ("address", address), ("profile", (object?)apiProfile ?? DBNull.Value)]);
 
         // María's household: José (grade 6, no school yet) and Ana; Lee's, whose mother never confirmed her address;
         // the Chens', with two young people called Kim.
@@ -528,7 +532,7 @@ public sealed class RosterSyncTests(DatabaseFixture database)
     private static ServiceProvider Keys(bool withSecret) =>
         new ServiceCollection().AddFieldEncryption(Configuration(withSecret), development: false).BuildServiceProvider();
 
-    private ServiceProvider Worker(Guid tenant, FakeDistrict district, bool withSecret, IClock? clock = null) =>
+    private ServiceProvider Worker(Guid tenant, HttpMessageHandler district, bool withSecret, IClock? clock = null) =>
         TestHost.Worker(Cs, "roster-" + tenant.ToString("N")[..8], services =>
         {
             string jobs = TestHost.As(Cs, TestHost.JobsLogin);
@@ -548,6 +552,8 @@ public sealed class RosterSyncTests(DatabaseFixture database)
             services.AddScoped<IRosterMatching, RosterMatching>();
             services.AddScoped<DistrictConnections>();
             services.AddScoped(_ => new OneRosterClient(new HttpClient(district, disposeHandler: false)));
+            services.AddScoped(_ => new EdFiClient(new HttpClient(district, disposeHandler: false)));
+            services.AddScoped<EdFiRoster>();
             services.AddScoped<RosterSync>();
             services.AddScoped<DistrictDataRetention>();
             services.AddScoped<DistrictAgreementSweepHandler>();

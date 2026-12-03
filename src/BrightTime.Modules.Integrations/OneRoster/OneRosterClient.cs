@@ -14,26 +14,35 @@ namespace BrightTime.Modules.Integrations.OneRoster;
 public sealed record OneRosterCredentials(string ClientId, string ClientSecret, Uri TokenUrl)
 {
     /// <summary>Reads the vault's text; anything missing or not https is refused.</summary>
-    public static OneRosterCredentials Parse(string secret)
+    public static OneRosterCredentials Parse(string secret) =>
+        TryParse(secret) ?? throw new OneRosterException(OneRosterErrors.Credentials);
+
+    /// <summary>
+    /// Reads the vault's text, or null when anything is missing or not https. An Ed-Fi connection's
+    /// credentials are kept the same way (D166).
+    /// </summary>
+    public static OneRosterCredentials? TryParse(string secret)
     {
         try
         {
             using JsonDocument doc = JsonDocument.Parse(secret);
             JsonElement root = doc.RootElement;
-            string? id = root.TryGetProperty("client_id", out JsonElement i) ? i.GetString() : null;
-            string? key = root.TryGetProperty("client_secret", out JsonElement s) ? s.GetString() : null;
-            string? url = root.TryGetProperty("token_url", out JsonElement u) ? u.GetString() : null;
-            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(key)
-                || !Uri.TryCreate(url, UriKind.Absolute, out Uri? token) || token.Scheme != Uri.UriSchemeHttps)
+            if (root.ValueKind != JsonValueKind.Object)
             {
-                throw new OneRosterException(OneRosterErrors.Credentials);
+                return null;
             }
 
-            return new OneRosterCredentials(id, key, token);
+            string? id = root.TryGetProperty("client_id", out JsonElement i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
+            string? key = root.TryGetProperty("client_secret", out JsonElement s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+            string? url = root.TryGetProperty("token_url", out JsonElement u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+            return string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(key)
+                   || !Uri.TryCreate(url, UriKind.Absolute, out Uri? token) || token.Scheme != Uri.UriSchemeHttps
+                ? null
+                : new OneRosterCredentials(id, key, token);
         }
         catch (JsonException)
         {
-            throw new OneRosterException(OneRosterErrors.Credentials);
+            return null;
         }
     }
 }

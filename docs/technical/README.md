@@ -1,7 +1,7 @@
 # Technical documentation
 
-How BrightTime is built and run, as of D165 (2026-12-03). This set describes the system as it is.
-For why it is that way, follow the decision numbers (D1 to D165) into
+How BrightTime is built and run, as of D166 (2026-12-03). This set describes the system as it is.
+For why it is that way, follow the decision numbers (D1 to D166) into
 [plan/08-decisions.md](../plan/08-decisions.md). For the plan as approved, see
 [plan/](../plan/README.md).
 
@@ -39,5 +39,5 @@ keeps every youth-record table closed to a request with no signed-in actor. The 
 | Moderation: screening what people write (D117, D118), held messages and reports (D114 to D116, D121), muting and suspending (D119), media scanning (D123); spaces and posts (D120); challenges, feedback and rubrics (D122, D125); the showcase (D124, D126 to D128) | Server, consoles and the app | M5 |
 | Workforce: mentors and availability (D129), training (D130) and training badges (D135), the gig board (D131) and assignments (D132), hours (D133), the curriculum library (D134), notices (D136) | Server and consoles | M6 |
 | Landscape and analytics: the asset inventory (D137) and field collection in the app (D138, D139), surveys (D140), supply against need (D141), transit reach (D142), desert scores (D143); the ecosystem, provider and family dashboards (D144, D145, D147, D148); research exports (D146) | Server, consoles and the app | M7 |
-| Integrations and hardening: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151), security headers and CSP (D153), backups and the restore drill (D154), load testing and registration admission (D155), one pool per connection string (D156), supply-chain scanning (D157), district connections and their agreements (D158), key rotation (D159), the OneRoster sync (D160), roster retention (D161), school sign-in (D162), requests about one's data (D163), deleting an account (D164), security incidents and the runbooks (D165) | Server, consoles and CI | M8, under way |
+| Integrations and hardening: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151), security headers and CSP (D153), backups and the restore drill (D154), load testing and registration admission (D155), one pool per connection string (D156), supply-chain scanning (D157), district connections and their agreements (D158), key rotation (D159), the OneRoster sync (D160), roster retention (D161), school sign-in (D162), requests about one's data (D163), deleting an account (D164), security incidents and the runbooks (D165), the Ed-Fi sync (D166) | Server, consoles and CI | M8, under way |
 | The Ed-Fi sync; the accessibility audit; store submission; the pen test | Not built | M8 |

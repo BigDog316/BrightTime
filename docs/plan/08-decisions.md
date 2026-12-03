@@ -7315,6 +7315,89 @@ Tests:
 - `DistrictConnectionTests`, now with the contact;
 - the route matrix and subject-data coverage.
 
+### D166 — The Ed-Fi sync: read through the district's API Profile, matched as OneRoster's (**proposed**)
+
+M8 names OneRoster and Ed-Fi connectors. D160 built OneRoster's; this is Ed-Fi's. Sam chose on
+2026-12-03:
+- the sync reads only through an Ed-Fi **API Profile** the district sets up, which every
+  connection must name;
+- it uses Data Standard 5's contacts, falling back to Data Standard 4's parents;
+- only legal guardians or parents can match a student.
+
+**Why a profile.** OneRoster lets a client ask for fields (`fields=`), so D160 asks only for the
+agreed ones. Ed-Fi's API has no field selection: a student's record carries birth place,
+addresses, race, languages and more, whatever the agreement says. What Ed-Fi does have is API
+Profiles, which a district defines to limit a resource's readable properties. A client reads
+through one by asking for its media type,
+`application/vnd.ed-fi.{resource}.{profile}.readable+json`. So the connection names the profile
+(`district_connection.api_profile`, Ed-Fi only, `ck_district_api_profile`), every read asks for
+it, and without one the sync doesn't run (`SyncNeeds` → `profile`). Anything that still arrives
+beyond what's used is named in the run as `{resource}.{field}` and dropped, as D160 does, so the
+district can tighten its profile. The resources' own ids and versions (`id`, `_etag`,
+`_lastModifiedDate`, `link`) aren't named. A school's record isn't anyone's personal data, so
+its fields aren't named either.
+
+**What it reads.** The base address is the data root (`…/data/v3`, with a school year where the
+district has one). The credentials are the vault's `client_id`, `client_secret` and `token_url`,
+as OneRoster's, used for an OAuth 2 client-credentials token. Pages of 500 are read until a short
+page.
+- `students`: `studentUniqueId`, `firstName`, `lastSurname`, and `birthDate` when
+  `date_of_birth` is allowed.
+- `studentSchoolAssociations`, when grade, school or enrolment status is allowed. A student's
+  current enrolment is the latest begun by today; when `enrollment_status` is allowed, one that
+  has ended (`exitWithdrawDate` by today) doesn't count, and a student with no current enrolment
+  is inactive. From it come the school and `entryGradeLevelDescriptor`: pre-K is -1,
+  kindergarten 0, first to twelfth grade 1 to 12.
+- Guardians: `contacts` and `studentContactAssociations` (DS5). If contacts answer 404, the sync
+  uses `parents` and `studentParentAssociations` (DS4). A guardian is a link with `legalGuardian`
+  true, or a relation of Mother, Father, Parent or Guardian. A step-parent who isn't a legal
+  guardian, or an emergency contact, never matches. Each of a guardian's email addresses is
+  tried.
+- `schools`, when school is allowed: matched to the county's by NCES id, else by name, as D160.
+
+**Everything after the reading is D160's and D161's**, now shared by both providers:
+- matching through confirmed guardian emails, name and day of birth;
+- filling in grade and school;
+- the keyed-hash memory of students;
+- runs and their counts;
+- the nightly sync at 04:30 and Sync now;
+- switching off part-way;
+- retention, ageing and purge.
+
+`RosterSync` now reads through a per-provider reader (`ReadOneRosterAsync`, `EdFiRoster`) into a
+`RosterRead`, and matches once.
+
+**Errors** are codes, as D160: `edfi.credentials`, `.token`, `.response`, `.too_many`,
+`.unreachable`, `.http_{status}`, and `edfi.profile` when the district answers 406 or 415 (the
+profile isn't set up for a resource, or not given to the client).
+
+**The console** has an **Ed-Fi API Profile** field, listed with the connection. A change of
+profile is a change of terms: a connection that's on switches off until someone else switches
+it on. The API takes `apiProfile` on the connection (`district.api_profile` refuses one on any
+other kind, or a malformed name).
+
+**Known gaps.**
+- Unverified against a real ODS/API:
+  - whether it accepts the profile's media type in lower case (media types are case-insensitive
+    under RFC 6838, so a conforming server must);
+  - the exact status it answers for a profile it lacks.
+- Ed-Fi's change queries (`minChangeVersion`) aren't used. Each run reads everything, which is
+  fine at a county's size.
+- A district with several school years under different roots needs a connection per root.
+
+Tests:
+- `RosterSyncTests`:
+  - an Ed-Fi district read through its profile, with every media type checked;
+  - the current enrolment's grade and school;
+  - a step-mother who isn't a legal guardian not matching until she's marked one;
+  - fields beyond the profile named;
+  - DS4's parents when contacts are absent;
+  - a missing profile failing as `edfi.profile`, and missing credentials;
+  - readiness and the schema check.
+- `DistrictApiTests`: the profile refused on other kinds, needed to sync, and a change switching
+  the connection off.
+- `DistrictsConsoleTests`: the field.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

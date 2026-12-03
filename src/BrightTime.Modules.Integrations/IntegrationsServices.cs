@@ -50,7 +50,7 @@ public static class IntegrationsServices
     }
 
     /// <summary>
-    /// The OneRoster sync (D160): its job, the nightly booking at the worker's start, and the client.
+    /// The roster sync, OneRoster (D160) and Ed-Fi (D166): its job, the nightly booking at the worker's start, and the clients.
     /// Needs the Integrations context, flags, geography and identity queries, field encryption and
     /// Enrollment's <c>IRosterMatching</c>.
     /// </summary>
@@ -62,6 +62,12 @@ public static class IntegrationsServices
             c.Timeout = TimeSpan.FromSeconds(60);
             c.MaxResponseContentBufferSize = 64L * 1024 * 1024;
         });
+        services.AddHttpClient<EdFi.EdFiClient>(c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(60);
+            c.MaxResponseContentBufferSize = 64L * 1024 * 1024;
+        });
+        services.AddScoped<EdFi.EdFiRoster>();
         services.AddScoped<OneRoster.RosterSync>();
         services.AddJobHandler<OneRoster.RosterSyncHandler>();
         services.AddHostedService<OneRoster.RosterSyncScheduler>();

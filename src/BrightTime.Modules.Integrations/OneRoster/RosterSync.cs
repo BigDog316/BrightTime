@@ -38,6 +38,16 @@ public sealed record RosterRunView(
 internal sealed record RosterStudent(string SourcedId, string? GivenName, string? FamilyName, short? Grade, string? SchoolRef, IReadOnlyList<string> AgentIds, bool Active);
 
 /// <summary>
+/// What one source read (D160, D166): the students; the guardians' addresses by the ids students
+/// name them by; days of birth, when allowed; and the district's schools found among the county's.
+/// </summary>
+internal sealed record RosterRead(
+    List<RosterStudent> Students,
+    Dictionary<string, string> AgentEmails,
+    Dictionary<string, DateOnly> Birthdays,
+    Dictionary<string, Guid> Schools);
+
+/// <summary>
 /// The OneRoster sync (D160). Reads a district's students, a page at a time and only the fields the
 /// connection's agreement names, and finds each among the households families made: through the
 /// guardians the district names, whose confirmed email addresses are an account here, and the
@@ -64,6 +74,7 @@ public sealed partial class RosterSync(
     IClock clock,
     IKeyVault vault,
     OneRosterClient client,
+    EdFi.EdFiRoster edfi,
     HmacTokenHasher hasher,
     IIdentityQueries identity,
     IRosterMatching matching,
@@ -142,7 +153,7 @@ public sealed partial class RosterSync(
         {
             await SyncAsync(row, tally, cancellationToken).ConfigureAwait(false);
         }
-        catch (OneRosterException ex)
+        catch (Exception ex) when (ex is OneRosterException or EdFi.EdFiException)
         {
             error = ex.Message;
             LogFailed(logger, connectionId, error);
@@ -213,20 +224,40 @@ public sealed partial class RosterSync(
     private async Task SyncAsync(DistrictConnectionRow row, Tally tally, CancellationToken ct)
     {
         HashSet<string> allowed = new(row.DataElements, StringComparer.Ordinal);
-        bool grade = allowed.Contains("grade"), school = allowed.Contains("school"), birthday = allowed.Contains("date_of_birth"),
-            status = allowed.Contains("enrollment_status");
+        IReadOnlyList<SchoolEntry> ours = allowed.Contains("school")
+            ? [.. (await geography.GetSchoolsAsync(ct).ConfigureAwait(false)).Where(s => row.DistrictId is null || s.DistrictId == row.DistrictId)]
+            : [];
+        string? secret = await SecretAsync(row, ct).ConfigureAwait(false);
+        RosterRead read = row.Provider == DistrictProviders.EdFi
+            ? await edfi.ReadAsync(row, secret is null ? null : OneRosterCredentials.TryParse(secret), allowed, ours, tally.Dropped, ct).ConfigureAwait(false)
+            : await ReadOneRosterAsync(row, secret is null ? null : OneRosterCredentials.Parse(secret), allowed, ours, tally.Dropped, ct).ConfigureAwait(false);
+        await MatchAsync(row, read, tally, ct).ConfigureAwait(false);
+    }
 
-        string secret;
+    /// <summary>The connection's credentials from the vault, or null when they aren't there.</summary>
+    private async Task<string?> SecretAsync(DistrictConnectionRow row, CancellationToken ct)
+    {
         try
         {
-            secret = await vault.GetSecretAsync(row.CredentialRef!, ct).ConfigureAwait(false);
+            return await vault.GetSecretAsync(row.CredentialRef!, ct).ConfigureAwait(false);
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException)
         {
-            throw new OneRosterException(OneRosterErrors.Credentials, ex);
+            return null;
+        }
+    }
+
+    private async Task<RosterRead> ReadOneRosterAsync(
+        DistrictConnectionRow row, OneRosterCredentials? credentials, HashSet<string> allowed, IReadOnlyList<SchoolEntry> ours, HashSet<string> dropped,
+        CancellationToken ct)
+    {
+        if (credentials is null)
+        {
+            throw new OneRosterException(OneRosterErrors.Credentials);
         }
 
-        OneRosterCredentials credentials = OneRosterCredentials.Parse(secret);
+        bool grade = allowed.Contains("grade"), school = allowed.Contains("school"), birthday = allowed.Contains("date_of_birth"),
+            status = allowed.Contains("enrollment_status");
         string token = await client.TokenAsync(credentials, birthday, ct).ConfigureAwait(false);
         Uri root = new(row.BaseUrl!);
 
@@ -250,7 +281,7 @@ public sealed partial class RosterSync(
         List<RosterStudent> students = [];
         await foreach (JsonElement record in client.ReadAsync(root, token, "students", fields, ct).ConfigureAwait(false))
         {
-            Drop(record, fields, tally.Dropped);
+            Drop(record, fields, dropped);
             if (Text(record, "sourcedId") is not { } id)
             {
                 continue;
@@ -261,15 +292,13 @@ public sealed partial class RosterSync(
                 Refs(record, "agents"), !status || IsActive(record)));
         }
 
-        tally.Read = students.Count;
-
         // Guardians: the users the students name as agents, with a guardian's role and an address.
         HashSet<string> agentIds = new(students.SelectMany(s => s.AgentIds), StringComparer.Ordinal);
         Dictionary<string, string> agentEmails = new(StringComparer.Ordinal);
         string[] userFields = ["sourcedId", "email", "roles"];
         await foreach (JsonElement record in client.ReadAsync(root, token, "users", userFields, ct).ConfigureAwait(false))
         {
-            Drop(record, userFields, tally.Dropped);
+            Drop(record, userFields, dropped);
             if (Text(record, "sourcedId") is { } id && agentIds.Contains(id) && Text(record, "email") is { } email && HasGuardianRole(record))
             {
                 agentEmails[id] = email;
@@ -283,7 +312,7 @@ public sealed partial class RosterSync(
             string[] demographicFields = ["sourcedId", "birthDate"];
             await foreach (JsonElement record in client.ReadAsync(root, token, "demographics", demographicFields, ct).ConfigureAwait(false))
             {
-                Drop(record, demographicFields, tally.Dropped);
+                Drop(record, demographicFields, dropped);
                 if (Text(record, "sourcedId") is { } id && studentIds.Contains(id)
                     && DateOnly.TryParseExact(Text(record, "birthDate"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day))
                 {
@@ -295,12 +324,10 @@ public sealed partial class RosterSync(
         Dictionary<string, Guid> schools = new(StringComparer.Ordinal);
         if (school)
         {
-            IReadOnlyList<SchoolEntry> ours = [.. (await geography.GetSchoolsAsync(ct).ConfigureAwait(false))
-                .Where(s => row.DistrictId is null || s.DistrictId == row.DistrictId)];
             string[] schoolFields = ["sourcedId", "name", "identifier"];
             await foreach (JsonElement record in client.ReadAsync(root, token, "schools", schoolFields, ct).ConfigureAwait(false))
             {
-                Drop(record, schoolFields, tally.Dropped);
+                Drop(record, schoolFields, dropped);
                 if (Text(record, "sourcedId") is { } id && SchoolFor(ours, Text(record, "identifier"), Text(record, "name")) is { } ours1)
                 {
                     schools[id] = ours1;
@@ -308,7 +335,17 @@ public sealed partial class RosterSync(
             }
         }
 
-        IReadOnlyDictionary<string, Guid> accounts = await identity.FindAdultsByConfirmedEmailAsync([.. agentEmails.Values], ct).ConfigureAwait(false);
+        return new RosterRead(students, agentEmails, birthdays, schools);
+    }
+
+    /// <summary>Finds the students read among the families here, fills in what's allowed, and remembers each match.</summary>
+    private async Task MatchAsync(DistrictConnectionRow row, RosterRead read, Tally tally, CancellationToken ct)
+    {
+        (List<RosterStudent> students, Dictionary<string, string> agentEmails, Dictionary<string, DateOnly> birthdays, Dictionary<string, Guid> schools) =
+            (read.Students, read.AgentEmails, read.Birthdays, read.Schools);
+        bool grade = row.DataElements.Contains("grade", StringComparer.Ordinal), school = row.DataElements.Contains("school", StringComparer.Ordinal);
+        tally.Read = students.Count;
+        IReadOnlyDictionary<string, Guid> accounts = await identity.FindAdultsByConfirmedEmailAsync([.. agentEmails.Values.Distinct(StringComparer.OrdinalIgnoreCase)], ct).ConfigureAwait(false);
         Dictionary<string, Guid> known = await KnownAsync(row.Id, ct).ConfigureAwait(false);
 
         foreach (RosterStudent[] batch in students.Where(s => s.Active).Chunk(MatchBatch))
@@ -520,7 +557,7 @@ public sealed partial class RosterSync(
     }
 
     /// <summary>The county's school for a district's: by NCES id, else by name.</summary>
-    private static Guid? SchoolFor(IReadOnlyList<SchoolEntry> ours, string? identifier, string? name)
+    internal static Guid? SchoolFor(IReadOnlyList<SchoolEntry> ours, string? identifier, string? name)
     {
         if (identifier is not null && ours.FirstOrDefault(s => s.NcesSchoolId == identifier) is { } byId)
         {

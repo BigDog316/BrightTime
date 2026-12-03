@@ -41,6 +41,8 @@ create table district_connection (
   -- D165: who at the district is told of a breach involving its students' data. Required to switch on.
   privacy_contact_name  text,
   privacy_contact_email text,
+  -- D166: the Ed-Fi API Profile the district set up to expose only the agreed fields. Every read asks for it.
+  api_profile   text,
   constraint ck_district_name check (length(btrim(display_name)) between 1 and 120),
   constraint ck_district_purpose check (purpose is null or length(btrim(purpose)) between 20 and 2000),
   constraint ck_district_dpa_reference check (dpa_reference is null or length(btrim(dpa_reference)) between 1 and 200),
@@ -66,6 +68,8 @@ create table district_connection (
            and (privacy_contact_name is null or length(btrim(privacy_contact_name)) between 1 and 120)
            and (privacy_contact_email is null or (length(privacy_contact_email) <= 254 and privacy_contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'))),
   constraint ck_district_enabled_needs_contact check (not is_enabled or privacy_contact_email is not null),
+  constraint ck_district_api_profile
+    check (api_profile is null or (provider = 'edfi' and api_profile ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')),
   -- The connection may only request elements we have a lawful basis for.
   constraint ck_district_data_elements
     check (data_elements <@ array['student_id','first_name','last_name','grade','school',

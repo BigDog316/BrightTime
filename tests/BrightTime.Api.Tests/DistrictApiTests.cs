@@ -173,4 +173,66 @@ public sealed class DistrictApiTests(ApiFixture api)
             await SetCountySwitchAsync(false);
         }
     }
+
+    [Fact]
+    public async Task An_EdFi_connection_reads_through_its_API_Profile_and_syncs_once_it_has_one()
+    {
+        RequireDatabase();
+        HttpClient organiser = await SignedInAsync(Organiser);
+        HttpClient second = await SignedInAsync(SecondOrganiser);
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        await api.ExecuteAsync("delete from integration.district_connection where provider = 'edfi' and district_id is null");
+        var connection = new
+        {
+            provider = "edfi",
+            name = "County Ed-Fi",
+            baseUrl = "https://edfi.kettle.example.org/api/data/v3",
+            purpose = "Filling in grade and school for young people their families have added, from the district's roster.",
+            dataElements = new[] { "student_id", "first_name", "last_name", "guardian_email", "grade" },
+            agreementReference = "KC-DPA-2026-03",
+            agreementSignedOn = today.AddDays(-10),
+            agreementExpiresOn = today.AddYears(1),
+            privacyContactName = "Pat Reyes",
+            privacyContactEmail = "privacy@kcsd.example.org",
+            credentialRef = "kettle.edfi",
+            apiProfile = (string?)null,
+        };
+
+        try
+        {
+            await SetCountySwitchAsync(true);
+            await ProblemAsync(await organiser.PostAsJsonAsync(Connections, connection with { apiProfile = "brighttime roster" }, Ct),
+                HttpStatusCode.BadRequest, "district.api_profile");
+            await ProblemAsync(await organiser.PostAsJsonAsync(Connections, new
+            {
+                provider = "csv_sftp",
+                name = "Files with a profile",
+                apiProfile = "BrightTime-Roster",
+            }, Ct), HttpStatusCode.BadRequest, "district.api_profile");
+
+            JsonElement made = await JsonAsync(await organiser.PostAsJsonAsync(Connections, connection, Ct), HttpStatusCode.Created);
+            made.GetProperty("syncNeeds").EnumerateArray().Select(n => n.GetString()).ShouldBe(["profile"]);
+            string id = made.GetProperty("id").GetString()!;
+            (await organiser.PutAsJsonAsync(new Uri($"{Connections}/{id}", UriKind.Relative), connection with { apiProfile = "BrightTime-Roster" }, Ct))
+                .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            JsonElement saved = await JsonAsync(await organiser.GetAsync(new Uri($"{Connections}/{id}", UriKind.Relative), Ct));
+            saved.GetProperty("apiProfile").GetString().ShouldBe("BrightTime-Roster");
+            saved.GetProperty("syncNeeds").GetArrayLength().ShouldBe(0);
+
+            (await second.PostAsync(new Uri($"{Connections}/{id}/enable", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await organiser.PostAsync(new Uri($"{Connections}/{id}/sync", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+            (await api.ScalarAsync<long>(
+                    "select count(*) from platform.job where job_type = 'integration.roster_sync' and payload->>'connectionId' = @id", ("id", id)))
+                .ShouldBe(2, "tonight's, booked when it was switched on, and the one asked for");
+
+            // A new profile is a change of terms: it switches the connection off for someone else to look at.
+            (await organiser.PutAsJsonAsync(new Uri($"{Connections}/{id}", UriKind.Relative), connection with { apiProfile = "BrightTime-Wider" }, Ct))
+                .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await JsonAsync(await organiser.GetAsync(new Uri($"{Connections}/{id}", UriKind.Relative), Ct))).GetProperty("isEnabled").GetBoolean().ShouldBeFalse();
+        }
+        finally
+        {
+            await SetCountySwitchAsync(false);
+        }
+    }
 }

@@ -8,7 +8,7 @@ server work: D30 to D41; M3 from D42).
 
 ## State
 
-**Where things stand (2026-12-03, through D165).** M1 to M7 are built.
+**Where things stand (2026-12-03, through D166).** M1 to M7 are built.
 - **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
 - **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
 - **M8 is under way:**
@@ -20,10 +20,11 @@ server work: D30 to D41; M3 from D42).
     retention, taking back what a district filled in (D161), school sign-in, Clever and
     ClassLink behind the county's switch (D162), requests about one's data: copies at once
     and corrections the county answers (D163), deleting an account (D164), and the register of
-    security incidents with the seven-day clock and notices, plus the runbooks (D165);
-  - left: the other roster providers and school SSO, the accessibility audit, the store checklists, and the vendor
+    security incidents with the seven-day clock and notices, plus the runbooks (D165), and the
+    Ed-Fi sync, read through the district's API Profile (D166);
+  - left: the remaining roster providers (files over SFTP), the accessibility audit, the store checklists, and the vendor
     pen test (plan/09).
-- **The full suite** is 1652 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 1656 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -496,7 +497,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   - Switching one on needs a current agreement, a purpose and fields, and someone other than
     whoever last changed it; the schema holds both rules. A change while on switches it off.
   - Each night, a lapsed agreement switches its connection off and the organisers are told;
-    they're warned 30 days ahead. OneRoster connections sync from D160.
+    they're warned 30 days ahead. OneRoster connections sync from D160, Ed-Fi from D166.
 - **Key rotation** (D159):
   - A nightly pass (`platform.reencrypt_fields`) seals again under the current data-key version
     every value sealed under an older one, and records what's left in `platform.field_key_status`.
@@ -571,6 +572,19 @@ Rebuild the compose volume first: the schema and the role permissions changed.
     about one's data, bringing a tenant on).
   - Existing databases need `incident.manage` added to their roles' claims by hand.
   - Also fixed: main's CI was red after D164 (`YourDataScreenTests` expected old wording).
+- **The Ed-Fi sync** (D166):
+  - Ed-Fi has no `fields=`, so an Ed-Fi connection names the district's API Profile
+    (`district_connection.api_profile`, `ck_district_api_profile`) and can't sync without it;
+    every read sends `Accept: application/vnd.ed-fi.{resource}.{profile}.readable+json`. A 406
+    or 415 is `edfi.profile`. Fields still sent beyond what's used are named
+    `{resource}.{field}`. A change of profile switches a connection off.
+  - `EdFiClient` (client-credentials token, pages of 500) and `EdFiRoster` read students, their
+    current school association (grade from `entryGradeLevelDescriptor`, inactive when ended),
+    DS5 contacts or, on a 404, DS4 parents, and schools by NCES id or name, into a `RosterRead`
+    that `RosterSync` matches as OneRoster's. Only legal guardians, or a Mother, Father, Parent
+    or Guardian relation, are used.
+  - Unverified against a real ODS/API: lower-case profile media types, and the status for a
+    missing profile. Change queries aren't used.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -814,6 +828,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D165 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D162 on 2026-12-02, D163 to D165 on 2026-12-03).
+D166 (the Ed-Fi sync) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

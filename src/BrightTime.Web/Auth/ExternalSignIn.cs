@@ -34,6 +34,12 @@ namespace BrightTime.Web.Auth;
 /// <para>
 /// It never creates an account and never matches on email.
 /// </para>
+/// <para>
+/// A school's provider (D162) is offered and honoured only while the county's school sign-in is
+/// on (<see cref="ExternalProviders"/>), at every step. Its portal may start the sign-in
+/// (<see cref="LaunchPath"/>), and the app may connect one (<see cref="AppConnectPath"/>): the web
+/// hands the app a code for the identity, which the signed-in app redeems through the API.
+/// </para>
 /// </remarks>
 public static partial class ExternalSignIn
 {
@@ -45,13 +51,31 @@ public static partial class ExternalSignIn
     /// <summary>The app's start (D41): a GET the system browser opens, with the app's PKCE challenge and state.</summary>
     public const string AppStartPath = "/sign-in/external/app/{provider}";
 
+    /// <summary>The app connecting a provider to the account it's signed in to (D162): as <see cref="AppStartPath"/>, but the code carries the identity.</summary>
+    public const string AppConnectPath = "/sign-in/external/app/{provider}/connect";
+
+    /// <summary>
+    /// Where a school portal starts a sign-in (D162; OpenID Connect Core's third-party initiated
+    /// login): a GET naming the provider's issuer, for a school's provider only.
+    /// </summary>
+    public const string LaunchPath = "/sign-in/external/{provider}/launch";
+
     private const string ProviderItem = "brighttime.provider";
     private const string AppChallengeItem = "brighttime.app.challenge";
     private const string AppStateItem = "brighttime.app.state";
     private const string LinkItem = "brighttime.link";
+    private const string ConnectItem = "brighttime.app.connect";
     private const string ReturnItem = "brighttime.return";
 
     public static string SchemeFor(string provider) => "oidc-" + provider;
+
+    /// <summary>The portal's start for a school's provider, with its issuer, as the portal would send it.</summary>
+    public static string LaunchFor(string provider, ExternalProviderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return LaunchPath.Replace("{provider}", provider, StringComparison.Ordinal)
+            + "?iss=" + Uri.EscapeDataString(options.Authority?.AbsoluteUri.TrimEnd('/') ?? string.Empty);
+    }
 
     public static void AddProviders(AuthenticationBuilder builder, AuthOptions auth, IHostEnvironment environment)
     {
@@ -112,6 +136,25 @@ public static partial class ExternalSignIn
                     context.HandleResponse();
                     return Task.CompletedTask;
                 };
+
+                // A school portal may send the person straight here with a code and no state
+                // (D162). Nothing this site started, so the code is never used: the sign-in starts
+                // again properly, and the provider, already signed in, sends them straight back.
+                if (provider.School)
+                {
+                    string relaunch = LaunchFor(key, provider);
+                    o.Events.OnMessageReceived = context =>
+                    {
+                        // The request's own state: the handler has already moved the message's into Properties.
+                        if (string.IsNullOrEmpty(context.Request.Query["state"]) && !string.IsNullOrEmpty(context.Request.Query["code"]))
+                        {
+                            context.Response.Redirect(relaunch);
+                            context.HandleResponse();
+                        }
+
+                        return Task.CompletedTask;
+                    };
+                }
             });
         }
     }
@@ -121,11 +164,11 @@ public static partial class ExternalSignIn
         ArgumentNullException.ThrowIfNull(endpoints);
 
         // Start: a form post with antiforgery, so another site cannot start a flow for you.
-        endpoints.MapPost(StartPath, async (HttpContext http, IAntiforgery antiforgery, IOptions<AuthOptions> options) =>
+        endpoints.MapPost(StartPath, async (HttpContext http, IAntiforgery antiforgery, ExternalProviders providers) =>
         {
             IFormCollection? form = await ValidFormAsync(http, antiforgery).ConfigureAwait(false);
             string provider = form?["provider"].ToString() ?? string.Empty;
-            if (form is null || !options.Value.External.ContainsKey(provider))
+            if (form is null || await providers.OfferedAsync(provider, http.RequestAborted).ConfigureAwait(false) is null)
             {
                 return Results.BadRequest();
             }
@@ -136,16 +179,34 @@ public static partial class ExternalSignIn
         // From the app (D41): a GET, because the system browser opens it. Starting one for someone
         // else gets nothing: the code goes to the device that finishes it, bound to a challenge
         // whose verifier only the starting app holds.
-        endpoints.MapGet(AppStartPath, (string provider, string? challenge, string? state, IOptions<AuthOptions> options) =>
-            !options.Value.External.ContainsKey(provider) || !AppSignInCodes.IsChallenge(challenge) || !AppState().IsMatch(state ?? string.Empty)
+        endpoints.MapGet(AppStartPath, async (string provider, string? challenge, string? state, ExternalProviders providers, HttpContext http) =>
+            !AppSignInCodes.IsChallenge(challenge) || !AppState().IsMatch(state ?? string.Empty)
+            || await providers.OfferedAsync(provider, http.RequestAborted).ConfigureAwait(false) is null
                 ? Results.BadRequest()
                 : Challenge(provider, link: null, returnUrl: null, app: (challenge!, state!)));
 
-        endpoints.MapPost(LinkPath, async (HttpContext http, IAntiforgery antiforgery, IOptions<AuthOptions> options) =>
+        // The app connecting a provider (D162). Same shape: what comes back is a code for the
+        // identity, which only the starting app can redeem, and only while signed in.
+        endpoints.MapGet(AppConnectPath, async (string provider, string? challenge, string? state, ExternalProviders providers, HttpContext http) =>
+            !AppSignInCodes.IsChallenge(challenge) || !AppState().IsMatch(state ?? string.Empty)
+            || await providers.OfferedAsync(provider, http.RequestAborted).ConfigureAwait(false) is null
+                ? Results.BadRequest()
+                : Challenge(provider, link: null, returnUrl: null, app: (challenge!, state!), connect: true));
+
+        // A school portal's start (D162). A GET another site sends people to, unlike the sign-in
+        // page's: the worst it can do is sign someone in to their own connected account.
+        endpoints.MapGet(LaunchPath, async (string provider, string? iss, ExternalProviders providers, HttpContext http) =>
+            await providers.OfferedAsync(provider, http.RequestAborted).ConfigureAwait(false) is { School: true, Authority: { } authority }
+            && string.Equals(iss?.TrimEnd('/'), authority.AbsoluteUri.TrimEnd('/'), StringComparison.Ordinal)
+                ? Challenge(provider, link: null, returnUrl: null)
+                : Results.BadRequest());
+
+        endpoints.MapPost(LinkPath, async (HttpContext http, IAntiforgery antiforgery, ExternalProviders providers) =>
         {
             IFormCollection? form = await ValidFormAsync(http, antiforgery).ConfigureAwait(false);
             string provider = form?["provider"].ToString() ?? string.Empty;
-            if (form is null || !options.Value.External.ContainsKey(provider) || http.User.GetUserId() is not { } user)
+            if (form is null || http.User.GetUserId() is not { } user
+                || await providers.OfferedAsync(provider, http.RequestAborted).ConfigureAwait(false) is null)
             {
                 return Results.BadRequest();
             }
@@ -157,8 +218,10 @@ public static partial class ExternalSignIn
             HttpContext http,
             ITenantContext tenant,
             IOptions<AuthOptions> options,
+            ExternalProviders providers,
             ExternalLogins logins,
             AppSignInCodes codes,
+            ExternalLinkCodes linkCodes,
             BrightTimePrincipalFactory factory,
             IClock clock,
             AuditTrail audit) =>
@@ -184,8 +247,27 @@ public static partial class ExternalSignIn
             // The issuer the handler validated the token against, not anything the token body says.
             string issuer = sub.Issuer;
             IDictionary<string, string?> items = external.Properties.Items;
+            bool linking = items.TryGetValue(LinkItem, out string? linkFor) && linkFor is not null;
 
-            if (items.TryGetValue(LinkItem, out string? linkFor) && linkFor is not null)
+            // A school's provider switched off since the flow began (D162): nothing it says counts.
+            if (await providers.OfferedAsync(provider, http.RequestAborted).ConfigureAwait(false) is null)
+            {
+                audit.Record(AuthAudit.Refused(AuthAudit.SignIn, null, "external_provider_off", AuthenticationMethods.External));
+                return app is { } off ? ToApp(options.Value, off.State, ("error", "unavailable"), ("provider", provider))
+                    : linking ? Results.LocalRedirect("/account/security?external=unavailable")
+                    : Results.LocalRedirect("/sign-in?external=unavailable&provider=" + Uri.EscapeDataString(provider));
+            }
+
+            // The app connecting (D162): the identity goes to the app as a code, bound to its
+            // challenge. The app, signed in, connects it through the API.
+            if (app is { } connecting && items.ContainsKey(ConnectItem))
+            {
+                string identityCode = await linkCodes.IssueAsync(
+                    tenant.TenantId, new ExternalIdentity(issuer, sub.Value, settings.DisplayName, provider), connecting.Challenge, http.RequestAborted).ConfigureAwait(false);
+                return ToApp(options.Value, connecting.State, ("code", identityCode));
+            }
+
+            if (linking)
             {
                 // Connect only for the person who started it, and only while they are still signed in.
                 if (http.User.GetUserId() is not { } current || current.ToString("N") != linkFor)
@@ -236,7 +318,7 @@ public static partial class ExternalSignIn
         return endpoints;
     }
 
-    private static IResult Challenge(string provider, Guid? link, string? returnUrl, (string Challenge, string State)? app = null)
+    private static IResult Challenge(string provider, Guid? link, string? returnUrl, (string Challenge, string State)? app = null, bool connect = false)
     {
         var properties = new AuthenticationProperties { RedirectUri = FinishPath };
         properties.Items[ProviderItem] = provider;
@@ -244,6 +326,10 @@ public static partial class ExternalSignIn
         {
             properties.Items[AppChallengeItem] = fromApp.Challenge;
             properties.Items[AppStateItem] = fromApp.State;
+            if (connect)
+            {
+                properties.Items[ConnectItem] = "1";
+            }
         }
 
         if (link is { } user)

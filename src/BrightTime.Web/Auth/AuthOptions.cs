@@ -63,4 +63,10 @@ public sealed class ExternalProviderOptions
     public string ClientId { get; set; } = string.Empty;
 
     public string? ClientSecret { get; set; }
+
+    /// <summary>
+    /// A school's provider, such as Clever or ClassLink (D162): offered and honoured only while the
+    /// county's <c>integrations.school_sign_in</c> is on, and the school portal may start its sign-in.
+    /// </summary>
+    public bool School { get; set; }
 }

@@ -661,6 +661,12 @@ public sealed record PasskeyCeremony(JsonElement Options, string State);
 /// <summary>An external provider the region signs in with (D41): its key, for the web's start route, and its name.</summary>
 public sealed record ExternalProvider(string Key, string Name);
 
+/// <summary>
+/// A provider and whether this account is connected to it (D162). Not <see cref="Offered"/>: a
+/// school's provider the county has switched off, listed so its connection can be removed.
+/// </summary>
+public sealed record ExternalLoginInfo(string Key, string Name, bool Offered, DateTimeOffset? ConnectedAt);
+
 public sealed record PasskeyInfo(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt, bool IsBackedUp);
 
 /// <summary>The terms of use: the exact words, and the hash agreeing to them names (D37).</summary>

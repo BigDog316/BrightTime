@@ -633,7 +633,12 @@ POST   /api/v1/organiser/district-connections/{id}/disable
 POST   /api/v1/organiser/district-connections/{id}/sync    D160: 202; OneRoster, on and ready
 GET    /api/v1/organiser/district-connections/{id}/runs    the latest 20, as counts and a code
 POST   /api/v1/organiser/district-connections/{id}/purge   D161: 202; only while off; restores and forgets
-GET    /api/v1/auth/sso/{provider}/start          clever | classlink; flag-gated, off by default
+# D162: no /auth/sso. Clever and ClassLink are Auth:External providers with School: true,
+# offered while integrations.school_sign_in is on. The portal starts them at the web's
+# GET /sign-in/external/{provider}/launch?iss=, and the app connects one through:
+POST   /api/v1/auth/external/connect              {code, verifier}; recent sign-in; 204
+GET    /api/v1/me/external-logins                 offered providers and this account's connections
+DELETE /api/v1/me/external-logins/{provider}      recent sign-in
 ```
 
 ## Mobile-specific

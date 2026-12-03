@@ -8,7 +8,7 @@ configuration at all.
 |---|---|
 | `00-extensions-roles.sql` | extensions, four database roles, text-search configurations, session-context helpers, generic triggers, blind-index function |
 | `10-platform.sql` | tenants, domains, locales, feature flags, resource overrides, geography (neighbourhoods, districts, schools), taxonomy, media, **audit log**, outbox, jobs, retention, subject requests, public API clients |
-| `20-identity.sql` | ASP.NET Core Identity stores, passkeys, refresh tokens, guardianship, **COPPA consent**, youth capability gate, restricted contacts, youth access grants |
+| `20-identity.sql` | ASP.NET Core Identity stores, passkeys, refresh tokens, codes connecting an external identity from the app (D162), guardianship, **COPPA consent**, youth capability gate, restricted contacts, youth access grants |
 | `30-directory.sql` | organisations and vetting, documents, sites and hours, staff membership, clearances |
 | `40-opportunity.sql` | listings and translations, terms, sites, languages, accommodations, media, sessions + materialised occurrences, deadlines, collections, neighbourhood pages, saved items, reminders, interests, search telemetry, **the search read model** |
 | `50-enrollment.sql` | family profile and members, support needs, what a district's roster filled in (D161), contacts, profile shares, form definitions, eligibility rules, seat pools, applications and answers, enrollments, waivers and signatures, fees and payment intents |

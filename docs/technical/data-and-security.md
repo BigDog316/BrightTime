@@ -188,7 +188,7 @@ old key is retired, not deleted, so older credentials still verify.
 | Session | Cookie | 10-minute JWT (HMAC-SHA256) plus a rotating refresh token |
 | Password | Argon2id hashes; optional breached-password check (`Auth:CheckBreachedPasswords`, k-anonymity) | Same store |
 | Passkeys | WebAuthn | The same store and relying party (`Passkeys:AppOrigins` lists the app's origins) |
-| External | OIDC providers under `Auth:External` | The web flow in the system browser, then a one-time PKCE-bound code (`POST /auth/external/token`) |
+| External | OIDC providers under `Auth:External`; a school's (`School`, D162) only while `integrations.school_sign_in` is on, and its portal may start it | The web flow in the system browser, then a one-time PKCE-bound code (`POST /auth/external/token`); connecting one is the same flow, then `POST /auth/external/connect` with a recent sign-in |
 | Development | `/dev/sign-in`, only in Development with `Auth:DevelopmentSignIn=true` (D14) | |
 
 - **Refresh tokens** rotate on every use and are chained in families (D28). Presenting a spent

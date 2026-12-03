@@ -489,6 +489,20 @@ added. The other kinds don't read anything yet.
   forgets every student and puts back what families had entered. Use it when the county stops
   working with the district. When an agreement runs out, this happens that night by itself.
 
+### School sign-in
+
+Young people and staff can sign in with their school's account, such as Clever or ClassLink, once
+they've connected it to their BrightTime account: staff under **Sign-in and security**, young
+people in the app under **Account → Connected accounts**. It never makes an account, and a school
+account nobody has connected signs nobody in.
+
+- Your technical team sets the providers up; the **School sign-in** section on this page lists
+  them.
+- It's off until someone who may change the county's settings turns it on. Turn it on once the
+  county has agreed it with the districts.
+- Turning it off stops those sign-ins straight away, even one half-way through. Connections stay,
+  and people can still remove them; turning it back on brings them back.
+
 ## Supply and need
 
 **Supply and need** shows where the county has fewest places for young people. For each

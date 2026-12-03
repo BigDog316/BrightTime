@@ -91,6 +91,7 @@ public static class ConsoleServices
         services.AddSingleton(new ConsoleAvailability(hasDatabase, canSignIn, devSignIn));
 
         AuthenticationBuilder authentication = services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme);
+        services.AddScoped<ExternalProviders>();
         authentication
             .AddCookie(options =>
             {
@@ -180,6 +181,8 @@ public static class ConsoleServices
             services.AddSingleton(sp => new AppSignInCodes(
                 sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
             services.AddSingleton(sp => new ExternalLogins(
+                sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
+            services.AddSingleton(sp => new ExternalLinkCodes(
                 sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
             ExternalSignIn.AddProviders(authentication, auth, environment);
             services.AddScoped(sp => new Passkeys(

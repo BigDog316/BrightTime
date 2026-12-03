@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BrightTime.Localisation;
+using BrightTime.Ui.Shared.Platform;
 
 namespace BrightTime.Ui.Shared.Api;
 
@@ -52,6 +53,53 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
     /// <summary>The external providers the region signs in with (D41).</summary>
     public Task<ApiResult<IReadOnlyList<ExternalProvider>>> ExternalProvidersAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<ExternalProvider>>("auth/external/providers", signedIn: false, ct);
+
+    // ---- connected accounts (D162) ---------------------------------------------------------
+
+    /// <summary>The providers this account may connect, and those it has.</summary>
+    public Task<ApiResult<IReadOnlyList<ExternalLoginInfo>>> ExternalLoginsAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<ExternalLoginInfo>>("me/external-logins", signedIn: true, ct);
+
+    /// <summary>Removes a connection. Needs a recent sign-in: an older session gets 403.</summary>
+    public Task<ApiResult> DisconnectExternalAsync(string provider, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"me/external-logins/{Uri.EscapeDataString(provider)}", null, signedIn: true, ct);
+
+    /// <summary>
+    /// Connects a provider to the signed-in account (D162): the system browser runs the provider's
+    /// flow on the web, which hands back a one-time code for the identity, bound to this attempt's
+    /// PKCE challenge; the code and the verifier connect it. Needs a recent sign-in: an older
+    /// session gets 403. The person closing the browser is <see cref="AppSession.PasskeyDeclined"/>.
+    /// </summary>
+    public async Task<ApiResult> ConnectExternalAsync(IExternalAuthenticator browser, AppEndpoints endpoints, string provider, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(browser);
+        ArgumentNullException.ThrowIfNull(endpoints);
+        string verifier = Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        string challenge = Base64Url(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)));
+        string state = Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+
+        IReadOnlyDictionary<string, string>? answer = await browser.AuthenticateAsync(
+            endpoints.ExternalConnect(provider, challenge, state), endpoints.AppCallback, ct).ConfigureAwait(false);
+        if (answer is null)
+        {
+            return ApiResult.Failure(AppSession.PasskeyDeclined);
+        }
+
+        if (!answer.TryGetValue("state", out string? returned)
+            || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(returned), System.Text.Encoding.ASCII.GetBytes(state)))
+        {
+            return ApiResult.Failure(new ApiProblem(ApiProblem.Prefix + "external.failed", null, 0));
+        }
+
+        if (answer.TryGetValue("error", out string? error) || !answer.TryGetValue("code", out string? code))
+        {
+            return ApiResult.Failure(new ApiProblem(ApiProblem.Prefix + (error == "unavailable" ? "external.unavailable" : "external.failed"), null, 0));
+        }
+
+        return await SendAsync(HttpMethod.Post, "auth/external/connect", new { code, verifier }, signedIn: true, ct).ConfigureAwait(false);
+    }
+
+    private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     // ---- passkeys (D38) ----------------------------------------------------------------------
 

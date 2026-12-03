@@ -1,0 +1,146 @@
+@page "/account/connections"
+@* Connected accounts (D162): sign in with an account you already use, such as your school's.
+   Connecting runs the provider in the system browser and needs a recent sign-in (T21), as adding
+   a passkey does, so an older session is asked to sign in again first. Nothing here makes an
+   account or connects one by email: it connects to the account signed in on this phone. *@
+@inject BrightTimeApi Api
+@inject AppSession Session
+@inject AppEndpoints Endpoints
+@inject IExternalAuthenticator Browser
+@inject NavigationManager Navigation
+
+<h1>@T["account.external.heading"]</h1>
+<p>@T["account.external.explain"]</p>
+
+@if (!Session.IsSignedIn)
+{
+    <a class="button primary" href="sign-in?returnUrl=%2Faccount%2Fconnections">@T["account.sign_in.title"]</a>
+}
+else
+{
+    @if (_status is not null)
+    {
+        <p class="notice" role="status">@_status</p>
+    }
+    @if (_signInAgain)
+    {
+        <p class="notice">@T["app.connections.sign_in_again"]</p>
+        <button type="button" @onclick="SignInAgainAsync">@T["account.sign_in.title"]</button>
+    }
+
+    <ProblemNotice Problem="_problem" Retry="LoadAsync" />
+
+    @if (_logins is null && _problem is null)
+    {
+        <Busy />
+    }
+    else if (_logins is not null)
+    {
+        @if (_logins.Count == 0)
+        {
+            <p>@T["app.connections.none"]</p>
+        }
+        <ul class="cards">
+            @foreach (ExternalLoginInfo login in _logins)
+            {
+                <li class="card" @key="login.Key">
+                    <h2>@login.Name</h2>
+                    <p class="hint">
+                        @(login.ConnectedAt is { } on ? T.Format("account.external.connected_on", ("date", T.DateShort(on))) : T["account.external.not_connected"])
+                        @if (!login.Offered)
+                        {
+                            <text> · @T["account.external.switched_off"]</text>
+                        }
+                    </p>
+                    @if (login.ConnectedAt is not null)
+                    {
+                        <button type="button" @onclick="() => DisconnectAsync(login)" disabled="@_busy">@T["account.external.disconnect"]<span class="visually-hidden"> @login.Name</span></button>
+                    }
+                    else if (login.Offered && Browser.IsSupported)
+                    {
+                        <button type="button" class="primary" @onclick="() => ConnectAsync(login)" disabled="@_busy">@T["account.external.connect"]<span class="visually-hidden"> @login.Name</span></button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private IReadOnlyList<ExternalLoginInfo>? _logins;
+    private ApiProblem? _problem;
+    private string? _status;
+    private bool _busy;
+    private bool _signInAgain;
+
+    protected override Task OnInitializedAsync() => Session.IsSignedIn ? LoadAsync() : Task.CompletedTask;
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        ApiResult<IReadOnlyList<ExternalLoginInfo>> mine = await Api.ExternalLoginsAsync();
+        _logins = mine.Value;
+        _problem = mine.Problem;
+    }
+
+    private async Task ConnectAsync(ExternalLoginInfo login)
+    {
+        _busy = true;
+        _status = null;
+        try
+        {
+            ApiResult connected = await Api.ConnectExternalAsync(Browser, Endpoints, login.Key);
+            if (connected.IsSuccess)
+            {
+                _status = T["account.external.done"];
+                await LoadAsync();
+            }
+            else if (connected.Problem != AppSession.PasskeyDeclined)
+            {
+                Refused(connected.Problem!, login);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DisconnectAsync(ExternalLoginInfo login)
+    {
+        _busy = true;
+        _status = null;
+        ApiResult removed = await Api.DisconnectExternalAsync(login.Key);
+        _busy = false;
+        if (removed.IsSuccess)
+        {
+            _status = T["account.external.disconnected"];
+            await LoadAsync();
+        }
+        else
+        {
+            Refused(removed.Problem!, login);
+        }
+    }
+
+    // A 403 here is the step-up: the session is older than the window, not a refusal of the person.
+    private void Refused(ApiProblem problem, ExternalLoginInfo login)
+    {
+        _signInAgain = problem.Status == 403;
+        _status = _signInAgain ? null : problem switch
+        {
+            // Codes on lines of their own: they're error codes, not catalogue keys.
+            { Code: "external.failed" } =>
+                T["account.external.failed"],
+            { Code: "external.unavailable" } =>
+                T.Format("account.external.unavailable", ("provider", Text.Name(login.Name))),
+            _ => Words.Problem(T, problem),
+        };
+    }
+
+    private async Task SignInAgainAsync()
+    {
+        await Session.SignOutAsync();
+        Navigation.NavigateTo("sign-in?returnUrl=%2Faccount%2Fconnections");
+    }
+}

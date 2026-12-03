@@ -24,6 +24,12 @@ public sealed class ApiFixture : IAsyncLifetime
 {
     public const string DatabaseName = "brighttime_apitest";
     public const string Host = "kettle.localhost";
+
+    /// <summary>A school's provider as configured (D162), offered only while the county's school sign-in is on.</summary>
+    public const string SchoolKey = "testschool";
+    public const string SchoolIssuer = "https://school.example.test";
+    public const string SchoolName = "Test School Portal";
+
     private const string Password = "bt-test-only";
 
     private WebApplicationFactory<Program>? _root;
@@ -69,6 +75,15 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseSetting("Auth:Tokens:SigningKeys:0:Id", "test-1");
             b.UseSetting("Auth:Tokens:SigningKeys:0:Key", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
             b.UseSetting("Auth:SignInAttemptsPerMinute", "1000");
+
+            // The web's providers (D41, D162): the API only lists them and connects what the web vouched for.
+            b.UseSetting("Auth:External:testidp:DisplayName", "Test Identity");
+            b.UseSetting("Auth:External:testidp:Authority", "https://idp.example.test");
+            b.UseSetting("Auth:External:testidp:ClientId", "brighttime-test");
+            b.UseSetting($"Auth:External:{SchoolKey}:DisplayName", SchoolName);
+            b.UseSetting($"Auth:External:{SchoolKey}:Authority", SchoolIssuer);
+            b.UseSetting($"Auth:External:{SchoolKey}:ClientId", "brighttime-test");
+            b.UseSetting($"Auth:External:{SchoolKey}:School", "true");
             b.ConfigureTestServices(s => s.AddSingleton<IEmailSender>(Mail));
         });
     }

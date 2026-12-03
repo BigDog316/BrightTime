@@ -6967,6 +6967,71 @@ student not matched for 31 days and deletes a run over a year old; a lapsed agre
 data that night; a sync switched off part-way fills nothing in), `DistrictApiTests`,
 `DistrictsConsoleTests`.
 
+### D162 — School sign-in: Clever and ClassLink, behind the county's switch (**proposed**)
+
+The plan had school SSO through Clever and ClassLink, flag-gated and off by default (05's
+`/auth/sso/{provider}/start`, 09's M8). Sam chose on 2026-12-02 to build it for young people and
+staff, behind a county switch that's off by default, connecting only to an account that already
+exists, with the connection confirmed once by the person signed in, and never making an account.
+
+**Not a new kind of sign-in.** Clever and ClassLink are OpenID Connect providers, so each is an
+ordinary `Auth:External:<key>` provider (D17) with the new `School: true`. Everything D17 and D41
+hold still holds: authorization code with PKCE, the ID token checked by ASP.NET Core's handler,
+lookup by issuer and subject only, no account made, no match by email, child accounts never
+signed in. So there's no separate `/auth/sso` route; 05's line is replaced by the routes below.
+
+**The county's switch** is the feature flag `integrations.school_sign_in`, off until turned on.
+`ExternalProviders` (Web) answers which providers are offered now, and every step asks it, not
+only the buttons: the sign-in page, Sign-in and security, starting a flow (web, app, portal),
+connecting, and finishing. A flow started while on and finished after it went off is refused at
+the finish (`external_provider_off` in the audit; `/sign-in?external=unavailable`). Connections
+stay while it's off and sign nobody in; their owners still see them, marked as switched off, and
+can remove them. The API's `GET /auth/external/providers` lists a school's provider only while
+it's on. The switch is on `/organiser/districts`, for whoever may change the county's switches
+(`tenant.feature_flags`), with the school providers this deployment has configured; turning it on
+or off is audited as `platform.feature_flag.changed`.
+
+**The school portal.** Students mostly reach apps from their school's launch page, so a school's
+provider can start a sign-in from outside: `GET /sign-in/external/{provider}/launch?iss=` (OpenID
+Connect Core's third-party initiated login), for a school's provider that's offered and an `iss`
+equal to its configured issuer. Unlike the sign-in page's start it's a GET with no antiforgery
+token, so another site can send someone there; the worst that does is sign them in to their own
+connected account. A portal that instead sends the person straight to the callback with a code and
+no state gets the sign-in started again from the launch address; the code it sent is never used.
+Which of the two Clever and ClassLink each do has to be confirmed in their sandboxes.
+
+**Connecting from the app.** Young people use the app, which has no session on the web, so D17's
+"connect from Sign-in and security" can't work for them. Now:
+1. The app opens `/sign-in/external/app/{provider}/connect?challenge=&state=` in the system
+   browser, as D41's sign-in does.
+2. The web runs the provider's flow and, instead of signing anyone in, keeps the identity (issuer,
+   subject, provider) for two minutes in the new `identity.external_link_code`, under the SHA-256
+   of a one-time code bound to the app's PKCE challenge, and hands the code to the app's scheme.
+3. The app, signed in, sends the code and its verifier to `POST /auth/external/connect`, which
+   needs a sign-in within 15 minutes, as adding a passkey does. The API connects the identity to
+   that account (`ExternalLogins.LinkAsync`: one per provider per account, never one already used)
+   and audits `auth.external.connected`.
+
+The code names no account and is spent on the first attempt. Caught by another app that claims the
+scheme, it's useless without the verifier; with the verifier, it still connects only to whoever is
+signed in. The app's **Account → Connected accounts** lists the offered providers and any
+connections (`GET /me/external-logins`), connects, and removes (`DELETE /me/external-logins/{provider}`,
+recent sign-in). Problems: `external.code_rejected`, `external.unavailable`, D17's `external.in_use`
+and `external.already_connected`.
+
+**Not in this:** limiting a school's provider to particular districts by the token's claims
+(anyone can try, but only a connected account signs in); landing a young person who signs in on
+the web somewhere useful (the web is the adults' console; the portal launch lands staff in it);
+`login_hint` from the portal; Ed-Fi; making accounts from a district's roster.
+
+Tests: `SchoolSignInTests` (web: not offered or started while off; connected, signs in while on,
+refused at the finish once off, still removable; the portal's start needs the provider's own
+issuer and a school's provider, and a callback without state starts again; the app's code is
+bound to its verifier, spent once, connects nothing by itself, and isn't issued once switched off;
+the organiser's switch), `SchoolConnectApiTests` (connected only by the signed-in holder of the
+verifier, once per provider, audited; refused while off; listed and removable while off; recent
+sign-in needed), and the app's `SessionAndClientTests` (state checked, verifier and bearer sent).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

@@ -252,6 +252,46 @@ public sealed class SessionAndClientTests
         s256.ShouldBe(challenge);
     }
 
+    [Fact]
+    public async Task Connecting_a_provider_checks_its_state_and_redeems_the_code_signed_in_with_its_verifier()
+    {
+        string? sentVerifier = null;
+        string? sentCode = null;
+        string? bearer = null;
+        using FakeApi api = SignedInApi("youth").On(HttpMethod.Post, "auth/external/connect", r =>
+        {
+            using System.Text.Json.JsonDocument body = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            sentVerifier = body.RootElement.GetProperty("verifier").GetString();
+            sentCode = body.RootElement.GetProperty("code").GetString();
+            bearer = r.Headers.Authorization?.Parameter;
+            return FakeApi.Respond(HttpStatusCode.NoContent);
+        });
+        await using ServiceProvider app = api.Services();
+        (await app.GetRequiredService<AppSession>().SignInAsync("teen@example.net", "pw", Ct)).ShouldBeNull();
+        BrightTimeApi client = app.GetRequiredService<BrightTimeApi>();
+        AppEndpoints endpoints = app.GetRequiredService<AppEndpoints>();
+
+        // Not the state sent, or switched off part-way: nothing redeemed.
+        (await client.ConnectExternalAsync(new Browser(_ => new Dictionary<string, string> { ["code"] = "c", ["state"] = "forged" }), endpoints, "clever", Ct))
+            .Problem!.Code.ShouldBe("external.failed");
+        (await client.ConnectExternalAsync(new Browser(start => new Dictionary<string, string> { ["error"] = "unavailable", ["state"] = StateOf(start) }), endpoints, "clever", Ct))
+            .Problem!.Code.ShouldBe("external.unavailable");
+        sentVerifier.ShouldBeNull();
+
+        string? challenge = null;
+        ApiResult connected = await client.ConnectExternalAsync(new Browser(start =>
+        {
+            start.AbsolutePath.ShouldBe("/sign-in/external/app/clever/connect");
+            challenge = System.Web.HttpUtility.ParseQueryString(start.Query)["challenge"];
+            return new Dictionary<string, string> { ["code"] = "identity-code", ["state"] = StateOf(start) };
+        }), endpoints, "clever", Ct);
+        connected.IsSuccess.ShouldBeTrue();
+        sentCode.ShouldBe("identity-code");
+        bearer.ShouldNotBeNull("redeemed as the signed-in person");
+        string s256 = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(sentVerifier!))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        s256.ShouldBe(challenge);
+    }
+
     private static string StateOf(Uri start) => System.Web.HttpUtility.ParseQueryString(start.Query)["state"]!;
 
     private sealed class Browser(Func<Uri, Dictionary<string, string>> answer) : IExternalAuthenticator

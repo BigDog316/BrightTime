@@ -190,7 +190,12 @@ public sealed class AppSession(HttpClient http, ISecretStore secrets, TimeProvid
 
         if (answer.TryGetValue("error", out string? error))
         {
-            return new ApiProblem(ApiProblem.Prefix + (error == "unconnected" ? "external.unconnected" : "external.failed"), null, 0);
+            return new ApiProblem(ApiProblem.Prefix + error switch
+            {
+                "unconnected" => "external.unconnected",
+                "unavailable" => "external.unavailable",
+                _ => "external.failed",
+            }, null, 0);
         }
 
         string device = await DeviceIdAsync().ConfigureAwait(false);

@@ -69,7 +69,8 @@ Generate a symmetric key with `openssl rand -base64 32`, and an RSA key with
 | `Auth:CheckBreachedPasswords` | ● | ● | `false` | The k-anonymity check against Have I Been Pwned |
 | `Auth:StepUpMinutes` | ● | | `10` | How recent a sign-in a step-up action needs |
 | `Auth:DevelopmentSignIn` | ● | | `false` | `/dev/sign-in`, honoured only in Development (D14) |
-| `Auth:External:<name>:DisplayName`, `:Authority`, `:ClientId`, `:ClientSecret` | ● | | | An external OIDC provider, such as Google. The authority is its https issuer |
+| `Auth:External:<name>:DisplayName`, `:Authority`, `:ClientId`, `:ClientSecret` | ● | ● | | An external OIDC provider, such as Google. The authority is its https issuer. The API needs only the names (and `School`), to list them; the secret is the web's alone |
+| `Auth:External:<name>:School` | ● | ● | `false` | A school's provider, Clever or ClassLink (D162): offered only while the county's `integrations.school_sign_in` is on. Register `https://<site>/signin-oidc-<name>` as its redirect and `https://<site>/sign-in/external/<name>/launch` as where its portal starts a sign-in |
 | `Auth:AppCallback` | ● | | `org.brighttime.app://external` | Where the web hands the app its one-time code (D41) |
 | `Passkeys:AppOrigins` | ● | ● | | The app's origins (`android:apk-key-hash:…`), accepted by the shared relying party |
 | `Api:PublicRequestsPerMinute` | | ● | `300` | The public routes' limit per client address, for calls without a partner's key |

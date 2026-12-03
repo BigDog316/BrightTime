@@ -26,17 +26,23 @@ public sealed class FakeOidcProvider : HttpMessageHandler
     private readonly RSA _impostor = RSA.Create(2048);
     private readonly ConcurrentDictionary<string, Grant> _codes = new();
 
+    private readonly string _issuer;
+
     private sealed record Grant(string Subject, string Nonce, string? Email, bool WrongKey, string? WrongIssuer);
 
     public OpenIdConnectConfiguration Configuration { get; }
 
-    public FakeOidcProvider()
+    /// <summary>This provider's issuer: <see cref="Issuer"/> unless another was given, as for a second provider.</summary>
+    public string ProviderIssuer => _issuer;
+
+    public FakeOidcProvider(string issuer = Issuer)
     {
+        _issuer = issuer;
         Configuration = new OpenIdConnectConfiguration
         {
-            Issuer = Issuer,
-            AuthorizationEndpoint = Issuer + "/authorize",
-            TokenEndpoint = Issuer + "/token",
+            Issuer = issuer,
+            AuthorizationEndpoint = issuer + "/authorize",
+            TokenEndpoint = issuer + "/token",
         };
         Configuration.SigningKeys.Add(new RsaSecurityKey(_signing) { KeyId = "real" });
     }
@@ -87,7 +93,7 @@ public sealed class FakeOidcProvider : HttpMessageHandler
 
         string idToken = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
-            Issuer = grant.WrongIssuer ?? Issuer,
+            Issuer = grant.WrongIssuer ?? _issuer,
             Audience = ClientId,
             Claims = claims,
             IssuedAt = DateTime.UtcNow,

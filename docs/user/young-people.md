@@ -34,6 +34,11 @@ your consents.
 You can add a **passkey** under **Account → Passkeys**, so you sign in with your phone's
 fingerprint, face or screen lock instead of a password.
 
+If your county has it switched on, you can sign in with your **school account** (such as Clever or
+ClassLink) too. Connect it first under **Account → Connected accounts**: you sign in to your
+school account once, and from then on it signs you in here. Connecting never makes a new account,
+and you can disconnect it at any time.
+
 ## Finding things to do
 
 Search works just as it does for everyone: by words, age, kind of activity (programs, events,

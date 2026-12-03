@@ -129,4 +129,12 @@ public static class FeatureFlagKeys
     /// switched on, and none counts as live, whatever its own switch says.
     /// </summary>
     public const string DistrictConnections = "integrations.district_connections";
+
+    /// <summary>
+    /// Signing in with a school's provider (D162): the providers configured as
+    /// <c>Auth:External:&lt;key&gt;:School</c>, Clever and ClassLink. Off until the county has
+    /// agreed it with its districts. While it's off they're neither offered nor honoured, and the
+    /// connections people made stay but sign nobody in.
+    /// </summary>
+    public const string SchoolSignIn = "integrations.school_sign_in";
 }

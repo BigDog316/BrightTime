@@ -52,6 +52,13 @@ public sealed partial class ConsoleFixture : IAsyncLifetime
     /// <summary>The external identity provider the app is configured with.</summary>
     public FakeOidcProvider Idp { get; } = new();
 
+    /// <summary>A school's provider (D162), offered only while the county's school sign-in is on.</summary>
+    public FakeOidcProvider SchoolIdp { get; } = new(SchoolIssuer);
+
+    public const string SchoolKey = "testschool";
+    public const string SchoolIssuer = "https://school.example.test";
+    public const string SchoolName = "Test School Portal";
+
     /// <summary>Every email the app sends, instead of sending it.</summary>
     public CapturedMail Mail { get; } = new();
 
@@ -106,6 +113,11 @@ public sealed partial class ConsoleFixture : IAsyncLifetime
             b.UseSetting($"Auth:External:{FakeOidcProvider.Key}:Authority", FakeOidcProvider.Issuer);
             b.UseSetting($"Auth:External:{FakeOidcProvider.Key}:ClientId", FakeOidcProvider.ClientId);
             b.UseSetting($"Auth:External:{FakeOidcProvider.Key}:ClientSecret", "test-only-secret");
+            b.UseSetting($"Auth:External:{SchoolKey}:DisplayName", SchoolName);
+            b.UseSetting($"Auth:External:{SchoolKey}:Authority", SchoolIssuer);
+            b.UseSetting($"Auth:External:{SchoolKey}:ClientId", FakeOidcProvider.ClientId);
+            b.UseSetting($"Auth:External:{SchoolKey}:ClientSecret", "test-only-secret");
+            b.UseSetting($"Auth:External:{SchoolKey}:School", "true");
             b.ConfigureTestServices(s =>
             {
                 s.AddSingleton<IEmailSender>(Mail);
@@ -118,6 +130,13 @@ public sealed partial class ConsoleFixture : IAsyncLifetime
                         o.Configuration = Idp.Configuration;
                         o.ConfigurationManager = new Microsoft.IdentityModel.Protocols.StaticConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(Idp.Configuration);
                         o.Backchannel = new HttpClient(Idp, disposeHandler: false);
+                    });
+                s.PostConfigure<Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions>(
+                    Auth.ExternalSignIn.SchemeFor(SchoolKey), o =>
+                    {
+                        o.Configuration = SchoolIdp.Configuration;
+                        o.ConfigurationManager = new Microsoft.IdentityModel.Protocols.StaticConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(SchoolIdp.Configuration);
+                        o.Backchannel = new HttpClient(SchoolIdp, disposeHandler: false);
                     });
             });
         });
@@ -136,6 +155,7 @@ public sealed partial class ConsoleFixture : IAsyncLifetime
         }
 
         Idp.Dispose();
+        SchoolIdp.Dispose();
     }
 
     public Browser NewBrowser() => new(Factory.CreateClient(ClientOptions()));

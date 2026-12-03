@@ -81,6 +81,8 @@ app's `Words.Problem` does. Values a message needs travel as extensions on the p
 | `POST /auth/passkeys/options`, `POST /auth/passkeys` | | Add a passkey |
 | `GET /auth/external/providers` | public | The external providers this tenant offers |
 | `POST /auth/external/token` | public | Redeem the one-time code from the web's external flow, with the PKCE verifier |
+| `POST /auth/external/connect` | | `{ code, verifier }` from the web's connect flow: connects that provider to this account. Needs a sign-in in the last 15 minutes (D162) |
+| `GET /me/external-logins`, `DELETE /me/external-logins/{provider}` | | The providers offered and this account's connections; removing one needs a recent sign-in |
 | `POST /auth/password/forgot`, `POST /auth/password/reset` | public | The reset email, and setting a new password with its token. The forgot answer is the same for every address |
 | `POST /auth/claim` | public | A young person takes over the profile a guardian made, with the claim token |
 

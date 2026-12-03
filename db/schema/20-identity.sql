@@ -135,6 +135,25 @@ create table app_user_token (
   constraint pk_app_user_token primary key (user_id, login_provider, name)
 );
 
+-- An external identity on its way to the app that asked to connect it (D162):
+-- the web finishes the provider's flow, keeps who the provider said it was
+-- here for two minutes under a hash of a one-time code bound to the app's
+-- PKCE challenge, and the signed-in app redeems it through the API. Nobody's
+-- account is named: the account is whoever redeems it with the verifier.
+create table external_link_code (
+  code_hash             bytea primary key,
+  tenant_id             uuid not null references platform.tenant(id) on delete cascade,
+  login_provider        text not null,
+  provider_key          text not null,
+  provider_display_name text not null,
+  provider              text not null,
+  code_challenge        text not null,
+  expires_at            timestamptz not null,
+  constraint ck_external_link_code_hash check (octet_length(code_hash) = 32),
+  constraint ck_external_link_code_challenge check (code_challenge ~ '^[A-Za-z0-9_-]{43}$')
+);
+create index ix_external_link_code_expires on external_link_code (tenant_id, expires_at);
+
 -- ---------------------------------------------------------------------
 -- Passkeys (WebAuthn level 2). Preferred credential for youth accounts:
 -- nothing to phish, nothing to reuse from another site.

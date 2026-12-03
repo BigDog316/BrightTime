@@ -18,7 +18,8 @@
     current agreement, a purpose and the fields, and someone other than whoever last changed it.
     A OneRoster connection that's on syncs each night and when asked (D160); its last run is shown
     as counts, never as the students it read. One that's off can have everything it holds about
-    students removed (D161).
+    students removed (D161). School sign-in has its own switch (D162): signing in with a school's
+    provider, Clever or ClassLink, configured for the deployment.
 *@
 <PageTitle>@T["districts.title"] · BrightTime</PageTitle>
 
@@ -50,6 +51,34 @@ else
                 <AntiforgeryToken />
                 <input type="hidden" name="county" value="@(_on ? "off" : "on")" />
                 <button type="submit" class="@(_on ? "secondary-button" : null)">@T[_on ? "districts.county.switch_off" : "districts.county.switch_on"]</button>
+            </form>
+        }
+    </section>
+
+    <section aria-labelledby="school-heading">
+        <h2 id="school-heading">@T["districts.school.heading"]</h2>
+        <p><strong>@T[_schoolOn ? "districts.school.on" : "districts.school.off"]</strong></p>
+        <p class="hint">@T["districts.school.hint"]</p>
+        @if (_schoolProviders.Count == 0)
+        {
+            <p>@T["districts.school.none"]</p>
+        }
+        else
+        {
+            <p>@T["districts.school.providers"]</p>
+            <ul>
+                @foreach (string name in _schoolProviders)
+                {
+                    <li>@name</li>
+                }
+            </ul>
+        }
+        @if (_canSwitchCounty && (_schoolProviders.Count > 0 || _schoolOn))
+        {
+            <form method="post" @formname="school" @onsubmit="SwitchSchoolAsync" class="inline-form">
+                <AntiforgeryToken />
+                <input type="hidden" name="school" value="@(_schoolOn ? "off" : "on")" />
+                <button type="submit" class="@(_schoolOn ? "secondary-button" : null)">@T[_schoolOn ? "districts.school.switch_off" : "districts.school.switch_on"]</button>
             </form>
         }
     </section>
@@ -220,6 +249,8 @@ else
     private IReadOnlyList<SchoolDistrictEntry> _districts = [];
     private Dictionary<Guid, RosterRunView> _lastRuns = [];
     private bool _on;
+    private bool _schoolOn;
+    private IReadOnlyList<string> _schoolProviders = [];
     private bool _canSwitchCounty;
     private DateOnly _today;
     private string? _problem;
@@ -249,6 +280,9 @@ else
 
         _districts = await Get<IGeographyQueries>().GetSchoolDistrictsAsync();
         _canSwitchCounty = User.HasPermission(Permissions.Tenant.FeatureFlags);
+        ExternalProviders providers = Get<ExternalProviders>();
+        _schoolOn = await providers.SchoolOnAsync();
+        _schoolProviders = [.. providers.Configured.Values.Where(p => p.School).Select(p => p.DisplayName)];
     }
 
     private string Agreement(DistrictConnectionView c)
@@ -301,6 +335,19 @@ else
         }
 
         Navigation.NavigateTo($"/organiser/districts?done=county_{(on ? "on" : "off")}");
+    }
+
+    private async Task SwitchSchoolAsync()
+    {
+        if (!User.HasPermission(Permissions.Tenant.FeatureFlags))
+        {
+            Forbid();
+            return;
+        }
+
+        bool on = FormValue("school") == "on";
+        await Get<FeatureFlagSettings>().SetAsync(new Dictionary<string, bool>(StringComparer.Ordinal) { [FeatureFlagKeys.SchoolSignIn] = on }, Actor);
+        Navigation.NavigateTo($"/organiser/districts?done=school_{(on ? "on" : "off")}");
     }
 
     private async Task CreateAsync()

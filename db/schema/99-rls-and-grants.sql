@@ -547,6 +547,7 @@ grant select, insert, delete on identity.app_user_role to brighttime_auth;
 grant select, insert, update, delete on identity.app_user_claim to brighttime_auth;
 grant select, insert, delete on identity.app_user_login to brighttime_auth;
 grant select, insert, update, delete on identity.app_user_token to brighttime_auth;
+grant select, insert, delete on identity.external_link_code to brighttime_auth;
 grant select, insert, update on identity.user_credential to brighttime_auth;
 grant select, insert, update on identity.refresh_token to brighttime_auth;
 grant select on identity.youth_capability to brighttime_auth;

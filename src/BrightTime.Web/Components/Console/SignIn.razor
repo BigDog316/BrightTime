@@ -40,11 +40,11 @@ else
         </p>
     }
 
-    @if (Providers.Count > 0)
+    @if (_offered.Count > 0)
     {
         <section aria-labelledby="external-heading" class="external-providers">
             <h2 id="external-heading" class="visually-hidden">@T["account.sign_in.external_heading"]</h2>
-            @foreach (var (key, provider) in Providers)
+            @foreach (var (key, provider) in _offered)
             {
                 <form method="post" action="@BrightTime.Web.Auth.ExternalSignIn.StartPath">
                     <AntiforgeryToken />
@@ -102,12 +102,24 @@ else
 
     private IReadOnlyDictionary<string, ExternalProviderOptions> Providers => AuthSettings.Value.External;
 
+    // A school's provider only while the county has school sign-in on (D162).
+    private IReadOnlyList<KeyValuePair<string, ExternalProviderOptions>> _offered = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.CanSignIn)
+        {
+            _offered = await Get<ExternalProviders>().OfferedAsync(HttpContext.RequestAborted);
+        }
+    }
+
     private string? ExternalMessage => External switch
     {
         // Says nothing about whether a BrightTime account exists for that person (D17, T21).
         "unconnected" => T.Format("account.external.unconnected", ("provider", BrightTime.Localisation.Text.Name(ProviderName))),
         "cancelled" => T["account.external.cancelled"],
         "failed" => T["account.external.failed"],
+        "unavailable" => T.Format("account.external.unavailable", ("provider", BrightTime.Localisation.Text.Name(ProviderName))),
         _ => null,
     };
 

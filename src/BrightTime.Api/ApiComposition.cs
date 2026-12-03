@@ -188,6 +188,8 @@ public static class ApiComposition
         services.AddSingleton(sp => new TokenSessions(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
         services.AddSingleton(sp => new AccountProvisioning(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey)));
         services.AddSingleton(sp => new AppSignInCodes(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
+        services.AddSingleton(sp => new ExternalLinkCodes(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
+        services.AddSingleton(sp => new ExternalLogins(sp.GetRequiredKeyedService<NpgsqlDataSource>(AuthDataSourceKey), sp.GetRequiredService<IClock>()));
         services.AddScoped<BrightTimePrincipalFactory>();
 
         // New passwords set from the app (a reset, a claim) are checked against Have I Been Pwned's

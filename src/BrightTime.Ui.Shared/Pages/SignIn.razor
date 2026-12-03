@@ -104,6 +104,8 @@
                 // A problem code, not a catalogue key: kept off the localising line below.
                 { Code: "external.unconnected" } =>
                     T.Format("account.external.unconnected", ("provider", Text.Name(provider.Name))),
+                { Code: "external.unavailable" } =>
+                    T.Format("account.external.unavailable", ("provider", Text.Name(provider.Name))),
                 _ => T["account.external.failed"],
             };
         }

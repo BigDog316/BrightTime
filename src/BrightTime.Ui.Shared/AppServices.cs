@@ -21,6 +21,10 @@ public sealed record AppEndpoints(Uri ApiBase, Uri SiteBase)
     public Uri ExternalStart(string provider, string challenge, string state) =>
         new(SiteBase, $"/sign-in/external/app/{Uri.EscapeDataString(provider)}?challenge={challenge}&state={state}");
 
+    /// <summary>The web's start of connecting a provider to the signed-in account (D162), with its PKCE challenge and state.</summary>
+    public Uri ExternalConnect(string provider, string challenge, string state) =>
+        new(SiteBase, $"/sign-in/external/app/{Uri.EscapeDataString(provider)}/connect?challenge={challenge}&state={state}");
+
     /// <summary>A listing's calendar file, which the phone's calendar opens.</summary>
     public Uri Calendar(string slug) => new(SiteBase, $"/listings/{Uri.EscapeDataString(slug)}/calendar.ics");
 

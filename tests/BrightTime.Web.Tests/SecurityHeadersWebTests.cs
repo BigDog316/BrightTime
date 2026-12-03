@@ -76,7 +76,7 @@ public sealed partial class SecurityHeadersWebTests(ConsoleFixture db)
         directives.ShouldContain("img-src 'self' data:");
         directives.ShouldContain("object-src 'none'");
         directives.ShouldContain("base-uri 'self'");
-        directives.ShouldContain($"form-action 'self' {FakeOidcProvider.Issuer}");
+        directives.ShouldContain($"form-action 'self' {FakeOidcProvider.Issuer} {ConsoleFixture.SchoolIssuer}", customMessage: "every configured provider, a school's too (D162)");
         directives.ShouldContain("frame-ancestors 'self'");
         directives.Single(d => d.StartsWith("connect-src", StringComparison.Ordinal)).ShouldMatch($@"connect-src 'self' wss?://{Regex.Escape(ConsoleFixture.Host)}( |$)");
         policy.ShouldNotContain("unsafe-inline");

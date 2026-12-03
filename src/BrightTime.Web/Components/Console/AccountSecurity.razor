@@ -77,7 +77,7 @@ else
         <noscript><p class="note">@T["account.passkey.needs_script"]</p></noscript>
     </section>
 
-    @if (Providers.Count > 0)
+    @if (_shown.Count > 0)
     {
         <section aria-labelledby="external-heading">
             <h2 id="external-heading">@T["account.external.heading"]</h2>
@@ -87,13 +87,17 @@ else
                 <p class="notice" role="status">@externalMessage</p>
             }
             <ul class="passkey-list">
-                @foreach (var (key, provider) in Providers)
+                @foreach (var (key, provider, offered) in _shown)
                 {
                     ExternalLoginSummary? connected = _external.FirstOrDefault(e => e.DisplayName == provider.DisplayName);
                     <li>
                         <span>
                             <strong>@provider.DisplayName</strong>
                             <span class="note">@(connected is null ? T["account.external.not_connected"] : T.Format("account.external.connected_on", ("date", T.DateShort(connected.LinkedAt))))</span>
+                            @if (!offered)
+                            {
+                                <span class="note">@T["account.external.switched_off"]</span>
+                            }
                         </span>
                         @if (connected is null)
                         {
@@ -129,7 +133,8 @@ else
 
     [Inject] private Microsoft.Extensions.Options.IOptions<BrightTime.Web.Auth.AuthOptions> AuthSettings { get; set; } = default!;
 
-    private IReadOnlyDictionary<string, BrightTime.Web.Auth.ExternalProviderOptions> Providers => AuthSettings.Value.External;
+    // The providers offered here, and any switched off since this account connected it (D162): it can still be disconnected.
+    private IReadOnlyList<(string Key, BrightTime.Web.Auth.ExternalProviderOptions Provider, bool Offered)> _shown = [];
 
     private IReadOnlyList<ExternalLoginSummary> _external = [];
 
@@ -139,6 +144,7 @@ else
         "already" => T["account.external.already"],
         "in_use" => T["account.external.in_use"],
         "wrong_session" => T["account.external.wrong_session"],
+        "unavailable" => T["account.external.switched_off"],
         _ => null,
     };
 
@@ -151,7 +157,17 @@ else
         }
 
         _message = T[removed ? "account.external.disconnected" : "account.external.already_disconnected"];
+        await LoadExternalAsync();
+    }
+
+    private async Task LoadExternalAsync()
+    {
         _external = await Get<ExternalLogins>().ListAsync(Tenant.TenantId, Actor);
+        BrightTime.Web.Auth.ExternalProviders providers = Get<BrightTime.Web.Auth.ExternalProviders>();
+        HashSet<string> offered = [.. (await providers.OfferedAsync()).Select(p => p.Key)];
+        _shown = [.. providers.Configured
+            .Where(p => offered.Contains(p.Key) || _external.Any(e => e.DisplayName == p.Value.DisplayName))
+            .Select(p => (p.Key, p.Value, offered.Contains(p.Key)))];
     }
 
     private IReadOnlyList<PasskeySummary> _passkeys = [];
@@ -162,7 +178,7 @@ else
         if (Availability.CanSignIn)
         {
             _passkeys = await Get<Passkeys>().ListAsync(Tenant.TenantId, Actor);
-            _external = await Get<ExternalLogins>().ListAsync(Tenant.TenantId, Actor);
+            await LoadExternalAsync();
         }
     }
 

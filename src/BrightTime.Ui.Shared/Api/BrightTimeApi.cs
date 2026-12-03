@@ -598,6 +598,27 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
     public Task<ApiResult<DownloadedFile>> ExportChildPortfolioAsync(Guid child, string format, CancellationToken ct = default) =>
         SendAsync<DownloadedFile>(HttpMethod.Post, $"children/{child:D}/portfolio/export", new { format }, signedIn: true, ct);
 
+    // ---- requests about one's data (D163) -----------------------------------------------------
+
+    /// <summary>The requests the signed-in person made, about themselves or their children, newest first.</summary>
+    public Task<ApiResult<IReadOnlyList<SubjectRequestInfo>>> SubjectRequestsAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<SubjectRequestInfo>>("me/subject-requests", signedIn: true, ct);
+
+    /// <summary>
+    /// Asks for a copy (<c>export</c>, made at once) or a correction (<c>correct</c>, saying what's
+    /// wrong), about oneself or a child profile. Needs a recent sign-in: an older session gets 403.
+    /// </summary>
+    public Task<ApiResult<SubjectRequestInfo>> AskSubjectRequestAsync(string kind, Guid? childId, string? details, CancellationToken ct = default) =>
+        SendAsync<SubjectRequestInfo>(HttpMethod.Post, "me/subject-requests", new { kind, childId, details }, signedIn: true, ct);
+
+    /// <summary>A copy, as a zip, while it's kept. Needs a recent sign-in.</summary>
+    public Task<ApiResult<DownloadedFile>> SubjectCopyAsync(Guid id, CancellationToken ct = default) =>
+        GetAsync<DownloadedFile>($"me/subject-requests/{id:D}/copy", signedIn: true, ct);
+
+    /// <summary>Withdraws a correction nobody has answered yet.</summary>
+    public Task<ApiResult> WithdrawSubjectRequestAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"me/subject-requests/{id:D}/withdraw", null, signedIn: true, ct);
+
     // ---- who has seen the record (D96) --------------------------------------------------------
 
     /// <summary>The signed-in person's own log, newest first; <paramref name="older"/> is a page's cursor.</summary>

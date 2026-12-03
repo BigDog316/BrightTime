@@ -882,7 +882,7 @@ opens when no app claims it.
   - The API checks no passwords against breaches (the web's PwnedPasswords check), so a claim
     from the app skips that check. The web page makes it. *Done in D39.*
   - The real app identifiers for `AppLinks:*` wait on the developer accounts.
-  - A young person's own export and delete requests wait on Q5.
+  - A young person's own export and delete requests wait on Q5. *Copies and corrections in D163.*
 
 ### D36 — The app: MAUI Blazor Hybrid over a shared, tested library (**accepted 2026-10-20**)
 
@@ -7032,6 +7032,99 @@ the organiser's switch), `SchoolConnectApiTests` (connected only by the signed-i
 verifier, once per provider, audited; refused while off; listed and removable while off; recent
 sign-in needed), and the app's `SessionAndClientTests` (state checked, verifier and bearer sent).
 
+### D163 — Requests about one's data: a copy at once, corrections answered by the county (**proposed**)
+
+The plan had `platform.subject_request` with `POST /me/export`, `POST /me/delete` and an organiser's
+fulfil route (05, 07's compliance mapping, 09's M2 line), waiting on Q5. Sam chose on 2026-12-03 to
+build subject requests next, answered Q5 (erase the record, keep the audit entry with the person's
+id pseudonymised), and set 30 days to answer. This slice is the copy and corrections; deletion,
+which Q5's answer shapes, is the next.
+
+**Where it lives.** `identity.subject_request`, not `platform`: the requests are about accounts,
+guardian links and the people they name, which Identity owns, and Identity's module is the one that
+checks who may ask about whom. `platform.subject_request` was never built on, and is gone. Each row
+holds its `kind` (`export` or `correct`), `state` (`received`, `in_progress`, `completed`,
+`rejected`, `withdrawn`), who it's about and who asked, `verified_at` (the asker's recent sign-in),
+`due_at` (30 days on), who handled it, the answer's `note`, and for a copy the zip itself with
+`artifact_expires_at`. Checks keep a closed request closed with a time, a rejection with its reason,
+and a copy's file only on a completed export with an expiry. RLS is the tenant's, plus D96's layer
+three: nobody reads it without a person acting, except the worker.
+
+**A copy is made at once, in the API.** Only a host that runs every module can make it, and the
+worker runs without Community. Each module declares an `ISubjectData` (Infrastructure.Privacy):
+the person's records as lists of rows, with
+- encrypted columns it names decrypted (`*_enc`, through the field cipher) and renamed without the
+  suffix;
+- every other column of a kind that can't help the person dropped whatever a query selects
+  (`SubjectRows.Keeps`): tenant ids; password, token, key, salt and blind-index columns; stamps;
+  any other person's account id (`*user_id`, `*_by`); any byte string;
+- files that go with them: project pictures and the avatar, up to 100 MB, with a note if any were
+  left out.
+
+The zip has a JSON file per module with anything in it, D96's record log (up to 5,000 entries, the
+rest in the app), and an English README saying what's in it and what's left out on purpose. It's
+kept on the request for 7 days, for whoever asked, then removed by a job booked for that moment
+(`identity.subject_copy_expires`); the download also refuses once it's past. The request stays, as
+the record that it happened. One copy a day per asker and person (`subject_request.too_soon`).
+
+**Every column that names a person is decided.** Each `ISubjectData` lists the columns it reads
+(`Covers`) and the ones it leaves out with a reason (`LeftOut`: staff work, a secret, anonymous by
+design, a young person's safety, bookkeeping). A test compares their union with every foreign key
+to `identity.app_user` and every `*user_id` column in the database, so a new table naming a person
+fails until someone decides.
+
+**Left out on purpose**, as the README says:
+- what other young people wrote: of a conversation, the person's own messages and those adults sent
+  that reached them (`state = 'sent'`, from someone not a minor);
+- moderators' notes on reports the person made, which are about someone else;
+- restricted contacts: who may not reach a young person is kept from everyone it names;
+- staff work: who approved, recorded, removed or reviewed something (the attendance itself is in
+  the copy; who marked it isn't);
+- survey answers, anonymous by design (D140); the county's statistics, pseudonymous (D144).
+
+**Who may ask.** Anyone signed in, for themselves. A guardian, for a child profile in their care:
+verified link, and not yet claimed, as D96's record log and D93's portfolio view
+(`subject_request.child_not_found`, `.guardian_view`, `.child_claimed`). A young person of 13 to 17
+with their own account asks for their own; their guardian can't. Asking and downloading need a
+sign-in within 15 minutes, as adding a passkey does; an older session gets a 403 with no code, and
+the app asks the person to sign in again.
+
+**A correction** says what's wrong (10 to 2,000 characters) and goes on the county's list,
+`/organiser/subject-requests`, for whoever holds the new `subject_request.fulfil` (network
+organisers and platform admins), who are told by notice (kind `subject_request`). Soonest due
+first, marked late past 30 days. An organiser takes one on so others can see it's had, then marks
+it corrected or not, with a note (1 to 1,000 characters) the asker reads, and the asker is told.
+Nobody answers a request about themselves (`subject_request.own`). The asker can withdraw one
+nobody has answered. The correction itself is made where the record is kept: most by the person
+in the app, others by the organiser in the console.
+
+**Audited** as `identity.subject_request.{copied, asked, downloaded, withdrawn, taken, completed,
+rejected, expired}` with the request and the person as subjects.
+
+**Routes.** `GET`, `POST /me/subject-requests` (`{ kind, childId?, details? }`),
+`GET /me/subject-requests/{id}/copy` (zip, `no-store`), `POST /me/subject-requests/{id}/withdraw`;
+`GET /organiser/subject-requests?all=`, `POST /organiser/subject-requests/{id}/take`, `/complete`,
+`/reject` (`{ note }`). 05's `/me/export`, `/me/requests/{id}` and `…/{id}/fulfil` are replaced by
+these; `/me/delete` comes with deletion.
+
+**The app:** **Account → Your data** makes a copy (for oneself, and each verified child profile),
+hands the zip to the share sheet, lists what's been asked with the answer and a copy's last day,
+asks for a correction (about oneself or a child), and withdraws.
+
+**Not in this:** deletion (next, with Q5's pseudonymising); a request the county logs on someone's
+behalf (a phone call, a letter); a web page for staff to ask for their own (the app has it);
+names for the ids in a copy beyond those each module keeps itself; the README in other languages;
+telling organisers about copies, which need nothing from them.
+
+Tests: `SubjectRequestApiTests` (a guardian's copy of a child profile, names and date of birth
+decrypted, no secrets, ciphertext, tenant or guardian id in it, refused until the link is verified,
+one a day, its asker only, audited, expiry booked and run as the worker; one's own copy needs a
+recent sign-in; a correction through the county's list to its answer and notice, `own` and
+`withdraw`; every column that names a person decided; `SubjectRows.Keeps`),
+`SubjectRequestsConsoleTests` (late ones first, take, correct, don't correct, one's own not
+offered, providers refused) and the app's `YourDataScreenTests` (copies for verified child
+profiles only, the list, the client's requests, the step-up told from a refusal).
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming
@@ -7075,6 +7168,8 @@ years.
 the record, pseudonymise `subject_ids` in the audit log, keep the audit entry.
 The alternative (erase the audit entries too) destroys the thing that
 protects them. Your counsel's call, and it changes the deletion job.
+*Answered 2026-12-03: pseudonymise, keep. Erase the record; keep the audit entry with the person's
+id pseudonymised. D163 builds copies and corrections; deletion is the next slice.*
 
 **Q6 — Payment provider.** `IPaymentGateway` abstracts it, and the schema
 holds no card data either way. Stripe is the default assumption. Confirm, or

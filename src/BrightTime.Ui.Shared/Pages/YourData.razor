@@ -1,0 +1,244 @@
+@page "/account/data"
+@* Your data (D163): a copy of everything kept about you, made at once and kept for a week to
+   download; or a correction, which the county answers within 30 days. A guardian asks the same
+   for a child profile in their care. Asking and downloading need a recent sign-in, as adding a
+   passkey does, so an older session is asked to sign in again first. *@
+@inject BrightTimeApi Api
+@inject AppSession Session
+@inject IFileShare Files
+@inject NavigationManager Navigation
+
+<h1>@T["app.data.title"]</h1>
+<p>@T["app.data.intro"]</p>
+
+@if (!Session.IsSignedIn)
+{
+    <a class="button primary" href="sign-in?returnUrl=%2Faccount%2Fdata">@T["account.sign_in.title"]</a>
+}
+else
+{
+    @if (_status is not null)
+    {
+        <p class="notice" role="status">@_status</p>
+    }
+    @if (_signInAgain)
+    {
+        <p class="notice">@T["app.connections.sign_in_again"]</p>
+        <button type="button" @onclick="SignInAgainAsync">@T["account.sign_in.title"]</button>
+    }
+
+    <ProblemNotice Problem="_problem" Retry="LoadAsync" />
+
+    <section aria-labelledby="copy">
+        <h2 id="copy">@T["app.data.copy.heading"]</h2>
+        <p class="hint">@T["app.data.copy.hint"]</p>
+        <button type="button" class="primary" disabled="@_busy" @onclick="() => CopyAsync(null)">@T["app.data.copy.mine"]</button>
+        @foreach (Child child in _children)
+        {
+            <button type="button" disabled="@_busy" @onclick="() => CopyAsync(child.Id)">@T.Format("app.data.copy.child", ("child", Text.Name(child.GivenName)))</button>
+        }
+    </section>
+
+    <section aria-labelledby="correct">
+        <h2 id="correct">@T["app.data.correct.heading"]</h2>
+        <p class="hint">@T["app.data.correct.hint"]</p>
+        @if (_children.Count > 0)
+        {
+            <label for="about">@T["app.data.correct.about"]</label>
+            <select id="about" @bind="_about">
+                <option value="">@T["app.data.correct.about_me"]</option>
+                @foreach (Child child in _children)
+                {
+                    <option value="@child.Id">@Text.Name(child.GivenName)</option>
+                }
+            </select>
+        }
+        <label for="details">@T["app.data.correct.details"]</label>
+        <textarea id="details" rows="4" maxlength="2000" dir="auto" @bind="_details"></textarea>
+        <button type="button" disabled="@(_busy || string.IsNullOrWhiteSpace(_details))" @onclick="CorrectAsync">@T["app.data.correct.send"]</button>
+    </section>
+
+    <section aria-labelledby="asked">
+        <h2 id="asked">@T["app.data.asked.heading"]</h2>
+        @if (_requests is null && _problem is null)
+        {
+            <Busy />
+        }
+        else if (_requests is { Count: 0 })
+        {
+            <p>@T["app.data.asked.none"]</p>
+        }
+        else if (_requests is not null)
+        {
+            <ul class="cards">
+                @foreach (SubjectRequestInfo r in _requests)
+                {
+                    bool open = r.State is "received" or "in_progress";
+                    <li class="card" @key="r.Id">
+                        <h3>@T["app.data.kind." + r.Kind]@(r.ForChild && r.SubjectName is { } n ? " · " + Text.Name(n) : "")</h3>
+                        <p class="hint">
+                            @T.Format("app.data.asked.on", ("date", T.DateShort(r.CreatedAt))) · @T["app.data.state." + r.State]
+                            @if (open)
+                            {
+                                <text> · @T.Format("app.data.asked.due", ("date", T.DateShort(r.DueAt)))</text>
+                            }
+                        </p>
+                        @if (r.Details is { } details)
+                        {
+                            <p class="pre-line" dir="auto">@details</p>
+                        }
+                        @if (r.Note is { } note)
+                        {
+                            <p><strong>@T["app.data.asked.answer"]</strong> <span dir="auto">@note</span></p>
+                        }
+                        @if (r.AvailableUntil is { } until)
+                        {
+                            <p class="hint">@T.Format("app.data.asked.until", ("date", T.DateShort(until)))</p>
+                            <button type="button" class="primary" disabled="@_busy" @onclick="() => DownloadAsync(r)">@T["app.data.download"]</button>
+                        }
+                        else if (r.Kind == "export")
+                        {
+                            <p class="hint">@T["app.data.asked.removed"]</p>
+                        }
+                        @if (open)
+                        {
+                            <button type="button" disabled="@_busy" @onclick="() => WithdrawAsync(r)">@T["app.data.withdraw"]</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<SubjectRequestInfo>? _requests;
+    private List<Child> _children = [];
+    private ApiProblem? _problem;
+    private string? _status;
+    private string? _details;
+    private string _about = "";
+    private bool _busy;
+    private bool _signInAgain;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsSignedIn)
+        {
+            return;
+        }
+
+        await LoadAsync();
+        if (Session.Me is { IsAdult: true } && (await Api.ChildrenAsync()).Value is { } children)
+        {
+            // Child profiles only: a young person with their own account asks for theirs.
+            _children = [.. children.Where(c => !c.IsClaimed && c.Link.Status == "verified")];
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        ApiResult<IReadOnlyList<SubjectRequestInfo>> mine = await Api.SubjectRequestsAsync();
+        _requests = mine.Value;
+        _problem = mine.Problem;
+    }
+
+    private async Task CopyAsync(Guid? child)
+    {
+        await RunAsync(async () =>
+        {
+            ApiResult<SubjectRequestInfo> made = await Api.AskSubjectRequestAsync("export", child, null);
+            if (made.Value is { } request)
+            {
+                await LoadAsync();
+                await DownloadAsync(request);
+                return null;
+            }
+
+            return made.Problem;
+        });
+    }
+
+    private async Task CorrectAsync()
+    {
+        await RunAsync(async () =>
+        {
+            Guid? child = Guid.TryParse(_about, out Guid id) ? id : null;
+            ApiResult<SubjectRequestInfo> asked = await Api.AskSubjectRequestAsync("correct", child, _details);
+            if (asked.IsSuccess)
+            {
+                _details = null;
+                _status = T["app.data.correct.sent"];
+                await LoadAsync();
+                return null;
+            }
+
+            return asked.Problem;
+        });
+    }
+
+    private async Task DownloadAsync(SubjectRequestInfo request)
+    {
+        ApiResult<DownloadedFile> file = await Api.SubjectCopyAsync(request.Id);
+        if (file.Value is { } zip)
+        {
+            _status = T["app.data.ready"];
+            await Files.ShareAsync(T["app.data.kind.export"], zip);
+        }
+        else
+        {
+            Refused(file.Problem!);
+        }
+    }
+
+    private Task WithdrawAsync(SubjectRequestInfo request) =>
+        RunAsync(async () =>
+        {
+            ApiResult withdrawn = await Api.WithdrawSubjectRequestAsync(request.Id);
+            if (withdrawn.IsSuccess)
+            {
+                await LoadAsync();
+                return null;
+            }
+
+            return withdrawn.Problem;
+        });
+
+    private async Task RunAsync(Func<Task<ApiProblem?>> work)
+    {
+        _busy = true;
+        _status = null;
+        _signInAgain = false;
+        try
+        {
+            if (await work() is { } problem)
+            {
+                Refused(problem);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// A 403 with no problem code of its own is the step-up: the session is older than the window.
+    /// A coded one (a child who has their own account now, say) is a refusal, and is said.
+    /// </summary>
+    public static bool SignInAgain(ApiProblem problem) =>
+        problem is { Status: 403 } && problem.Code is null or "http-403";
+
+    private void Refused(ApiProblem problem)
+    {
+        _signInAgain = SignInAgain(problem);
+        _status = _signInAgain ? null : Words.Problem(T, problem);
+    }
+
+    private async Task SignInAgainAsync()
+    {
+        await Session.SignOutAsync();
+        Navigation.NavigateTo("sign-in?returnUrl=%2Faccount%2Fdata");
+    }
+}

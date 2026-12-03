@@ -24,8 +24,8 @@ The DDL in `db/schema/` is the source of truth (Q12): SQL first, with EF Core ma
 | File | Schema | Holds |
 |---|---|---|
 | `00-extensions-roles.sql` | | Extensions (PostGIS, citext, pg_trgm, unaccent and others) and the cluster roles |
-| `10-platform.sql` | `platform` | Tenants, domains, locales, flags, wording overrides, geography, taxonomy, media, audit, outbox, jobs, retention, subject requests, API clients, key tables |
-| `20-identity.sql` | `identity` | Accounts, credentials, refresh tokens, roles, guardian links, consent, youth capabilities, access grants, terms |
+| `10-platform.sql` | `platform` | Tenants, domains, locales, flags, wording overrides, geography, taxonomy, media, audit, outbox, jobs, retention, API clients, key tables |
+| `20-identity.sql` | `identity` | Accounts, credentials, refresh tokens, roles, guardian links, consent, youth capabilities, access grants, terms, requests about one's data (D163) |
 | `30-directory.sql` | `directory` | Organisations, sites, hours, memberships, invitations, clearances, vetting |
 | `40-opportunity.sql` | `opportunity` | Listings, translations, sessions, occurrences, revisions, the search projection, collections, saved items, reminders |
 | `50-enrollment.sql` | `enrollment` | Family profile, shares, forms, eligibility, applications, waivers, seats, enrolments, fees and payments |

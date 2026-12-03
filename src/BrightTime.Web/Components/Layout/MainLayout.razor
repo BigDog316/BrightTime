@@ -94,6 +94,10 @@
             {
                 <a href="/organiser/districts">@T["site.nav.districts"]</a>
             }
+            @if (user.HasPermission(Permissions.SubjectRequests.Fulfil))
+            {
+                <a href="/organiser/subject-requests">@T["site.nav.subject_requests"]</a>
+            }
             @if (user.HasPermission(Permissions.Dashboards.Ecosystem))
             {
                 <a href="/organiser/supply">@T["site.nav.supply"]</a>

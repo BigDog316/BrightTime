@@ -445,13 +445,13 @@ collapsing.
 |---|---|
 | COPPA verifiable parental consent | `identity.parental_consent` with `method`, `consent_text_hash`, evidence; `enforce_child_consent()` blocks an active child account without it |
 | COPPA data minimisation | No home address column; DOB encrypted with only `birth_month` in clear; under-13 capability floor in `ck_youth_capability_under13` |
-| COPPA parental access, deletion, revocation | `platform.subject_request`, consent centre, immediate cascade on revoke |
+| COPPA parental access, deletion, revocation | `identity.subject_request` (D163: a guardian's copy of a child profile's data), consent centre, immediate cascade on revoke |
 | FERPA | District data isolated behind `integration.district_connection`; field allowlist; purpose recorded; no re-disclosure path |
 | **NY Education Law 2-d / Part 121** | `tenant.student_privacy_pack = 'ny-ed-law-2d'` selects: parents' bill of rights surfaced at every consent point, encryption in transit (TLS 1.3) and at rest (volume + field-level), 7-day breach notification workflow, DPA required before any district connection, annual data-security training recorded in `workforce.course_enrollment`, and the prohibition on commercial use — which is why there is no advertising, no third-party tracker and no analytics vendor anywhere in the stack |
 | Finder usable with no account | Every public route is anonymous and SSR; `search_event` is pseudonymous with a daily-rotating session hash |
 | Audit of every youth-record read and write | `platform.audit_event`, one row per operation with `subject_ids`; append-only by grant and trigger; partitioned monthly |
 | Configurable retention with automated deletion | `platform.retention_policy` per data class, enforced by a nightly job |
-| Self-service export and deletion | `platform.subject_request` + `/api/v1/me/export`, `/api/v1/me/delete` |
+| Self-service export and deletion | `identity.subject_request` + `/api/v1/me/subject-requests` (D163: copies and corrections; deletion to come) |
 | No advertising, trackers, data sale | First-party analytics only; tile and geocode requests proxied so the client never contacts a third party; CSP with no third-party script origins |
 
 ## What I am not claiming

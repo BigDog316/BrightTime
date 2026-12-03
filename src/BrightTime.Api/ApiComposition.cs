@@ -10,6 +10,7 @@ using BrightTime.Hosting.Mail;
 using BrightTime.Hosting.Security;
 using BrightTime.Hosting.Tenancy;
 using BrightTime.Infrastructure.Persistence;
+using BrightTime.Infrastructure.Privacy;
 using BrightTime.Infrastructure.Security;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Attendance.Persistence;
@@ -180,6 +181,23 @@ public static class ApiComposition
         services.AddBrightTimeDbContext<CommunityDbContext>(app, CommunityDbContext.SchemaName, CommunityDbContext.MigrationsHistoryTable);
         services.AddCommunity();
         BrightTime.Modules.Identity.Moderation.SuspensionModule.AddAccountSuspensions(services);
+
+        // A person's requests about their data (D163): the copy is made here, from every module's
+        // section, so each module that keeps records about people says what's theirs.
+        BrightTime.Modules.Identity.Rights.SubjectRequestModule.AddSubjectRequests(services);
+        services.AddScoped<Me.SubjectCopies>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Identity.Rights.IdentitySubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Directory.Privacy.DirectorySubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Opportunities.Privacy.OpportunitiesSubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Enrollment.Privacy.EnrollmentSubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Attendance.Privacy.AttendanceSubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Notifications.Privacy.NotificationsSubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Community.Privacy.CommunitySubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Learning.Privacy.LearningSubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Workforce.Privacy.WorkforceSubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Landscape.Privacy.LandscapeSubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Analytics.Privacy.AnalyticsSubjectData>();
+        services.AddScoped<ISubjectData, BrightTime.Modules.Integrations.Privacy.IntegrationsSubjectData>();
 
         // The authentication path's login: Identity stores only.
         services.AddKeyedDataSource(AuthDataSourceKey, auth);

@@ -469,27 +469,8 @@ create table retention_policy (
      'audit','learner_portfolio','field_observation','survey_response','notification_delivery'))
 );
 
-create table subject_request (
-  id            uuid primary key,
-  tenant_id     uuid not null references tenant(id) on delete cascade,
-  subject_user_id uuid not null,
-  requested_by_user_id uuid not null,
-  kind          text not null,
-  state         text not null default 'received',
-  scope         jsonb not null default '{}'::jsonb,
-  verified_at   timestamptz,
-  due_at        timestamptz not null,
-  completed_at  timestamptz,
-  artifact_media_id uuid references media_object(id),
-  artifact_expires_at timestamptz,
-  note          text,
-  created_at    timestamptz not null default now(),
-  constraint ck_subject_request_kind check (kind in ('export','delete','correct','access_log')),
-  constraint ck_subject_request_state check (state in
-    ('received','verifying','in_progress','completed','rejected','withdrawn'))
-);
-create index ix_subject_request_open on subject_request (tenant_id, due_at)
-  where state not in ('completed','rejected','withdrawn');
+-- Subject requests live in identity.subject_request (D163), beside the accounts and guardian
+-- links they're about.
 
 -- ---------------------------------------------------------------------
 -- Public read API clients and widget embeds.

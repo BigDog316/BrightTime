@@ -393,6 +393,7 @@ begin
       ('identity',  'youth_capability'),
       ('identity',  'restricted_contact'),
       ('identity',  'youth_access_grant'),
+      ('identity',  'subject_request'),
       ('enrollment','family_profile'),
       ('enrollment','family_member'),
       ('enrollment','family_member_support_need'),

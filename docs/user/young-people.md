@@ -116,6 +116,9 @@ activity and some of its staff, and always says who is in it and that the organi
   looked at or changed your record: which organisation, their role and job title there, or a guardian, what
   they did, why they could, and when. Times someone was turned away are marked too. If something
   there looks wrong, tell someone you trust or the organisers.
+- **Your data**, under **Account** in the app, gets you a copy of everything BrightTime keeps
+  about you, as a zip file you can save for a week. If something about you is wrong and you
+  can't change it yourself, ask for a correction there; the county answers within 30 days.
 
 ## Your portfolio and badges (app)
 

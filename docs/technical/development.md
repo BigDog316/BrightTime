@@ -65,7 +65,7 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
   `pwsh artifacts/bin/BrightTime.E2E.Tests/debug/playwright.ps1 install chromium webkit`.
   A failure leaves a trace in `artifacts/e2e-traces/`.
 
-The full suite is 1630 tests (at D162), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1639 tests (at D163), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 
 **Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
 native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a

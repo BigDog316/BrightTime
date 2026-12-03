@@ -148,6 +148,8 @@ public static class JobsComposition
 
         // A moderator's suspension ends (D119): the job it booked makes the account active again.
         BrightTime.Modules.Identity.Moderation.SuspensionModule.AddSuspensionJobs(services);
+        // A copy of someone's data is removed when its week is up (D163).
+        BrightTime.Modules.Identity.Rights.SubjectRequestModule.AddSubjectRequestJobs(services);
 
         // A critical report (D115), emailed to each of the county's moderators who may decide it,
         // to be taken on within the hour; it names the reason and links to the queue, nothing more.

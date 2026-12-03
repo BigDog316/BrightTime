@@ -195,6 +195,21 @@ looked at or changed your child's record: which organisation, their role and job
 why they could, and when. Attempts that were turned away are marked. It stays yours to see until
 your child has their own sign-in; then it's theirs, and it shows what you did too.
 
+## Your data (app)
+
+Under **Account**, choose **Your data**.
+
+- **Get a copy of my data** makes a zip file straight away: everything BrightTime keeps about you,
+  with a note saying what's in each file and what's left out on purpose. Save it or send it from
+  your phone's share sheet. You can download it again for a week, and make one a day.
+- **Get a copy of your child's data** does the same for each child profile in your care, once the
+  county has confirmed you're their guardian. When your child has their own sign-in at 13, they
+  ask for their own.
+- **Ask for a correction** if something's wrong that you can't change yourself. Say what's wrong
+  and what it should be. The county answers within 30 days, and you're told when it does.
+
+Getting a copy or asking for a correction asks you to sign in again if you signed in a while ago.
+
 ## Your schedule (app)
 
 Under **Account**, choose **My schedule**. It shows the next four weeks:

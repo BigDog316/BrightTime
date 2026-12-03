@@ -1,0 +1,144 @@
+@page "/organiser/subject-requests"
+@using BrightTime.Modules.Identity.Rights
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.SubjectRequestsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    Requests about people's data (D163): corrections waiting, soonest due first, with any past
+    their due date marked; copies are made at once and only listed. An organiser takes one on,
+    then says what was corrected or why not; the asker reads the note. Nobody answers a request
+    about themselves. "Every request" shows the last 200, answered ones too.
+*@
+<PageTitle>@T["subject_requests.title"] · BrightTime</PageTitle>
+
+<h1>@T["subject_requests.title"]</h1>
+<p class="hint">@T.Format("subject_requests.intro", ("days", SubjectRequests.DueDays))</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    <p>
+        @if (All)
+        {
+            <a href="/organiser/subject-requests">@T["subject_requests.show_open"]</a>
+        }
+        else
+        {
+            <a href="/organiser/subject-requests?all=true">@T["subject_requests.show_all"]</a>
+        }
+    </p>
+    @if (Done is { Length: > 0 } && T.Has("subject_requests.done." + Done))
+    {
+        <p class="notice success" role="status">@T["subject_requests.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    @if (_requests.Count == 0)
+    {
+        <p>@T[All ? "subject_requests.none_at_all" : "subject_requests.none"]</p>
+    }
+    @foreach (SubjectRequestQueueItem r in _requests)
+    {
+        Guid id = r.Id;
+        bool open = r.State is "received" or "in_progress";
+        <article class="research-request" aria-labelledby="@($"q-{id}")">
+            <h2 id="@($"q-{id}")">@T["subject_requests.kind." + r.Kind] · @T["subject_requests.state." + r.State]</h2>
+            <p>
+                @T.Format("subject_requests.asked", ("who", r.Requester), ("day", T.DateShort(r.CreatedAt)))
+                @if (r.SubjectName is { } child)
+                {
+                    <text> · @T.Format("subject_requests.about_child", ("name", Text.Name(child)))</text>
+                }
+            </p>
+            @if (open)
+            {
+                <p class="@(r.Overdue ? "notice error" : "hint")">@T.Format(r.Overdue ? "subject_requests.overdue" : "subject_requests.due", ("day", T.DateShort(r.DueAt)))</p>
+            }
+            @if (r.Details is { } details)
+            {
+                <p class="pre-line" dir="auto">@details</p>
+            }
+            @if (r.Note is { } note)
+            {
+                <p>@T["subject_requests.answer"] <span dir="auto">@note</span></p>
+            }
+
+            @if (open && r.Own)
+            {
+                <p class="hint">@T["subject_requests.own"]</p>
+            }
+            else if (open)
+            {
+                @if (!r.Taken)
+                {
+                    <form method="post" @formname="@("take-" + id)" @onsubmit="() => TakeAsync(id)" class="inline-form">
+                        <AntiforgeryToken />
+                        <button type="submit">@T["subject_requests.take"]</button>
+                    </form>
+                }
+                else if (!r.HandledByMe)
+                {
+                    <p class="hint">@T["subject_requests.taken"]</p>
+                }
+                <form method="post" @formname="@("complete-" + id)" @onsubmit="() => AnswerAsync(id, true)" class="inline-form">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="@($"done-{id}")">@T["subject_requests.field.done"]</label>
+                        <input id="@($"done-{id}")" name="note" type="text" maxlength="@SubjectRequests.MaxNote" required dir="auto" />
+                    </div>
+                    <button type="submit">@T["subject_requests.complete"]</button>
+                </form>
+                <form method="post" @formname="@("reject-" + id)" @onsubmit="() => AnswerAsync(id, false)" class="inline-form">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="@($"why-{id}")">@T["subject_requests.field.why"]</label>
+                        <input id="@($"why-{id}")" name="note" type="text" maxlength="@SubjectRequests.MaxNote" required dir="auto" />
+                    </div>
+                    <button type="submit" class="secondary-button">@T["subject_requests.reject"]</button>
+                </form>
+            }
+        </article>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    [SupplyParameterFromQuery(Name = "all")] public bool All { get; set; }
+
+    private IReadOnlyList<SubjectRequestQueueItem> _requests = [];
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _requests = await Get<SubjectRequests>().QueueAsync(Actor, openOnly: !All);
+        }
+    }
+
+    private async Task TakeAsync(Guid id) => Finish(await Get<SubjectRequests>().TakeAsync(id, Actor), "taken");
+
+    private async Task AnswerAsync(Guid id, bool done) =>
+        Finish(await Get<SubjectRequests>().AnswerAsync(id, done, FormValue("note"), Actor), done ? "completed" : "rejected");
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/subject-requests?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

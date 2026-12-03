@@ -62,6 +62,8 @@ public static class RegistrationServices
         services.AddBrightTimeDbContext<CommunityDbContext>(connection, CommunityDbContext.SchemaName, CommunityDbContext.MigrationsHistoryTable);
         services.AddCommunity();
         BrightTime.Modules.Identity.Moderation.SuspensionModule.AddAccountSuspensions(services);
+        // The county's list of requests about people's data (D163); copies are made by the API.
+        BrightTime.Modules.Identity.Rights.SubjectRequestModule.AddSubjectRequests(services);
 
         // Workforce (M6): mentors' profiles, and the search organisations' staff make (D129).
         services.AddBrightTimeDbContext<BrightTime.Modules.Workforce.Persistence.WorkforceDbContext>(connection,

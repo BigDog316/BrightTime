@@ -310,6 +310,16 @@ public sealed record ProjectDraft(string Title, string? Description, Guid? Listi
 public sealed record DownloadedFile(byte[] Bytes, string ContentType, string FileName);
 
 /// <summary>
+/// A request about one's data (D163): <c>export</c> (a copy, downloadable until
+/// <see cref="AvailableUntil"/>) or <c>correct</c>, answered by the county by <see cref="DueAt"/>
+/// with <see cref="Note"/>. <see cref="ForChild"/> when it's about a child profile, named
+/// <see cref="SubjectName"/>.
+/// </summary>
+public sealed record SubjectRequestInfo(
+    Guid Id, string Kind, string State, bool ForChild, string? SubjectName, string? Details, string? Note,
+    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, DateTimeOffset? AvailableUntil);
+
+/// <summary>
 /// One step of a playlist (D67): <c>attend_listing</c>, <c>external_activity</c>, <c>reflection</c>,
 /// <c>mentor_checkin</c> or <c>quiz</c> (D92). A step to attend names its activity, with its slug while
 /// it's published (D79). A quiz has its questions, never which answers are right, and its pass mark.

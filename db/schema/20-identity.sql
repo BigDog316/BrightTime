@@ -398,5 +398,47 @@ create index ix_youth_access_lookup
   on youth_access_grant (tenant_id, org_id, youth_user_id, ends_at);
 create index ix_youth_access_youth on youth_access_grant (youth_user_id);
 
+-- ---------------------------------------------------------------------
+-- Requests about a person's own data (D163). A copy ('export') is made at
+-- once, from every module, and kept here for its requester for a few days;
+-- a correction ('correct') says what's wrong, and the county's organisers
+-- answer it by due_at. A verified guardian asks for a child profile's.
+-- Asking needs a recent sign-in, which is the verification: verified_at is
+-- when it was asked, and due_at is 30 days on.
+-- ---------------------------------------------------------------------
+create table subject_request (
+  id                   uuid primary key,
+  tenant_id            uuid not null references platform.tenant(id) on delete cascade,
+  subject_user_id      uuid not null references app_user(id) on delete cascade,
+  requested_by_user_id uuid not null references app_user(id) on delete cascade,
+  kind                 text not null,
+  state                text not null default 'received',
+  details              text,
+  verified_at          timestamptz not null,
+  due_at               timestamptz not null,
+  handled_by           uuid references app_user(id) on delete set null,
+  closed_at            timestamptz,
+  note                 text,
+  artifact             bytea,
+  artifact_expires_at  timestamptz,
+  created_at           timestamptz not null default now(),
+  constraint ck_subject_request_kind check (kind in ('export','correct')),
+  constraint ck_subject_request_state check (state in
+    ('received','in_progress','completed','rejected','withdrawn')),
+  constraint ck_subject_request_closed check
+    ((state in ('completed','rejected','withdrawn')) = (closed_at is not null)),
+  constraint ck_subject_request_details check (case when kind = 'correct'
+    then details is not null and char_length(details) between 10 and 2000 else details is null end),
+  constraint ck_subject_request_note check (note is null or char_length(note) between 1 and 1000),
+  constraint ck_subject_request_rejected check (state <> 'rejected' or note is not null),
+  constraint ck_subject_request_artifact check (artifact is null
+    or (kind = 'export' and state = 'completed' and artifact_expires_at is not null)),
+  constraint ck_subject_request_due check (due_at > verified_at)
+);
+create index ix_subject_request_open on subject_request (tenant_id, due_at)
+  where state in ('received','in_progress');
+create index ix_subject_request_requester on subject_request (requested_by_user_id, created_at desc);
+create index ix_subject_request_subject on subject_request (subject_user_id, kind, created_at desc);
+
 comment on table youth_access_grant is
   'Access to a youth record is time-boxed and reason-bearing. ends_at is set to enrollment end + grace (default 180d, per tenant retention policy), after which the provider sees only suppressed aggregates.';

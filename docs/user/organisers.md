@@ -579,6 +579,20 @@ only.
 **Wording you have changed** lists every override in the current language. **Go back to the
 standard wording** removes one. Every change is in the audit log.
 
+## Requests about people's data
+
+**Requests about people's data** (`/organiser/subject-requests`) is for network organisers and
+platform admins.
+
+- **Copies.** When someone asks for a copy of their data, it's made straight away; it shows here
+  under **Show every request**, but needs nothing from you.
+- **Corrections** wait here, soonest due first. Answer within 30 days; a late one is marked.
+  1. Choose **Take it on**, so other organisers can see someone has it.
+  2. Make the correction where the record is kept.
+  3. Choose **Mark corrected** and say what changed, or **Don't correct** and say why.
+  The person is told, and reads your note in the app.
+- **Your own requests.** A request about you is shown, but another organiser answers it.
+
 ## The audit log
 
 The **Audit log** lists what people did on your county's site, such as sign-ins, account changes

@@ -51,6 +51,7 @@ nothing in these guides promises a screen that doesn't exist yet.
 | **Organisations:** forms, eligibility, waivers, applications, fees, attendance, messages, reports | Yes | | |
 | **Organisations:** taking attendance on a phone, offline | | Yes | |
 | **Network organisers:** review, taxonomy, wording, audit | Yes | | |
+| **Network organisers:** security incidents, and notices to districts and families | Yes | Families read their notices | |
 | Families applying to programs and signing waivers | Coming | Yes | |
 | Paying fees, by card on Stripe's page or to the organisation directly | Coming | Yes | |
 | A household's family profile, and choosing and stopping what it shares | Coming | Yes | |

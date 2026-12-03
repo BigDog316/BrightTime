@@ -1,16 +1,36 @@
 using BrightTime.Infrastructure.Jobs;
+using BrightTime.Modules.Integrations.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BrightTime.Modules.Integrations;
 
 public static class IntegrationsServices
 {
-    /// <summary>The Integrations module (D149): the public API's request counts, widgets (D150) and district connections (D158). Needs the Integrations context.</summary>
+    /// <summary>
+    /// The Integrations module (D149): the public API's request counts, widgets (D150), district
+    /// connections (D158) and the register of security incidents (D165). Needs the Integrations context.
+    /// </summary>
     public static IServiceCollection AddIntegrations(this IServiceCollection services)
     {
         services.AddScoped<Traffic.ApiRequestMetrics>();
         services.AddScoped<Widgets.WidgetConfigs>();
         services.AddScoped<Districts.DistrictConnections>();
+        services.AddScoped<Incidents.SecurityIncidents>();
+        services.AddScoped<IIncidentNotices>(sp => sp.GetRequiredService<Incidents.SecurityIncidents>());
+        return services;
+    }
+
+    /// <summary>
+    /// The worker's part of security incidents (D165): the deadline reminders, sending a families'
+    /// notice, and what the host's mail jobs read. Needs the Integrations context, identity and
+    /// Enrollment queries; the mail jobs themselves are the host's.
+    /// </summary>
+    public static IServiceCollection AddIncidentJobs(this IServiceCollection services)
+    {
+        services.AddScoped<Incidents.SecurityIncidents>();
+        services.AddScoped<IIncidentNotices>(sp => sp.GetRequiredService<Incidents.SecurityIncidents>());
+        services.AddJobHandler<Incidents.IncidentDeadlineHandler>();
+        services.AddJobHandler<Incidents.IncidentFamiliesHandler>();
         return services;
     }
 

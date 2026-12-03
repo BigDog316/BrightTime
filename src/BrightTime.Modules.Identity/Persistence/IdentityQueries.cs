@@ -146,6 +146,26 @@ public sealed class IdentityQueries(IdentityDbContext db, IClock clock) : IIdent
             .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
     }
 
+    public Task<IReadOnlyList<Guid>> GetLiveAccountIdsAsync(IReadOnlyCollection<Guid>? among = null, CancellationToken cancellationToken = default)
+    {
+        Guid[]? ids = among is null ? null : [.. among.Distinct()];
+        if (ids is { Length: 0 })
+        {
+            return Task.FromResult<IReadOnlyList<Guid>>([]);
+        }
+
+        bool all = ids is null;
+        Guid[] some = ids ?? [];
+        return db.InTransactionAsync<IReadOnlyList<Guid>>(async ct => await db.Database.SqlQuery<Guid>(
+                $"""
+                 select u.id as "Value" from identity.app_user u
+                  where u.deleted_at is null and u.status = 'active' and u.account_kind in ('adult','youth')
+                    and ({all} or u.id = any({some}))
+                  order by 1
+                 """)
+            .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+    }
+
     private async Task<YouthCapabilities> GetCapabilitiesCoreAsync(
         UserId userId,
         CancellationToken cancellationToken = default)

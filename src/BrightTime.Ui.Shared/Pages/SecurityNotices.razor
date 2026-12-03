@@ -1,0 +1,54 @@
+@page "/account/notices"
+@* Notices about your data (D165): what the county told the signed-in person of a security
+   incident that may involve their family's records, in the words it approved, newest first. The
+   same words came by email to adults. *@
+@inject BrightTimeApi Api
+@inject AppSession Session
+
+<h1>@T["app.notices.title"]</h1>
+
+@if (Session.Me is null)
+{
+    <a class="button primary" href="sign-in">@T["account.sign_in.title"]</a>
+}
+else
+{
+    <p class="hint">@T["app.notices.intro"]</p>
+    <ProblemNotice Problem="_problem" Retry="LoadAsync" />
+    @if (_notices is null && _problem is null)
+    {
+        <Busy />
+    }
+    else if (_notices is { Count: 0 })
+    {
+        <p>@T["app.notices.none"]</p>
+    }
+    else if (_notices is not null)
+    {
+        @foreach (SecurityNoticeInfo n in _notices)
+        {
+            <article class="card" aria-labelledby="@($"notice-{n.Id:N}")">
+                <h2 id="@($"notice-{n.Id:N}")" dir="auto">@n.Title</h2>
+                <p class="hint">@T.Format("app.notices.sent", ("date", T.DateShort(n.SentAt)))</p>
+                <p class="pre-line" dir="auto">@n.Body</p>
+            </article>
+        }
+    }
+
+    <a href="account">@T["app.record_log.back"]</a>
+}
+
+@code {
+    private IReadOnlyList<SecurityNoticeInfo>? _notices;
+    private ApiProblem? _problem;
+
+    protected override Task OnParametersSetAsync() => Session.Me is null ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        ApiResult<IReadOnlyList<SecurityNoticeInfo>> found = await Api.SecurityNoticesAsync();
+        _notices = found.Value;
+        _problem = found.Problem;
+    }
+}

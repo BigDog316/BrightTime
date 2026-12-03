@@ -456,8 +456,12 @@ added. The other kinds don't read anything yet.
   was signed and the day it runs out. Choose only the fields the agreement covers. Never put a
   user name or password in the address. It's recorded switched off; the agreement can be filled
   in later.
+- **The district's privacy contact**: the name and email of the person at the district who is
+  told if there's a breach involving its students' data. A connection made before this was asked
+  for says it needs one. Changing only the contact leaves a connection on.
 - **Switch it on**: once it has the agreement's reference and signed day, an agreement that
-  hasn't run out, a purpose and at least one field (the page lists what's missing). Someone other
+  hasn't run out, a purpose, at least one field and the privacy contact (the page lists what's
+  missing). Someone other
   than whoever last changed it has to switch it on, so two organisers see every agreement.
 - **Change** it any time; if it was on, saving a change switches it off until someone else
   switches it on again. **Switch off** works at any time.
@@ -578,6 +582,33 @@ only.
 
 **Wording you have changed** lists every override in the current language. **Go back to the
 standard wording** removes one. Every change is in the audit log.
+
+## Security incidents
+
+**Security incidents** (`/organiser/incidents`) is for network organisers and platform admins. It's
+where the county records a breach, or a suspected one, of data held here, and tells the districts
+and families involved. The steps in full are in the
+[breach notification runbook](../technical/runbooks.md#2-breach-notification-part-121).
+
+- **Record it as soon as it's discovered.** Give it a title, what's known so far, when it was
+  discovered and, if known, when it happened, the kinds of data involved, and the districts whose
+  students' data is involved. A district can be chosen only once its connection has a privacy
+  contact. In New York the county has seven days from discovery to tell each district; the page
+  shows the deadline, and everyone who keeps the register is reminded a day before and at it.
+- **Tell the districts.** Write the districts' notice: what happened, what data was involved,
+  what's been done, and whom at the county to call. **Someone else approves it**, and approving
+  sends it: an email to each district not yet told, at its privacy contact. If you told a
+  district another way, a call or a letter, choose **Told another way** and say how, when and
+  whom.
+- **Tell families**, once the county has approved the wording. Write a families' notice and
+  choose who gets it: the families of the districts' students that a roster sync matched, the
+  families of chosen organisations, or everyone with an account. Someone else approves it; each
+  person reads it in the app under **Account → Notices about your data**, and adults get an email.
+- **Late** shows when a district wasn't told by the deadline, or still hasn't been.
+- **Close it** once every district has been told, saying what came of it.
+
+The districts have duties of their own under Part 121, such as telling parents; the county's
+notice to families doesn't replace theirs.
 
 ## Requests about people's data
 

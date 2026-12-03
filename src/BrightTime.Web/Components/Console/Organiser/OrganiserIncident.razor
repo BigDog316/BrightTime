@@ -1,0 +1,356 @@
+@page "/organiser/incidents/{IncidentId:guid}"
+@using BrightTime.Modules.Directory.Contracts
+@using BrightTime.Modules.Integrations.Districts
+@using BrightTime.Modules.Integrations.Incidents
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.IncidentsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    One security incident (D165): the deadline to tell its districts, and each district's privacy
+    contact and whether and how it was told; any late is marked. A notice is drafted by one person
+    and approved by another (four eyes): approving a districts' notice emails every district not
+    yet told; approving a families' notice puts it in each person's app and emails the adults. A
+    district told some other way is recorded with how. It closes, with what came of it, only once
+    every district has been told.
+*@
+<PageTitle>@(_incident?.Title ?? T["incidents.title"]) · BrightTime</PageTitle>
+
+<p><a href="/organiser/incidents">@T["incidents.back"]</a></p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else if (_incident is not { } i)
+{
+    <h1>@T["incidents.title"]</h1>
+    <p>@T["error.incident.not_found"]</p>
+}
+else
+{
+    bool open = i.State == "open";
+    <h1 dir="auto">@i.Title</h1>
+    @if (Done is { Length: > 0 } && T.Has("incidents.done." + Done))
+    {
+        <p class="notice success" role="status">@T["incidents.done." + Done]</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    <p class="@(i.Late ? "notice error" : "notice warning")">
+        @T.Format(open ? "incidents.deadline" : "incidents.deadline_closed", ("date", T.DateTime(i.NotifyBy)), ("days", T.Number(i.NotifyWithinDays)))
+        @if (i.Late)
+        {
+            <strong> @T["incidents.late"]</strong>
+        }
+    </p>
+
+    <dl>
+        <dt>@T["incidents.col.state"]</dt>
+        <dd>@T["incidents.state." + i.State]</dd>
+        <dt>@T["incidents.field.discovered"]</dt>
+        <dd>@T.DateTime(i.DiscoveredAt)</dd>
+        @if (i.OccurredFrom is not null || i.OccurredTo is not null)
+        {
+            <dt>@T["incidents.when"]</dt>
+            <dd>@T.Range(i.OccurredFrom is { } f ? T.DateTime(f) : "?", i.OccurredTo is { } e ? T.DateTime(e) : "?")</dd>
+        }
+        <dt>@T["incidents.field.elements"]</dt>
+        <dd>@(i.DataElements.Count == 0 ? T["incidents.not_known"].ToString() : string.Join(", ", i.DataElements.Select(k => T["incidents.element." + k].ToString())))</dd>
+        <dt>@T["incidents.field.summary"]</dt>
+        <dd class="pre-line" dir="auto">@i.Summary</dd>
+        @if (i.CloseNote is { } outcome)
+        {
+            <dt>@T["incidents.outcome"]</dt>
+            <dd class="pre-line" dir="auto">@outcome</dd>
+        }
+    </dl>
+
+    <section aria-labelledby="districts-heading">
+        <h2 id="districts-heading">@T["incidents.districts.heading"]</h2>
+        @if (i.Districts.Count == 0)
+        {
+            <p>@T["incidents.districts.none"]</p>
+        }
+        @foreach (IncidentDistrictView d in i.Districts)
+        {
+            Guid connection = d.ConnectionId;
+            <article class="research-request" aria-labelledby="@($"d-{connection:N}")">
+                <h3 id="@($"d-{connection:N}")" dir="auto">@d.ConnectionName</h3>
+                <p><span dir="auto">@d.ContactName</span> · <span dir="ltr">@d.ContactEmail</span></p>
+                @if (d.NotifiedAt is { } told)
+                {
+                    <p class="@(d.Late ? "notice error" : null)">
+                        @T.Format("incidents.districts.told_" + d.NotifiedHow, ("when", T.DateTime(told)))
+                        @if (d.Late)
+                        {
+                            <strong> @T["incidents.late"]</strong>
+                        }
+                    </p>
+                    @if (d.NotifiedNote is { } how)
+                    {
+                        <p class="pre-line" dir="auto">@how</p>
+                    }
+                }
+                else
+                {
+                    <p class="@(d.Late ? "notice error" : "hint")">@T[d.Late ? "incidents.districts.not_told_late" : "incidents.districts.not_told"]</p>
+                    @if (open)
+                    {
+                        <details>
+                            <summary>@T["incidents.districts.by_hand"]</summary>
+                            <form method="post" @formname="@("told-" + connection)" @onsubmit="() => ToldAsync(connection)">
+                                <AntiforgeryToken />
+                                <div class="field">
+                                    <label for="@($"told-{connection:N}")">@T["incidents.districts.by_hand_note"]</label>
+                                    <textarea id="@($"told-{connection:N}")" name="note" rows="2" maxlength="@SecurityIncidents.MaxNote" required dir="auto"></textarea>
+                                </div>
+                                <button type="submit">@T["incidents.districts.by_hand_submit"]</button>
+                            </form>
+                        </details>
+                        <form method="post" @formname="@("remove-" + connection)" @onsubmit="() => RemoveAsync(connection)" class="inline-form">
+                            <AntiforgeryToken />
+                            <button type="submit" class="secondary-button">@T["incidents.districts.remove"]</button>
+                        </form>
+                    }
+                }
+            </article>
+        }
+        @if (open && _addable.Count > 0)
+        {
+            <form method="post" @formname="add" @onsubmit="AddAsync">
+                <AntiforgeryToken />
+                <fieldset>
+                    <legend>@T["incidents.districts.add"]</legend>
+                    @foreach (DistrictConnectionView c in _addable)
+                    {
+                        string fieldId = $"add-{c.Id:N}";
+                        bool contact = c.PrivacyContactEmail is not null;
+                        <div class="check">
+                            <input id="@fieldId" name="district" type="checkbox" value="@c.Id" disabled="@(!contact)" />
+                            <label for="@fieldId"><span dir="auto">@c.Name</span>@(contact ? "" : " · " + T["incidents.needs_contact"])</label>
+                        </div>
+                    }
+                </fieldset>
+                <button type="submit">@T["incidents.districts.add_submit"]</button>
+            </form>
+        }
+    </section>
+
+    <section aria-labelledby="notices-heading">
+        <h2 id="notices-heading">@T["incidents.notices.heading"]</h2>
+        <p class="hint">@T["incidents.notices.hint"]</p>
+        @if (i.Notices.Count == 0)
+        {
+            <p>@T["incidents.notices.none"]</p>
+        }
+        @foreach (IncidentNoticeView n in i.Notices)
+        {
+            Guid noticeId = n.Id;
+            <article class="research-request" aria-labelledby="@($"n-{noticeId:N}")">
+                <h3 id="@($"n-{noticeId:N}")">@Audience(n)</h3>
+                <p class="hint">@T.Format("incidents.notices.drafted", ("when", T.DateTime(n.DraftedAt)))
+                    @if (n.ApprovedAt is { } approved)
+                    {
+                        <text> · @T.Format("incidents.notices.approved", ("when", T.DateTime(approved)))</text>
+                    }
+                    @if (n.SentAt is { } sent)
+                    {
+                        <text> · @T.Format("incidents.notices.sent", ("when", T.DateTime(sent)), ("count", T.Number(n.Recipients ?? 0)))</text>
+                    }
+                    else if (n.ApprovedAt is not null)
+                    {
+                        <text> · @T["incidents.notices.sending"]</text>
+                    }
+                </p>
+                <p class="pre-line" dir="auto">@n.Body</p>
+                @if (open && n.ApprovedAt is null)
+                {
+                    @if (n.DraftedBy == Actor.Value)
+                    {
+                        <p class="hint">@T["incidents.notices.someone_else"]</p>
+                    }
+                    else
+                    {
+                        <form method="post" @formname="@("approve-" + noticeId)" @onsubmit="() => ApproveAsync(noticeId)" class="inline-form">
+                            <AntiforgeryToken />
+                            <p class="hint">@T[n.Audience == IncidentAudiences.Districts ? "incidents.notices.approve_districts" : "incidents.notices.approve_families"]</p>
+                            <button type="submit">@T["incidents.notices.approve"]</button>
+                        </form>
+                    }
+                }
+            </article>
+        }
+
+        @if (open)
+        {
+            <h3 id="draft-heading">@T["incidents.notices.draft"]</h3>
+            <p class="hint">@T["incidents.notices.draft_hint"]</p>
+            <form method="post" @formname="draft" @onsubmit="DraftAsync" aria-labelledby="draft-heading">
+                <AntiforgeryToken />
+                <fieldset>
+                    <legend>@T["incidents.notices.audience"]</legend>
+                    <div class="check">
+                        <input id="aud-districts" name="audience" type="radio" value="districts" checked />
+                        <label for="aud-districts">@T["incidents.audience.districts"]</label>
+                    </div>
+                    @foreach (string scope in FamiliesScopes.All)
+                    {
+                        <div class="check">
+                            <input id="@($"aud-{scope}")" name="audience" type="radio" value="@($"families:{scope}")" />
+                            <label for="@($"aud-{scope}")">@T["incidents.scope." + scope]</label>
+                        </div>
+                    }
+                </fieldset>
+                @if (_organisations.Count > 0)
+                {
+                    <fieldset aria-describedby="orgs-hint">
+                        <legend>@T["incidents.notices.organisations"]</legend>
+                        <p id="orgs-hint" class="hint">@T["incidents.notices.organisations_hint"]</p>
+                        @foreach ((Guid orgId, string name) in _organisations)
+                        {
+                            string fieldId = $"org-{orgId:N}";
+                            <div class="check">
+                                <input id="@fieldId" name="org" type="checkbox" value="@orgId" />
+                                <label for="@fieldId" dir="auto">@name</label>
+                            </div>
+                        }
+                    </fieldset>
+                }
+                <div class="field">
+                    <label for="notice-body">@T["incidents.notices.body"]</label>
+                    <textarea id="notice-body" name="body" rows="10" maxlength="@SecurityIncidents.MaxBody" required dir="auto"
+                              aria-describedby="notice-body-hint"></textarea>
+                    <p id="notice-body-hint" class="hint">@T["incidents.notices.body_hint"]</p>
+                </div>
+                <button type="submit">@T["incidents.notices.draft_submit"]</button>
+            </form>
+        }
+    </section>
+
+    @if (open)
+    {
+        <section aria-labelledby="change-heading">
+            <h2 id="change-heading">@T["incidents.change"]</h2>
+            <details>
+                <summary>@T["incidents.change"]</summary>
+                <form method="post" @formname="save" @onsubmit="SaveAsync">
+                    <AntiforgeryToken />
+                    <IncidentFields Prefix="edit" Incident="i" />
+                    <button type="submit">@T["incidents.save"]</button>
+                </form>
+            </details>
+        </section>
+
+        <section aria-labelledby="close-heading">
+            <h2 id="close-heading">@T["incidents.close.heading"]</h2>
+            <p class="hint">@T["incidents.close.hint"]</p>
+            <form method="post" @formname="close" @onsubmit="CloseAsync">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label for="close-note">@T["incidents.close.note"]</label>
+                    <textarea id="close-note" name="note" rows="4" maxlength="@SecurityIncidents.MaxCloseNote" required dir="auto"></textarea>
+                </div>
+                <button type="submit" class="secondary-button">@T["incidents.close.submit"]</button>
+            </form>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid IncidentId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private IncidentView? _incident;
+    private IReadOnlyList<DistrictConnectionView> _addable = [];
+    private IReadOnlyList<(Guid Id, string Name)> _organisations = [];
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Availability.IsAvailable)
+        {
+            return;
+        }
+
+        _incident = await Get<SecurityIncidents>().FindAsync(IncidentId);
+        if (_incident is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (_incident is { State: "open" } i)
+        {
+            HashSet<Guid> on = [.. i.Districts.Select(d => d.ConnectionId)];
+            _addable = [.. (await Get<DistrictConnections>().ListAsync()).Where(c => !on.Contains(c.Id))];
+            _organisations = [.. (await Get<IDirectoryQueries>().GetApprovedOrganisationNamesAsync())
+                .Select(o => (o.Key, o.Value)).OrderBy(o => o.Value, StringComparer.CurrentCulture)];
+        }
+    }
+
+    private string Audience(IncidentNoticeView n)
+    {
+        if (n.Audience == IncidentAudiences.Districts)
+        {
+            return T["incidents.audience.districts"];
+        }
+
+        string scope = T["incidents.scope." + n.FamiliesScope];
+        return n.OrganisationIds.Count == 0 ? scope : T.Format("incidents.scope.organisations_named", ("count", T.Number(n.OrganisationIds.Count)));
+    }
+
+    private async Task SaveAsync() =>
+        Finish(await Get<SecurityIncidents>().SaveAsync(IncidentId, IncidentFields.Read(HttpContext.Request.Form, "edit", Tenant.TimeZone), Actor), "saved");
+
+    private async Task AddAsync()
+    {
+        List<Guid> ids = [.. HttpContext.Request.Form["district"].Select(v => Guid.TryParse(v, out Guid g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
+        Finish(await Get<SecurityIncidents>().AddDistrictsAsync(IncidentId, ids, Actor), "added");
+    }
+
+    private async Task RemoveAsync(Guid connection) => Finish(await Get<SecurityIncidents>().RemoveDistrictAsync(IncidentId, connection, Actor), "removed");
+
+    private async Task ToldAsync(Guid connection) =>
+        Finish(await Get<SecurityIncidents>().MarkToldByHandAsync(IncidentId, connection, FormValue("note"), Actor), "told");
+
+    private async Task DraftAsync()
+    {
+        string audience = FormValue("audience");
+        string[] parts = audience.Split(':', 2);
+        List<Guid> orgs = [.. HttpContext.Request.Form["org"].Select(v => Guid.TryParse(v, out Guid g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
+        IncidentNoticeInput input = new(parts[0], FormValue("body"), parts.Length > 1 ? parts[1] : null, orgs);
+        Result<Guid> drafted = await Get<SecurityIncidents>().DraftNoticeAsync(IncidentId, input, Actor);
+        Finish(drafted.IsSuccess ? Result.Success() : Result.Failure(drafted.Error!), "drafted");
+    }
+
+    private async Task ApproveAsync(Guid noticeId)
+    {
+        if (_incident?.Notices.Any(n => n.Id == noticeId) != true)
+        {
+            _problem = T["error.incident.notice_not_found"];
+            return;
+        }
+
+        Finish(await Get<SecurityIncidents>().ApproveNoticeAsync(noticeId, Actor), "approved");
+    }
+
+    private async Task CloseAsync() => Finish(await Get<SecurityIncidents>().CloseAsync(IncidentId, FormValue("note"), Actor), "closed");
+
+    private void Finish(Result result, string done)
+    {
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/incidents/{IncidentId:D}?done={done}");
+            return;
+        }
+
+        _problem = T.Error(result.Error!);
+    }
+}

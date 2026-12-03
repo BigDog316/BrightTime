@@ -195,6 +195,7 @@ network organisers only.
 | `tenant.feature_flags` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |
 | `taxonomy.manage` | — | — | — | — | — | — | — | ● | — | — | — | — | — |
 | `district_connection.configure` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |
+| `incident.manage` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |
 | `api_clients.manage` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |
 | `audit.read` | — | ◐ own | — | ◐ children | — | ◐ org | — | ● | ● | — | — | — | ● |
 | `subject_request.fulfil` | — | — | — | — | — | — | — | ● | — | — | — | — | ● |

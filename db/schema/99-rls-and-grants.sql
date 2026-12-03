@@ -430,7 +430,11 @@ begin
       ('notify',    'push_device'),
       ('notify',    'phone_verification'),
       ('analytics', 'youth_pseudonym'),
-      ('analytics', 'participation_youth_day')
+      ('analytics', 'participation_youth_day'),
+      ('integration','security_incident'),
+      ('integration','security_incident_district'),
+      ('integration','security_incident_notice'),
+      ('integration','security_incident_recipient')
     ) as t(sch, tbl)
   loop
     execute format($p$

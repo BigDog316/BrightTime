@@ -46,7 +46,8 @@ public sealed class DistrictsConsoleTests(ConsoleFixture db)
                 ("new-address", "https://roster.example.org/ims/oneroster"),
                 ("new-purpose", "Matching enrolled students to the county's free after-school places by school and grade."),
                 ("new-element", "student_id"), ("new-element", "grade"),
-                ("new-reference", "DPA-" + name), ("new-signed", today.AddDays(-5).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)), ("new-expires", today.AddYears(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))))
+                ("new-reference", "DPA-" + name), ("new-signed", today.AddDays(-5).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)), ("new-expires", today.AddYears(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+                ("new-contact-name", "Pat Reyes"), ("new-contact-email", "privacy@kcsd.example.org")))
             .Headers.Location!.PathAndQuery.ShouldBe("/organiser/districts?done=created");
         Guid id = await db.ScalarAsync<Guid>("select id from integration.district_connection where display_name = @n", ("n", name));
         (await db.ScalarAsync<string>("select array_to_string(data_elements, ',') || ' ' || is_enabled from integration.district_connection where id = @id", ("id", id)))
@@ -101,7 +102,8 @@ public sealed class DistrictsConsoleTests(ConsoleFixture db)
                     ("new-address", "https://roster.example.org/ims/oneroster/rostering/v1p2"),
                     ("new-purpose", "Filling in grade and school for young people their families have added, from the district's roster."),
                     ("new-element", "student_id"), ("new-element", "first_name"), ("new-element", "last_name"),
-                    ("new-reference", "DPA-" + name), ("new-signed", Day(today.AddDays(-5))), ("new-expires", Day(today.AddYears(1)))))
+                    ("new-reference", "DPA-" + name), ("new-signed", Day(today.AddDays(-5))), ("new-expires", Day(today.AddYears(1))),
+                    ("new-contact-name", "Pat Reyes"), ("new-contact-email", "privacy@kcsd.example.org")))
                 .Headers.Location!.PathAndQuery.ShouldBe("/organiser/districts?done=created");
             Guid id = await db.ScalarAsync<Guid>("select id from integration.district_connection where display_name = @n", ("n", name));
 
@@ -119,7 +121,8 @@ public sealed class DistrictsConsoleTests(ConsoleFixture db)
                     ($"s{id:N}-address", "https://roster.example.org/ims/oneroster/rostering/v1p2"), ($"s{id:N}-credential", "kettle.oneroster"),
                     ($"s{id:N}-purpose", "Filling in grade and school for young people their families have added, from the district's roster."),
                     ($"s{id:N}-element", "student_id"), ($"s{id:N}-element", "first_name"), ($"s{id:N}-element", "last_name"), ($"s{id:N}-element", "guardian_email"),
-                    ($"s{id:N}-reference", "DPA-" + name), ($"s{id:N}-signed", Day(today.AddDays(-5))), ($"s{id:N}-expires", Day(today.AddYears(1)))))
+                    ($"s{id:N}-reference", "DPA-" + name), ($"s{id:N}-signed", Day(today.AddDays(-5))), ($"s{id:N}-expires", Day(today.AddYears(1))),
+                    ($"s{id:N}-contact-name", "Pat Reyes"), ($"s{id:N}-contact-email", "privacy@kcsd.example.org")))
                 .Headers.Location!.PathAndQuery.ShouldBe("/organiser/districts?done=saved");
             (await db.ScalarAsync<string>("select credential_ref from integration.district_connection where id = @id", ("id", id))).ShouldBe("kettle.oneroster");
 

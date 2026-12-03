@@ -71,6 +71,9 @@ public static class ConsoleServices
     /// <summary>Requests about people's data (D163): the county's network organisers and platform admins.</summary>
     public const string SubjectRequestsPolicy = "console.subject_requests";
 
+    /// <summary>The register of security incidents (D165): the county's network organisers and platform admins.</summary>
+    public const string IncidentsPolicy = "console.incidents";
+
     private const string AuthDataSourceKey = "auth";
 
     /// <summary>How long a cookie's claims are trusted before they are rebuilt from the database.</summary>
@@ -136,6 +139,7 @@ public static class ConsoleServices
             .AddPolicy(ApiClientsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.ApiClients.Manage)))
             .AddPolicy(DistrictsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Districts.Configure)))
             .AddPolicy(SubjectRequestsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.SubjectRequests.Fulfil)))
+            .AddPolicy(IncidentsPolicy, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(Permissions.Incidents.Manage)))
             .AddPolicy(AuditPolicy, p => p.RequireAuthenticatedUser()
                 .RequireRole(BrightTimeRoles.TenantWideAudit)
                 .AddRequirements(new PermissionRequirement(Permissions.Audit.Read)))

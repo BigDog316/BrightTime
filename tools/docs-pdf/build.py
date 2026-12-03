@@ -57,7 +57,7 @@ BOOKS = [
     {
         "file": "BrightTime-Technical-Reference.pdf",
         "title": "Technical Reference",
-        "subtitle": "Architecture, data and security, the API, configuration, operations and development",
+        "subtitle": "Architecture, data and security, the API, configuration, operations, runbooks and development",
         "audience": "For the people who build and run BrightTime",
         "chapters": [
             ("docs/technical/README.md", "Overview"),
@@ -66,6 +66,7 @@ BOOKS = [
             ("docs/technical/api.md", None),
             ("docs/technical/configuration.md", None),
             ("docs/technical/operations.md", None),
+            ("docs/technical/runbooks.md", None),
             ("docs/technical/development.md", None),
         ],
     },

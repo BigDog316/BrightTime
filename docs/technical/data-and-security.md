@@ -119,6 +119,9 @@ them:
   catalogue and holds it (D70).
 - **Public work is approved work.** A project is `public` or `link_only` only when it's approved and
   published (`ck_project_public_needs_approval`); changing it takes it back to a private draft (D69).
+- **Breach notices take two people** (D165). Whoever drafts a security incident's notice can't
+  approve it (`ck_incident_notice_four_eyes`), and a district connection can't be on without a
+  privacy contact to tell (`ck_district_enabled_needs_contact`).
 - **Badges.** A badge is awarded once per recipient while unrevoked. A revocation always has a
   reason. A credential has a proof. Issuer keys are `Ed25519`, `ES256` or `RS256`, with at most
   one active key per issuer.
@@ -231,6 +234,8 @@ far (D160).
 - It can't be switched on without a current **data-sharing agreement** (reference, signed day,
   run-out day), a purpose and fields (`ck_district_enabled_needs_dpa`), or by whoever last
   changed it (`ck_district_enabled_by_another`). A change while on switches it off.
+- It can't be on without the district's **privacy contact**, a name and an email (D165): whom
+  to tell of a breach. Changing only the contact is not a change of terms and keeps it on.
 - The county's flag `integrations.district_connections` is off by default; turning it off
   switches every connection off. Each night, a connection whose agreement has run out is
   switched off.
@@ -255,6 +260,10 @@ far (D160).
   - for one field, when the agreement stops allowing it.
 
   Run records, which hold only counts, are deleted after a year.
+- **A breach** (D165). The register at `/organiser/incidents` names the districts whose students'
+  data is involved and keeps the clock: under `ny-ed-law-2d`, each is to be told within seven
+  days of discovery. Notices go to each district's privacy contact, and to families once the
+  county approves the wording. See [runbooks.md](runbooks.md#2-breach-notification-part-121).
 
 ## Supply chain
 
@@ -337,17 +346,18 @@ result: an honest caller should be told why.
 | Small-cell re-identification (T17) | Reports hide counts under the tenant's threshold, with complementary suppression, and say what they hid | Reporting |
 | Payment scope (T20) | Card entry on Stripe Checkout's hosted page; webhooks believed only by signature | Enrollment |
 | Account takeover (T21) | Passkeys first, Argon2id, breached-password check, step-up, rate limits | Identity, Web, Api |
+| A breach of what's held | A register with the Part 121 clock, reminders to every keeper, and notices drafted by one person and approved by another, to each district's privacy contact and to families (D165); the steps in [runbooks.md](runbooks.md) | Integrations, Web, Api, worker |
 | Portfolio and badges (T5) | Private by default; display names without the family name of anyone linked to the account or in a household it owns, checked on saving and again when a family name arrives (D80); recipients only as salted hashes | Learning |
 
 ## Known gaps
 
-- **Re-encryption on data key rotation** is described in the key provider's design but not built:
-  adding a version keeps old data readable, and nothing rewrites it yet.
+- **Remaking blind indexes** under a new index key version isn't built (D159): rotating the
+  encryption key re-encrypts every field, but lookup hashes stay under their version.
 - **Shared RSA signing keys.** `ConfiguredKeyVault` hands the same `RSA` instance to concurrent
   signers. OpenSSL signing makes a fresh context per call, so this is probably safe, but .NET
   doesn't promise it and no test proves it on Linux, as one now does for the field cipher.
 - **Signed images and an attested SBOM** wait for a registry and a release pipeline.
-- **Deletion versus audit** (Q5) and **retention periods** (Q4) are open. Nothing deletes subject
-  data yet.
+- **Retention periods** (Q4) are open. Deletion on request is built (D164), with the audit log
+  kept and the person's id pseudonymised (Q5).
 - **Deleting organisations, listings or community reports** would fail against append-only tables
   (D46). That needs a decision before anything deletes them.

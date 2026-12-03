@@ -283,3 +283,9 @@ and your phone asks where to save or send it.
 
 The last two are there once you hold a badge. Records you've hidden are left out, and your legal
 name never appears. The app keeps only the last file you made, and deletes it when you sign out.
+
+## Notices about your data (app)
+
+If there's ever a problem with the data we keep about you, such as someone seeing what they
+shouldn't have, the county tells you in the app. You get a notification, and the notice stays
+under **Account → Notices about your data**: what happened, what it involved, and whom to ask.

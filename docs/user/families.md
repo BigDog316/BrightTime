@@ -224,6 +224,13 @@ or while a safety matter is looked at. It's carried out once nothing holds it. I
 Getting a copy, asking for a correction or deleting asks you to sign in again if you signed in a
 while ago.
 
+## Notices about your data (app)
+
+If there's ever a problem with the data we keep about you or your family, such as someone seeing
+what they shouldn't have, the county tells you. You get a notification, adults also get an email,
+and the notice stays under **Account → Notices about your data**: what happened, what data it
+involved, what's being done and whom to ask.
+
 ## Your schedule (app)
 
 Under **Account**, choose **My schedule**. It shows the next four weeks:

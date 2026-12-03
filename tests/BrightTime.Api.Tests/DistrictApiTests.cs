@@ -67,6 +67,8 @@ public sealed class DistrictApiTests(ApiFixture api)
             agreementReference = "KC-DPA-2026-01",
             agreementSignedOn = today.AddDays(-10),
             agreementExpiresOn = today.AddYears(1),
+            privacyContactName = "Pat Reyes",
+            privacyContactEmail = "privacy@kcsd.example.org",
         };
 
         try
@@ -124,6 +126,8 @@ public sealed class DistrictApiTests(ApiFixture api)
             agreementReference = "KC-DPA-2026-02",
             agreementSignedOn = today.AddDays(-10),
             agreementExpiresOn = today.AddYears(1),
+            privacyContactName = "Pat Reyes",
+            privacyContactEmail = "privacy@kcsd.example.org",
             credentialRef = "kettle.oneroster",
         };
 

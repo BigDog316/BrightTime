@@ -619,6 +619,12 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
     public Task<ApiResult> WithdrawSubjectRequestAsync(Guid id, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, $"me/subject-requests/{id:D}/withdraw", null, signedIn: true, ct);
 
+    // ---- notices of security incidents (D165) -------------------------------------------------
+
+    /// <summary>The notices of security incidents the signed-in person was sent, newest first.</summary>
+    public Task<ApiResult<IReadOnlyList<SecurityNoticeInfo>>> SecurityNoticesAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<SecurityNoticeInfo>>("me/security-notices", signedIn: true, ct);
+
     // ---- who has seen the record (D96) --------------------------------------------------------
 
     /// <summary>The signed-in person's own log, newest first; <paramref name="older"/> is a page's cursor.</summary>

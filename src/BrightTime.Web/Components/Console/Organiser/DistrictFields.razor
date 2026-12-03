@@ -1,4 +1,4 @@
-@* What an organiser writes about a district connection (D158): where the data would come from, the district, the agreement, the purpose and the fields; and for OneRoster, the vault name of its credentials (D160). *@
+@* What an organiser writes about a district connection (D158): where the data would come from, the district, the agreement, the purpose and the fields; for OneRoster, the vault name of its credentials (D160); and who at the district is told of a breach (D165). *@
 @using System.Globalization
 @using BrightTime.Modules.Integrations.Districts
 @using BrightTime.Modules.Platform.Contracts
@@ -72,6 +72,20 @@
         <input id="@($"{Prefix}-expires")" name="@($"{Prefix}-expires")" type="date" value="@Iso(Connection?.AgreementExpiresOn)"
                aria-describedby="@($"{Prefix}-expires-hint")" />
         <p id="@($"{Prefix}-expires-hint")" class="hint">@T["districts.field.expires_hint"]</p>
+    </div>
+</fieldset>
+<fieldset aria-describedby="@($"{Prefix}-contact-hint")">
+    <legend>@T["districts.field.contact"]</legend>
+    <p id="@($"{Prefix}-contact-hint")" class="hint">@T["districts.field.contact_hint"]</p>
+    <div class="field">
+        <label for="@($"{Prefix}-contact-name")">@T["districts.field.contact_name"]</label>
+        <input id="@($"{Prefix}-contact-name")" name="@($"{Prefix}-contact-name")" type="text" maxlength="@DistrictConnections.MaxContactName" dir="auto"
+               autocomplete="off" value="@Connection?.PrivacyContactName" />
+    </div>
+    <div class="field">
+        <label for="@($"{Prefix}-contact-email")">@T["districts.field.contact_email"]</label>
+        <input id="@($"{Prefix}-contact-email")" name="@($"{Prefix}-contact-email")" type="email" maxlength="@DistrictConnections.MaxContactEmail" dir="ltr"
+               autocomplete="off" value="@Connection?.PrivacyContactEmail" />
     </div>
 </fieldset>
 

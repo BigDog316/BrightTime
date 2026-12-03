@@ -305,6 +305,10 @@ drops any payload field not in the allowlist and records it in
 widen our collection. District identifiers are stored only as keyed hashes
 (`external_identity_map.external_id_hash`).
 
+*Built (D158 to D161, D165):* a connection also can't be on without the district's privacy contact
+(`ck_district_enabled_needs_contact`), so a breach always has someone at the district to tell; the
+incident register keeps the Part 121 clock for each district involved.
+
 ### T19 — Media as a malware or CSAM vector
 **Controls:** uploads are quarantined until `scan_state='clean'`; nothing
 unscanned is servable; content-type sniffed server-side, not trusted from the
@@ -447,7 +451,7 @@ collapsing.
 | COPPA data minimisation | No home address column; DOB encrypted with only `birth_month` in clear; under-13 capability floor in `ck_youth_capability_under13` |
 | COPPA parental access, deletion, revocation | `identity.subject_request` (D163: a guardian's copy of a child profile's data; D164: a guardian deletes a child profile), consent centre, immediate cascade on revoke |
 | FERPA | District data isolated behind `integration.district_connection`; field allowlist; purpose recorded; no re-disclosure path |
-| **NY Education Law 2-d / Part 121** | `tenant.student_privacy_pack = 'ny-ed-law-2d'` selects: parents' bill of rights surfaced at every consent point, encryption in transit (TLS 1.3) and at rest (volume + field-level), 7-day breach notification workflow, DPA required before any district connection, annual data-security training recorded in `workforce.course_enrollment`, and the prohibition on commercial use — which is why there is no advertising, no third-party tracker and no analytics vendor anywhere in the stack |
+| **NY Education Law 2-d / Part 121** | `tenant.student_privacy_pack = 'ny-ed-law-2d'` selects: parents' bill of rights surfaced at every consent point, encryption in transit (TLS 1.3) and at rest (volume + field-level), 7-day breach notification workflow (D165: `integration.security_incident`, the clock fixed from the pack at discovery, reminders to every keeper, notices four-eyed by `ck_incident_notice_four_eyes`, to each district's privacy contact and then to families; [runbooks](../technical/runbooks.md)), DPA required before any district connection, annual data-security training recorded in `workforce.course_enrollment`, and the prohibition on commercial use — which is why there is no advertising, no third-party tracker and no analytics vendor anywhere in the stack |
 | Finder usable with no account | Every public route is anonymous and SSR; `search_event` is pseudonymous with a daily-rotating session hash |
 | Audit of every youth-record read and write | `platform.audit_event`, one row per operation with `subject_ids`; append-only by grant and trigger; partitioned monthly |
 | Configurable retention with automated deletion | `platform.retention_policy` per data class, enforced by a nightly job |

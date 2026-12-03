@@ -115,6 +115,17 @@ else
                 <dd>@(c.DataElements.Count == 0 ? T["districts.not_given"].ToString() : string.Join(", ", c.DataElements.Select(e => T["districts.element." + e].ToString())))</dd>
                 <dt>@T["districts.field.agreement"]</dt>
                 <dd>@Agreement(c)</dd>
+                <dt>@T["districts.field.contact"]</dt>
+                <dd>
+                    @if (c.PrivacyContactEmail is { } contactEmail)
+                    {
+                        <span dir="auto">@c.PrivacyContactName</span><text> · </text><span dir="ltr">@contactEmail</span>
+                    }
+                    else
+                    {
+                        @T["districts.not_given"]
+                    }
+                </dd>
             </dl>
             @if (c.IsEnabled && c.AgreementExpiresOn is { } ends && ends.DayNumber - _today.DayNumber <= DistrictAgreementSweepHandler.WarningDays)
             {
@@ -310,7 +321,9 @@ else
             form[prefix + "-reference"].ToString(),
             Day(form[prefix + "-signed"].ToString()),
             Day(form[prefix + "-expires"].ToString()),
-            form[prefix + "-credential"].ToString());
+            form[prefix + "-credential"].ToString(),
+            form[prefix + "-contact-name"].ToString(),
+            form[prefix + "-contact-email"].ToString());
     }
 
     private string Count(int n) => T.Number(n);

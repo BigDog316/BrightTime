@@ -1,0 +1,126 @@
+@page "/organiser/incidents"
+@using BrightTime.Modules.Integrations.Districts
+@using BrightTime.Modules.Integrations.Incidents
+@using BrightTime.SharedKernel.Primitives
+@using BrightTime.Web.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ConsoleServices.IncidentsPolicy)]
+@inherits ConsoleComponent
+
+@*
+    The register of security incidents (D165): a breach or suspected breach, when it was found,
+    and the districts whose students' data is involved, each to be told within the county's clock
+    of discovery (seven calendar days under New York's Part 121). Open ones first, with how many
+    districts have been told and whether any is late. Opening one records what's known and books
+    reminders of the deadline; the rest is on the incident's own page.
+*@
+<PageTitle>@T["incidents.title"] · BrightTime</PageTitle>
+
+<h1>@T["incidents.title"]</h1>
+<p class="hint">@T["incidents.intro"]</p>
+
+@if (!Availability.IsAvailable)
+{
+    <p>@T["organiser.no_database"]</p>
+}
+else
+{
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert">@_problem</p>
+    }
+
+    @if (_incidents.Count == 0)
+    {
+        <p>@T["incidents.none"]</p>
+    }
+    else
+    {
+        <table>
+            <caption class="visually-hidden">@T["incidents.title"]</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@T["incidents.col.incident"]</th>
+                    <th scope="col">@T["incidents.col.discovered"]</th>
+                    <th scope="col">@T["incidents.col.notify_by"]</th>
+                    <th scope="col">@T["incidents.col.districts"]</th>
+                    <th scope="col">@T["incidents.col.state"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (IncidentListItem i in _incidents)
+                {
+                    <tr>
+                        <td><a href="@($"/organiser/incidents/{i.Id:D}")" dir="auto">@i.Title</a></td>
+                        <td>@T.DateTime(i.DiscoveredAt)</td>
+                        <td>
+                            @T.DateTime(i.NotifyBy)
+                            @if (i.Late)
+                            {
+                                <strong class="notice error">@T["incidents.late"]</strong>
+                            }
+                        </td>
+                        <td>@T.Format("incidents.told_count", ("told", T.Number(i.DistrictsTold)), ("count", T.Number(i.Districts)))</td>
+                        <td>@T["incidents.state." + i.State]</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h2 id="open-heading">@T["incidents.open.heading"]</h2>
+    <p class="hint">@T.Format("incidents.open.hint", ("days", T.Number(_days)))</p>
+    <form method="post" @formname="open" @onsubmit="OpenAsync" aria-labelledby="open-heading">
+        <AntiforgeryToken />
+        <IncidentFields Prefix="new" Incident="null" />
+        <fieldset aria-describedby="new-districts-hint">
+            <legend>@T["incidents.field.districts"]</legend>
+            <p id="new-districts-hint" class="hint">@T["incidents.field.districts_hint"]</p>
+            @if (_connections.Count == 0)
+            {
+                <p>@T["incidents.no_connections"]</p>
+            }
+            @foreach (DistrictConnectionView c in _connections)
+            {
+                string fieldId = $"new-district-{c.Id:N}";
+                bool contact = c.PrivacyContactEmail is not null;
+                <div class="check">
+                    <input id="@fieldId" name="new-district" type="checkbox" value="@c.Id" disabled="@(!contact)" />
+                    <label for="@fieldId"><span dir="auto">@c.Name</span>@(contact ? "" : " · " + T["incidents.needs_contact"])</label>
+                </div>
+            }
+        </fieldset>
+        <button type="submit">@T["incidents.open.submit"]</button>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<IncidentListItem> _incidents = [];
+    private IReadOnlyList<DistrictConnectionView> _connections = [];
+    private int _days = IncidentClock.NewYorkDays;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.IsAvailable)
+        {
+            _incidents = await Get<SecurityIncidents>().ListAsync();
+            _connections = await Get<DistrictConnections>().ListAsync();
+            _days = await Get<SecurityIncidents>().ClockDaysAsync();
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        IncidentInput input = IncidentFields.Read(HttpContext.Request.Form, "new", Tenant.TimeZone);
+        List<Guid> districts = [.. HttpContext.Request.Form["new-district"].Select(v => Guid.TryParse(v, out Guid g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
+        Result<Guid> opened = await Get<SecurityIncidents>().OpenAsync(input, districts, Actor);
+        if (opened.IsSuccess)
+        {
+            Navigation.NavigateTo($"/organiser/incidents/{opened.Value:D}?done=opened");
+            return;
+        }
+
+        _problem = T.Error(opened.Error!);
+    }
+}

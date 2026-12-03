@@ -94,6 +94,12 @@ public interface IDirectoryQueries
         IReadOnlyCollection<Guid> organisationIds,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The organisations that are or were approved (approved or suspended), by id with their
+    /// display names (D165): those that may hold families' records, to choose from for a notice.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetApprovedOrganisationNamesAsync(CancellationToken cancellationToken = default);
+
     /// <summary>The organisation's logo (D109), a public media object, whatever its status; null when it has none.</summary>
     Task<Guid?> GetOrganisationLogoAsync(
         OrganisationId organisationId,

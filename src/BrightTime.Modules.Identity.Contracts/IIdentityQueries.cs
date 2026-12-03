@@ -90,6 +90,13 @@ public interface IIdentityQueries
     /// moderators to tell of a critical report (D115). By role, as the sign-in claims are built.
     /// </summary>
     Task<IReadOnlyList<Guid>> GetUsersWithPermissionAsync(string permission, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The tenant's live accounts that someone signs in to (D165): adults and young people, not
+    /// child profiles, nor accounts deleted or suspended by status. All of them, or only those
+    /// among <paramref name="among"/>. For a breach notice.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> GetLiveAccountIdsAsync(IReadOnlyCollection<Guid>? among = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

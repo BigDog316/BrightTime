@@ -1,0 +1,86 @@
+@* What an organiser records about a security incident (D165): a title, what happened, when it was discovered (the clock runs from then), when it happened if known, and the kinds of data. Times are the county's. *@
+@using System.Globalization
+@using BrightTime.Modules.Integrations.Incidents
+
+<div class="field">
+    <label for="@($"{Prefix}-title")">@T["incidents.field.title"]</label>
+    <input id="@($"{Prefix}-title")" name="@($"{Prefix}-title")" type="text" minlength="@SecurityIncidents.MinTitle" maxlength="@SecurityIncidents.MaxTitle"
+           required dir="auto" value="@Incident?.Title" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-summary")">@T["incidents.field.summary"]</label>
+    <textarea id="@($"{Prefix}-summary")" name="@($"{Prefix}-summary")" rows="5" maxlength="@SecurityIncidents.MaxSummary" required dir="auto"
+              aria-describedby="@($"{Prefix}-summary-hint")">@Incident?.Summary</textarea>
+    <p id="@($"{Prefix}-summary-hint")" class="hint">@T["incidents.field.summary_hint"]</p>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-discovered")">@T["incidents.field.discovered"]</label>
+    <input id="@($"{Prefix}-discovered")" name="@($"{Prefix}-discovered")" type="datetime-local" required value="@Local(Incident?.DiscoveredAt)"
+           aria-describedby="@($"{Prefix}-discovered-hint")" />
+    <p id="@($"{Prefix}-discovered-hint")" class="hint">@T["incidents.field.discovered_hint"]</p>
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-from")">@T["incidents.field.from"]</label>
+    <input id="@($"{Prefix}-from")" name="@($"{Prefix}-from")" type="datetime-local" value="@Local(Incident?.OccurredFrom)" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-to")">@T["incidents.field.to"]</label>
+    <input id="@($"{Prefix}-to")" name="@($"{Prefix}-to")" type="datetime-local" value="@Local(Incident?.OccurredTo)"
+           aria-describedby="@($"{Prefix}-window-hint")" />
+    <p id="@($"{Prefix}-window-hint")" class="hint">@T["incidents.field.window_hint"]</p>
+</div>
+<fieldset>
+    <legend>@T["incidents.field.elements"]</legend>
+    @foreach (string element in IncidentDataElements.All)
+    {
+        string id = $"{Prefix}-element-{element}";
+        <div class="check">
+            <input id="@id" name="@($"{Prefix}-element")" type="checkbox" value="@element" checked="@(Incident?.DataElements.Contains(element) ?? false)" />
+            <label for="@id">@T["incidents.element." + element]</label>
+        </div>
+    }
+</fieldset>
+
+@code {
+    private const string LocalFormat = "yyyy-MM-ddTHH:mm";
+
+    /// <summary>Prefixes every field's name and id.</summary>
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+
+    /// <summary>The incident being changed, or null for a new one.</summary>
+    [Parameter] public IncidentView? Incident { get; set; }
+
+    [Inject] private BrightTime.Infrastructure.Tenancy.ITenantContext Tenant { get; set; } = default!;
+
+    private string? Local(DateTimeOffset? at) =>
+        at is { } t ? TimeZoneInfo.ConvertTime(t, Tenant.TimeZone).ToString(LocalFormat, CultureInfo.InvariantCulture) : null;
+
+    /// <summary>What the form under <paramref name="prefix"/> says, its times read in the county's <paramref name="zone"/>.</summary>
+    public static IncidentInput Read(IFormCollection form, string prefix, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        return new IncidentInput(
+            form[prefix + "-title"].ToString(),
+            form[prefix + "-summary"].ToString(),
+            [.. form[prefix + "-element"].Where(e => e is not null).Select(e => e!)],
+            At(form[prefix + "-discovered"].ToString(), zone),
+            At(form[prefix + "-from"].ToString(), zone),
+            At(form[prefix + "-to"].ToString(), zone));
+    }
+
+    private static DateTimeOffset? At(string value, TimeZoneInfo zone)
+    {
+        if (!DateTime.TryParseExact(value, [LocalFormat, "yyyy-MM-ddTHH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
+        {
+            return null;
+        }
+
+        // A time a clock change skips is taken as the hour after it.
+        while (zone.IsInvalidTime(local))
+        {
+            local = local.AddHours(1);
+        }
+
+        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+    }
+}

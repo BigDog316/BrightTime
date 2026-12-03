@@ -451,10 +451,11 @@ public sealed class RosterSyncTests(DatabaseFixture database)
               (@ms, @t, @d, 'Kettle Middle School', '360000000001'), (@hs, @t, @d, 'Kettle High School', null);
             insert into integration.district_connection (id, tenant_id, district_id, provider, display_name, base_url, purpose, data_elements,
                                                          dpa_reference, dpa_signed_on, dpa_expires_on, credential_ref, is_enabled, enabled_at, enabled_by,
-                                                         created_by, updated_by)
+                                                         created_by, updated_by, privacy_contact_name, privacy_contact_email)
             values (@c, @t, @d, 'oneroster', 'Kettle Central rosters', 'https://roster.kcsd.example.org/ims/oneroster/rostering/v1p2',
                     'Matching enrolled students to the county''s free after-school places by school and grade.', @el,
-                    'KCSD-DPA-2026-04', current_date - 30, current_date + 300, 'kcsd.oneroster', true, now(), @o, @other, @other);
+                    'KCSD-DPA-2026-04', current_date - 30, current_date + 300, 'kcsd.oneroster', true, now(), @o, @other, @other,
+                    'Pat Reyes', 'privacy@kcsd.example.org');
             insert into platform.feature_flag (tenant_id, key, is_enabled) values (@t, 'integrations.district_connections', true);
             """,
             [("t", tenant), ("d", district), ("ms", middle), ("hs", high), ("c", connectionId), ("el", elements.ToArray()), ("o", organiser), ("other", other)]);

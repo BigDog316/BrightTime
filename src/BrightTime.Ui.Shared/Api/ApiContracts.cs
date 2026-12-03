@@ -309,6 +309,9 @@ public sealed record ProjectDraft(string Title, string? Description, Guid? Listi
 /// <summary>A portfolio export: the server's file, its type and the name it gave it (D68, D81).</summary>
 public sealed record DownloadedFile(byte[] Bytes, string ContentType, string FileName);
 
+/// <summary>A notice of a security incident the person was sent (D165), as the county approved its words.</summary>
+public sealed record SecurityNoticeInfo(Guid Id, string Title, string Body, DateTimeOffset SentAt);
+
 /// <summary>
 /// A request about one's data (D163): <c>export</c> (a copy, downloadable until
 /// <see cref="AvailableUntil"/>) or <c>correct</c>, answered by the county by <see cref="DueAt"/>

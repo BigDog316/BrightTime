@@ -44,6 +44,9 @@ public static class DistrictReadiness
     public const string Expired = "expired";
     public const string Purpose = "purpose";
     public const string Elements = "elements";
+
+    /// <summary>Who at the district is told of a breach (D165).</summary>
+    public const string Contact = "contact";
 }
 
 /// <summary>What a sync still needs before it can run (D160), in the order they're asked for.</summary>
@@ -85,7 +88,9 @@ public sealed record DistrictConnectionInput(
     string? AgreementReference,
     DateOnly? AgreementSignedOn,
     DateOnly? AgreementExpiresOn,
-    string? CredentialRef = null);
+    string? CredentialRef = null,
+    string? PrivacyContactName = null,
+    string? PrivacyContactEmail = null);
 
 /// <summary>A district connection as its organisers see it.</summary>
 public sealed record DistrictConnectionView(
@@ -114,7 +119,9 @@ public sealed record DistrictConnectionView(
     string? LastSyncState,
     IReadOnlyList<string> SyncNeeds,
     DateTimeOffset? DataPurgedAt,
-    int Remembered);
+    int Remembered,
+    string? PrivacyContactName,
+    string? PrivacyContactEmail);
 
 /// <summary>A <c>district_connection</c> row as read.</summary>
 public sealed record DistrictConnectionRow(
@@ -140,7 +147,9 @@ public sealed record DistrictConnectionRow(
     DateTimeOffset? LastSyncAt,
     string? LastSyncState,
     DateTimeOffset? DataPurgedAt,
-    int Remembered);
+    int Remembered,
+    string? PrivacyContactName,
+    string? PrivacyContactEmail);
 
 /// <summary>
 /// District connections (D158, <c>integration.district_connection</c>): where a school district's
@@ -152,6 +161,8 @@ public sealed record DistrictConnectionRow(
 /// again. None of it happens while the county's <see cref="FeatureFlagKeys.DistrictConnections"/>
 /// flag is off, except switching off, which always works. Every step is audited. A OneRoster
 /// connection that's on syncs each night and when asked (D160, <see cref="RosterSync"/>).
+/// It also needs a privacy contact at the district (D165), who is told of a breach involving its
+/// students; changing only the contact leaves a connection on.
 /// </summary>
 public sealed class DistrictConnections(
     IntegrationsDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock, IFeatureFlags flags, IGeographyQueries geography)
@@ -171,6 +182,8 @@ public sealed class DistrictConnections(
     public const int MaxReference = 200;
     public const int MaxBaseUrl = 500;
     public const int MaxCredentialRef = 80;
+    public const int MaxContactName = 120;
+    public const int MaxContactEmail = 254;
 
     public const string SyncRequested = "integration.roster_sync.requested";
     public const string PurgeRequested = "integration.district_data.purge_requested";
@@ -183,7 +196,7 @@ public sealed class DistrictConnections(
                enabled_at as "EnabledAt", enabled_by as "EnabledBy", updated_by as "UpdatedBy", updated_at as "UpdatedAt",
                switched_off_at as "SwitchedOffAt", switched_off_reason as "SwitchedOffReason", created_at as "CreatedAt",
                credential_ref as "CredentialRef", last_sync_at as "LastSyncAt", last_sync_state as "LastSyncState",
-               data_purged_at as "DataPurgedAt",
+               data_purged_at as "DataPurgedAt", privacy_contact_name as "PrivacyContactName", privacy_contact_email as "PrivacyContactEmail",
                (select count(distinct m.internal_id)::int from integration.external_identity_map m
                  where m.connection_id = district_connection.id and m.entity_kind = 'student') as "Remembered"
           from integration.district_connection
@@ -245,9 +258,10 @@ public sealed class DistrictConnections(
                 await db.Database.ExecuteSqlAsync(
                     $"""
                      insert into integration.district_connection (id, tenant_id, district_id, provider, display_name, base_url, purpose, data_elements,
-                                                                  dpa_reference, dpa_signed_on, dpa_expires_on, credential_ref, is_enabled, created_at, created_by, updated_at, updated_by)
+                                                                  dpa_reference, dpa_signed_on, dpa_expires_on, credential_ref, privacy_contact_name, privacy_contact_email,
+                                                                  is_enabled, created_at, created_by, updated_at, updated_by)
                      values ({id}, {tenantId}, {c.DistrictId}, {c.Provider}, {c.Name}, {c.BaseUrl}, {c.Purpose}, {c.Elements},
-                             {c.Reference}, {c.SignedOn}, {c.ExpiresOn}, {c.CredentialRef}, false, {now}, {by}, {now}, {by})
+                             {c.Reference}, {c.SignedOn}, {c.ExpiresOn}, {c.CredentialRef}, {c.ContactName}, {c.ContactEmail}, false, {now}, {by}, {now}, {by})
                      """, ct).ConfigureAwait(false);
                 await AuditAsync(Created, id, actor, ct).ConfigureAwait(false);
                 return Result.Success();
@@ -268,6 +282,8 @@ public sealed class DistrictConnections(
     /// <summary>
     /// Changes a connection. A change while it's on switches it off: whoever changed it can't
     /// switch it back on, so someone else looks at the new terms. Saving it unchanged changes nothing.
+    /// A new privacy contact alone (D165) isn't a change of terms: the connection stays on, and
+    /// who last changed its terms stays as it was. Taking the contact away switches it off.
     /// </summary>
     public async Task<Result> SaveAsync(Guid id, DistrictConnectionInput input, UserId actor, CancellationToken cancellationToken = default)
     {
@@ -305,6 +321,18 @@ public sealed class DistrictConnections(
                     return Result.Failure(Duplicate());
                 }
 
+                if (SameTerms(row, c) && c.ContactEmail is not null)
+                {
+                    await db.Database.ExecuteSqlAsync(
+                        $"""
+                         update integration.district_connection
+                            set privacy_contact_name = {c.ContactName}, privacy_contact_email = {c.ContactEmail}, updated_at = {now}
+                          where id = {id}
+                         """, ct).ConfigureAwait(false);
+                    await AuditAsync(Changed, id, actor, ct, [("contact", "true")]).ConfigureAwait(false);
+                    return Result.Success();
+                }
+
                 bool switchOff = row.IsEnabled;
                 string? reason = switchOff ? DistrictSwitchedOff.Changed : row.SwitchedOffReason;
                 DateTimeOffset? offAt = switchOff ? now : row.SwitchedOffAt;
@@ -313,7 +341,7 @@ public sealed class DistrictConnections(
                      update integration.district_connection
                         set district_id = {c.DistrictId}, provider = {c.Provider}, display_name = {c.Name}, base_url = {c.BaseUrl}, purpose = {c.Purpose},
                             data_elements = {c.Elements}, dpa_reference = {c.Reference}, dpa_signed_on = {c.SignedOn}, dpa_expires_on = {c.ExpiresOn},
-                            credential_ref = {c.CredentialRef}, is_enabled = false, switched_off_at = {offAt}, switched_off_reason = {reason}, updated_at = {now}, updated_by = {by}
+                            credential_ref = {c.CredentialRef}, privacy_contact_name = {c.ContactName}, privacy_contact_email = {c.ContactEmail}, is_enabled = false, switched_off_at = {offAt}, switched_off_reason = {reason}, updated_at = {now}, updated_by = {by}
                       where id = {id}
                      """, ct).ConfigureAwait(false);
                 await AuditAsync(Changed, id, actor, ct, switchOff ? [("switched_off", "true")] : []).ConfigureAwait(false);
@@ -621,12 +649,17 @@ public sealed class DistrictConnections(
             needs.Add(DistrictReadiness.Elements);
         }
 
+        if (string.IsNullOrWhiteSpace(row.PrivacyContactEmail))
+        {
+            needs.Add(DistrictReadiness.Contact);
+        }
+
         return needs;
     }
 
     private sealed record Checked(
         string Provider, Guid? DistrictId, string Name, string? BaseUrl, string? Purpose, string[] Elements,
-        string? Reference, DateOnly? SignedOn, DateOnly? ExpiresOn, string? CredentialRef);
+        string? Reference, DateOnly? SignedOn, DateOnly? ExpiresOn, string? CredentialRef, string? ContactName, string? ContactEmail);
 
     private async Task<Result<Checked>> CheckAsync(DistrictConnectionInput input, CancellationToken ct)
     {
@@ -694,8 +727,27 @@ public sealed class DistrictConnections(
             return No("district.credential_ref", "Give the name the credentials are kept under in the vault: lower-case letters, digits, dots, dashes and underscores, up to 80. Never the secret itself.");
         }
 
+        string? contactName = input.PrivacyContactName?.Trim() is { Length: > 0 } cn ? cn : null;
+        string? contactEmail = input.PrivacyContactEmail?.Trim() is { Length: > 0 } ce ? ce : null;
+        if ((contactName is null) != (contactEmail is null) || contactName is { Length: > MaxContactName }
+            || (contactEmail is not null && !AcceptableEmail(contactEmail)))
+        {
+            return No("district.contact", "Give the name and email of the person at the district who is told of a breach, or neither for now.");
+        }
+
         return Result<Checked>.Success(new Checked(
-            provider, input.DistrictId, name, baseUrl, purpose, elements, reference, input.AgreementSignedOn, input.AgreementExpiresOn, credentialRef));
+            provider, input.DistrictId, name, baseUrl, purpose, elements, reference, input.AgreementSignedOn, input.AgreementExpiresOn, credentialRef,
+            contactName, contactEmail));
+    }
+
+    /// <summary>An address as <c>ck_district_privacy_contact</c> allows: something@somewhere.tld, no spaces.</summary>
+    public static bool AcceptableEmail(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        int at = value.IndexOf('@', StringComparison.Ordinal);
+        return value.Length <= MaxContactEmail && at > 0 && at == value.LastIndexOf('@')
+               && !value.Any(char.IsWhiteSpace)
+               && value.IndexOf('.', at + 2) is int dot && dot > at + 1 && dot < value.Length - 1;
     }
 
     /// <summary>A vault reference as <c>ck_district_credential_ref</c> allows: a name, not a secret.</summary>
@@ -725,6 +777,9 @@ public sealed class DistrictConnections(
     }
 
     private static bool Same(DistrictConnectionRow row, Checked c) =>
+        SameTerms(row, c) && row.PrivacyContactName == c.ContactName && row.PrivacyContactEmail == c.ContactEmail;
+
+    private static bool SameTerms(DistrictConnectionRow row, Checked c) =>
         row.Provider == c.Provider && row.DistrictId == c.DistrictId && row.Name == c.Name && row.BaseUrl == c.BaseUrl
         && row.Purpose == c.Purpose && row.DataElements.SequenceEqual(c.Elements, StringComparer.Ordinal)
         && row.AgreementReference == c.Reference && row.AgreementSignedOn == c.SignedOn && row.AgreementExpiresOn == c.ExpiresOn
@@ -753,7 +808,7 @@ public sealed class DistrictConnections(
         new(r.Id, r.Provider, r.DistrictId, r.DistrictId is { } d ? districts.GetValueOrDefault(d) : null, r.Name, r.BaseUrl, r.Purpose, r.DataElements,
             r.AgreementReference, r.AgreementSignedOn, r.AgreementExpiresOn, r.IsEnabled, r.EnabledAt, r.EnabledBy, r.UpdatedBy, r.UpdatedAt,
             r.SwitchedOffAt, r.SwitchedOffReason, r.CreatedAt, StillNeeds(r, today), r.CredentialRef, r.LastSyncAt, r.LastSyncState, SyncNeeds(r),
-            r.DataPurgedAt, r.Remembered);
+            r.DataPurgedAt, r.Remembered, r.PrivacyContactName, r.PrivacyContactEmail);
 
     private static Error Off() =>
         Error.Conflict("district.off", "District connections are switched off for the county: none can be made, changed or switched on.");
@@ -765,7 +820,7 @@ public sealed class DistrictConnections(
 
     private static Error NotReady() =>
         Error.Validation("district.not_ready",
-            "Before it can be switched on, it needs the agreement's reference and the day it was signed, an agreement that hasn't run out, a purpose, and at least one field.");
+            "Before it can be switched on, it needs the agreement's reference and the day it was signed, an agreement that hasn't run out, a purpose, at least one field, and the district's privacy contact.");
 
     private Task AuditAsync(string action, Guid id, UserId? actor, CancellationToken ct, params (string Key, string Value)[] detail) =>
         audit.RecordInTransactionAsync(db, new AuditAccess

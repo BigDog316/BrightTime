@@ -74,7 +74,7 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
             id = made.Value.Id;
             made.Value.IsEnabled.ShouldBeFalse();
             made.Value.DistrictName.ShouldBe("Kettle Central School District");
-            made.Value.StillNeeds.ShouldBe([DistrictReadiness.Reference, DistrictReadiness.SignedOn, DistrictReadiness.Purpose, DistrictReadiness.Elements]);
+            made.Value.StillNeeds.ShouldBe([DistrictReadiness.Reference, DistrictReadiness.SignedOn, DistrictReadiness.Purpose, DistrictReadiness.Elements, DistrictReadiness.Contact]);
             (await store.CreateAsync(draft with { Name = "Again" }, alex, Ct)).Error!.Code.ShouldBe("district.duplicate");
 
             // What it's given is checked.
@@ -87,6 +87,8 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
             (await store.CreateAsync(draft with { Purpose = "Too short." }, alex, Ct)).Error!.Code.ShouldBe("district.purpose");
             (await store.CreateAsync(draft with { AgreementSignedOn = today.AddDays(1) }, alex, Ct)).Error!.Code.ShouldBe("district.signed");
             (await store.CreateAsync(draft with { AgreementSignedOn = today, AgreementExpiresOn = today }, alex, Ct)).Error!.Code.ShouldBe("district.expires");
+            (await store.CreateAsync(draft with { PrivacyContactName = "Pat Reyes" }, alex, Ct)).Error!.Code.ShouldBe("district.contact");
+            (await store.CreateAsync(draft with { PrivacyContactName = "Pat Reyes", PrivacyContactEmail = "pat at kcsd" }, alex, Ct)).Error!.Code.ShouldBe("district.contact");
         }
 
         // Without an agreement, nobody can switch it on.
@@ -102,6 +104,8 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
             AgreementReference = "KCSD-DPA-2026-04",
             AgreementSignedOn = today.AddDays(-30),
             AgreementExpiresOn = today.AddYears(1),
+            PrivacyContactName = "Pat Reyes",
+            PrivacyContactEmail = "privacy@kcsd.example.org",
         };
         await using (AsyncServiceScope scope = Scope(worker, tenant, alex))
         {
@@ -127,6 +131,15 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
             // Saved as it was, nothing changes; changed, it's off until someone else looks again.
             (await store.SaveAsync(id, agreed, sam, Ct)).IsSuccess.ShouldBeTrue();
             (await store.FindAsync(id, Ct))!.IsEnabled.ShouldBeTrue();
+
+            // A new privacy contact alone (D165) leaves it on, and doesn't make sam its last changer.
+            (await store.SaveAsync(id, agreed with { PrivacyContactName = "Lee Okafor", PrivacyContactEmail = "lee.okafor@kcsd.example.org" }, sam, Ct))
+                .IsSuccess.ShouldBeTrue();
+            DistrictConnectionView recontacted = (await store.FindAsync(id, Ct))!;
+            recontacted.IsEnabled.ShouldBeTrue();
+            recontacted.PrivacyContactEmail.ShouldBe("lee.okafor@kcsd.example.org");
+            recontacted.UpdatedBy.ShouldBe(alex.Value);
+            agreed = agreed with { PrivacyContactName = "Lee Okafor", PrivacyContactEmail = "lee.okafor@kcsd.example.org" };
             (await store.SaveAsync(id, agreed with { DataElements = ["student_id", "grade", "school", "date_of_birth"] }, sam, Ct)).IsSuccess.ShouldBeTrue();
             DistrictConnectionView changed = (await store.FindAsync(id, Ct))!;
             changed.IsEnabled.ShouldBeFalse();
@@ -167,7 +180,7 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
                  where tenant_id = @t and subject_kind = 'district_connection'
                 """, [("t", tenant)]))
             .ShouldBe(string.Join(',',
-                DistrictConnections.Created, DistrictConnections.Changed, DistrictConnections.Enabled, DistrictConnections.Changed,
+                DistrictConnections.Created, DistrictConnections.Changed, DistrictConnections.Enabled, DistrictConnections.Changed, DistrictConnections.Changed,
                 DistrictConnections.Enabled, DistrictConnections.Disabled, DistrictConnections.Enabled, DistrictConnections.Disabled));
     }
 
@@ -181,18 +194,19 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
         await using NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct);
         await Sql.SeedTenantAsync(connection, tenant, "districts-" + tenant.ToString("N"));
 
-        async Task<string?> RefusedAsync(string provider, string? reference, DateOnly? expires, Guid enabledBy)
+        async Task<string?> RefusedAsync(string provider, string? reference, DateOnly? expires, Guid enabledBy, bool contact = true)
         {
             try
             {
                 await Sql.ExecAsync(connection, null,
                     """
                     insert into integration.district_connection (id, tenant_id, provider, display_name, purpose, data_elements, dpa_reference, dpa_signed_on,
-                                                                 dpa_expires_on, is_enabled, enabled_at, enabled_by, updated_by)
+                                                                 dpa_expires_on, is_enabled, enabled_at, enabled_by, updated_by, privacy_contact_name, privacy_contact_email)
                     values (gen_random_uuid(), @t, @p, 'Written straight in', 'Matching enrolled students to free places by school.', array['grade'],
-                            @r, current_date - 10, @e, true, now(), @eb, @ub)
+                            @r, current_date - 10, @e, true, now(), @eb, @ub, @cn, @ce)
                     """,
-                    [("t", tenant), ("p", provider), ("r", (object?)reference ?? DBNull.Value), ("e", (object?)expires ?? DBNull.Value), ("eb", enabledBy), ("ub", alex)]);
+                    [("t", tenant), ("p", provider), ("r", (object?)reference ?? DBNull.Value), ("e", (object?)expires ?? DBNull.Value), ("eb", enabledBy), ("ub", alex),
+                     ("cn", contact ? "Pat Reyes" : DBNull.Value), ("ce", contact ? "privacy@kcsd.example.org" : DBNull.Value)]);
                 return null;
             }
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation)
@@ -205,6 +219,7 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
         (await RefusedAsync("oneroster", null, null, sam)).ShouldBe("ck_district_enabled_needs_dpa");
         (await RefusedAsync("oneroster", "DPA-1", today.AddDays(-1), sam)).ShouldBe("ck_district_enabled_needs_dpa");
         (await RefusedAsync("oneroster", "DPA-1", null, alex)).ShouldBe("ck_district_enabled_by_another");
+        (await RefusedAsync("edfi", "DPA-1", today.AddDays(30), sam, contact: false)).ShouldBe("ck_district_enabled_needs_contact");
         (await RefusedAsync("oneroster", "DPA-1", today.AddDays(30), sam)).ShouldBeNull();
     }
 
@@ -235,9 +250,10 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
                 insert into identity.app_role_claim (role_id, claim_type, claim_value) values (@r, 'brighttime:perm', 'district_connection.configure');
                 insert into identity.app_user_role (user_id, role_id) values (@o, @r), (@a, @r);
                 insert into integration.district_connection (id, tenant_id, provider, display_name, purpose, data_elements, dpa_reference, dpa_signed_on,
-                                                             dpa_expires_on, is_enabled, enabled_at, enabled_by, created_by, updated_by)
+                                                             dpa_expires_on, is_enabled, enabled_at, enabled_by, created_by, updated_by, privacy_contact_name, privacy_contact_email)
                 select v.id, @t, v.provider, v.name, 'Matching enrolled students to free places by school.', array['grade'], 'DPA-' || v.name,
-                       @signed, v.expires, v.enabled, case when v.enabled then now() end, case when v.enabled then @sam end, @alex, @alex
+                       @signed, v.expires, v.enabled, case when v.enabled then now() end, case when v.enabled then @sam end, @alex, @alex,
+                       'Pat Reyes', 'privacy@kcsd.example.org'
                   from (values (@lapsing, 'oneroster', 'Lapsing', @in2, true),
                                (@soon, 'edfi', 'Soon', @in10, true),
                                (@later, 'clever', 'Later', @in90, true),

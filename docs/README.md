@@ -6,7 +6,7 @@ registrations and record attendance. A network organiser vets the organisations 
 listings. The seed region is Kettle County, NY (fictional), in six languages: English, Spanish,
 Chinese (Simplified), Bengali, Haitian Creole and Arabic.
 
-This documentation describes the application as built through decision D157 (2026-12-02):
+This documentation describes the application as built through decision D165 (2026-12-03):
 milestones M1 to M7 are built, M1 and M3 are signed off, M4 to M7 are reported and await sign-off,
 and M8 is under way.
 
@@ -19,7 +19,7 @@ and M8 is under way.
 | [Families](user/families.md) | Parents and guardians: finding activities, accounts, children's profiles and consent |
 | [Young people](user/young-people.md) | Anyone 13 or over with their own account |
 | [Organisations](user/providers.md) | Owners, admins and staff of organisations that run activities |
-| [Network organisers](user/organisers.md) | The people who run the county's site: vetting, review, moderation, the landscape and dashboards, research requests, partners' keys and widgets, audit |
+| [Network organisers](user/organisers.md) | The people who run the county's site: vetting, review, moderation, the landscape and dashboards, research requests, partners' keys and widgets, district connections, requests about people's data, security incidents, audit |
 
 ## For people who build and run it
 
@@ -33,6 +33,7 @@ and M8 is under way.
 | [Configuration](technical/configuration.md) | Every setting each host reads |
 | [Operations](technical/operations.md) | Running the stack, the schema, the worker, keys, backups, load testing, the connection budget, the supply-chain scans, payments, push, mail, health |
 | [Development](technical/development.md) | The solution, tests, CI and the conventions the tests enforce |
+| [Runbooks](technical/runbooks.md) | Responding to an incident, breach notification within Part 121's seven days, requests about a person's data, bringing a tenant on |
 
 ## PDF editions
 
@@ -47,7 +48,7 @@ python tools/docs-pdf/build.py . docs/pdf
 ## Records of decisions and progress
 
 - [plan/](plan/README.md): the plan as approved, and [plan/08-decisions.md](plan/08-decisions.md),
-  which records every decision (D1 to D157) and every open question.
+  which records every decision (D1 to D165) and every open question.
 - [m1-report.md](m1-report.md), [m3-report.md](m3-report.md), [m4-report.md](m4-report.md),
   [m5-report.md](m5-report.md), [m6-report.md](m6-report.md) and [m7-report.md](m7-report.md):
   the milestone reports.

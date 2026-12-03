@@ -102,7 +102,7 @@ public sealed class YourDataScreenTests
         html.ShouldNotContain("app.data.");
         html.ShouldContain("Deleting the account");
         html.ShouldContain("Waiting · to be deleted on ");
-        html.ShouldContain("It has to wait while someone in your household is in an activity or waiting for a place.");
+        html.ShouldContain("It has to wait. Someone in your household is in an activity, or waiting for a place.");
         html.ShouldContain("It has to wait while a safety matter is looked at.");
         html.ShouldContain(">Keep my account</button>");
         html.ShouldNotContain("Keep this profile", Case.Sensitive, "once it's being carried out it can't be kept");

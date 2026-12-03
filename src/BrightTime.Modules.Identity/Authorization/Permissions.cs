@@ -212,6 +212,12 @@ public static class Permissions
         public const string Configure = "district_connection.configure";
     }
 
+    public static class Incidents
+    {
+        /// <summary>Recording security incidents, the districts and families to tell, and writing and approving the notices (docs/plan/04, D165): the county's network organisers and platform admins. Whoever wrote a notice can't approve it.</summary>
+        public const string Manage = "incident.manage";
+    }
+
     public static class Research
     {
         /// <summary>Asking for a de-identified, k-anonymous research extract, with a purpose (docs/plan/04, D146): researchers and the county's network organisers.</summary>
@@ -376,7 +382,7 @@ public static class Permissions
         Field.Review,
         Surveys.Author, Surveys.ViewResponses,
         Census.Load, Transit.Load, Dashboards.Ecosystem, Dashboards.Provider,
-        Research.Request, Research.Approve, Analytics.Refresh, ApiClients.Manage, Districts.Configure,
+        Research.Request, Research.Approve, Analytics.Refresh, ApiClients.Manage, Districts.Configure, Incidents.Manage,
         Moderation.Triage, Moderation.Remove, Moderation.SuspendUser,
         Payments.Waive,
         Reports.RunProvider,

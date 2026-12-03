@@ -7244,6 +7244,77 @@ day, the holds, keep while it can be kept).
 
 *Q5 answered 2026-12-03 and built here: pseudonymise, keep.*
 
+### D165 — Security incidents: a register, the seven-day clock, notices four-eyed; runbooks (**proposed**)
+
+M8 asks for breach notification within Part 121's seven days and four runbooks. Sam chose on
+2026-12-03:
+- each district is told within 7 calendar days of discovery;
+- families are told in the app and by email once the county approves the wording;
+- keepers are network organisers and platform admins, under a new `incident.manage`, with four
+  eyes: whoever drafts a notice can't approve it;
+- every district connection needs a privacy contact before it can be switched on.
+
+**The register.** `/organiser/incidents` (console) and `/api/v1/organiser/incidents` (API) keep
+`integration.security_incident` with:
+- the incident's title and summary;
+- the kinds of data involved;
+- when it was discovered, and when it happened if known;
+- `notify_within_days`, fixed when it's opened from the tenant's pack: 7 for `ny-ed-law-2d`,
+  30 otherwise (a placeholder, not a reading of other laws).
+
+Discovery can only move earlier. `security_incident_district` lists the districts involved, each
+with its privacy contact and whether it has been told (by email, or by hand with a note). The
+deadline is discovery plus the days. An untold district past it, or one told after it, marks the
+incident late. Every keeper is sent a reminder a day before the deadline and at it
+(`integration.incident_deadline`). An incident can be closed only once every district is told,
+and needs an outcome note.
+
+**Notices.** `security_incident_notice` holds one waiting draft per audience. The database
+refuses an approval by the drafter (`ck_incident_notice_four_eyes`). Approving sends:
+- **Districts' notice:** one email per untold district, to its contact
+  (`integration.incident_district_mail`). Each district is marked told when its email is sent;
+  a refused send retries.
+- **Families' notice:** goes to one of three scopes, through `integration.incident_families`:
+  - the households of students the OneRoster sync matched for the incident's districts;
+  - households with an application or share at chosen organisations;
+  - everyone with an account.
+
+  Each recipient is recorded in `security_incident_recipient` and gets a notification and the
+  app's **Account → Notices about your data** (`GET /me/security-notices`). Adults also get an
+  email.
+
+**District contact.** `district_connection.privacy_contact_name` and `privacy_contact_email`:
+- both or neither (`district.contact`);
+- required to be on (`ck_district_enabled_needs_contact`, and StillNeeds `contact`);
+- changing only the contact keeps the connection on and isn't a change of terms.
+
+**Privacy.** The copy of a person's data includes the notices they were sent. Deletion keeps the
+recipient row, pointing at the tombstone. Staff columns are staff work.
+
+**Runbooks.** `docs/technical/runbooks.md`:
+- incident response;
+- breach notification;
+- requests about a person's data;
+- bringing a tenant on.
+
+**Also fixed.** Main's CI was red after D164: `YourDataScreenTests` expected the household hold's
+wording from before its reading-level rewrite.
+
+**Known gaps.**
+- The district-students scope finds nobody once a connection's data is purged.
+- A refused family email is logged, not retried.
+- Districts' own duties under Part 121 (to the State Education Department and to parents) are
+  theirs.
+- Adding `incident.manage` to an existing database's roles needs its role claims added by hand.
+
+Tests:
+- `SecurityIncidentTests`;
+- `IncidentApiTests`;
+- `IncidentsConsoleTests`;
+- `SecurityNoticesScreenTests`;
+- `DistrictConnectionTests`, now with the contact;
+- the route matrix and subject-data coverage.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

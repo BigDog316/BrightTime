@@ -98,6 +98,10 @@
             {
                 <a href="/organiser/subject-requests">@T["site.nav.subject_requests"]</a>
             }
+            @if (user.HasPermission(Permissions.Incidents.Manage))
+            {
+                <a href="/organiser/incidents">@T["site.nav.incidents"]</a>
+            }
             @if (user.HasPermission(Permissions.Dashboards.Ecosystem))
             {
                 <a href="/organiser/supply">@T["site.nav.supply"]</a>

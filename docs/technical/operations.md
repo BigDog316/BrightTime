@@ -1,5 +1,8 @@
 # Operations
 
+What to do when something goes wrong (an incident, a breach, a request about someone's data) and
+how to bring a new tenant on are in [runbooks.md](runbooks.md).
+
 - [The local stack](#the-local-stack)
 - [The database](#the-database)
 - [Deploying](#deploying)
@@ -221,8 +224,10 @@ broken every lookup without an error. Nothing had been rotated.
 
 A leaked master key alone reads nothing; with the database, or a backup of it, it reads every value
 sealed under it, for every tenant.
-1. Treat it as a breach: the student-privacy pack (`ny-ed-law-2d`) sets who must be told and how
-   soon. Find out which backups and copies of the database could have gone with it.
+1. Treat it as a breach: record it at once in `/organiser/incidents`, which keeps the
+   student-privacy pack's clock (seven days under `ny-ed-law-2d`) and the notices
+   ([runbooks.md](runbooks.md#2-breach-notification-part-121)). Find out which backups and
+   copies of the database could have gone with it.
 2. Rotate as above, at once. Skip step 2 if every host can restart together. Restart the worker
    last, so its first pass sees the new version everywhere, and watch step 5 until nothing is left.
 3. Drop the leaked version and destroy it: a backup sealed under it is as exposed as the key, so
@@ -472,5 +477,9 @@ the inbox and push only.
   are made on request.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.
 - SMS (Q9).
-- A tenant-provisioning tool.
+- A tenant-provisioning tool ([runbooks.md](runbooks.md#4-bringing-a-new-tenant-on) lists the
+  rows by hand), and a way to add a new permission to existing tenants' roles: `incident.manage`
+  (D165) must be added to `identity.app_role_claim` for each tenant's network organiser and
+  platform admin roles.
+- A command to erase again, after a restore, the deletions completed since the backup.
 - Signed images and an attested SBOM, which wait for a registry and a release pipeline.

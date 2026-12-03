@@ -98,6 +98,7 @@ v1.MapDashboardEndpoints();
 v1.MapApiClientEndpoints();
 v1.MapWidgetEndpoints();
 v1.MapDistrictEndpoints();
+v1.MapIncidentEndpoints();
 v1.MapPaymentEndpoints();
 v1.MapReportEndpoints();
 v1.MapPortfolioEndpoints();

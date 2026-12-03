@@ -98,6 +98,20 @@ public interface IEnrolmentQueries
     /// shown to the public must not carry.
     /// </summary>
     Task<IReadOnlyList<string>> SurnamesOfAsync(Guid youthUserId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The accounts to tell about these household members (D165): the owners of their households,
+    /// and the members' own accounts where they have one. For a breach notice to the families of a
+    /// district's students.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> HouseholdAccountsAsync(IReadOnlyCollection<Guid> familyMemberIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The accounts of every household an organisation holds anything of (D165): one with an
+    /// enrolment there, ever, or that shares its profile with it; the owners, and members' own
+    /// accounts. For a breach notice to the families of these organisations.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> OrganisationHouseholdAccountsAsync(IReadOnlyCollection<Guid> organisationIds, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

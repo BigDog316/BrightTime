@@ -53,6 +53,42 @@ public sealed class EnrolmentQueries(EnrollmentDbContext db, IFieldCipher cipher
                        where en.ListingId == listingId && en.Status == EnrollmentStatuses.Active && en.SeatKind == EnrollmentKinds.Enrolled
                        select p.OwnerUserId).Distinct().ToListAsync(ct).ConfigureAwait(false)], cancellationToken);
 
+    public Task<IReadOnlyList<Guid>> HouseholdAccountsAsync(IReadOnlyCollection<Guid> familyMemberIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(familyMemberIds);
+        Guid[] ids = [.. familyMemberIds.Distinct()];
+        return ids.Length == 0
+            ? Task.FromResult<IReadOnlyList<Guid>>([])
+            : db.InTransactionAsync<IReadOnlyList<Guid>>(async ct => await db.Database.SqlQuery<Guid>(
+                    $"""
+                     select p.owner_user_id as "Value" from enrollment.family_member m join enrollment.family_profile p on p.id = m.family_profile_id
+                      where m.id = any({ids})
+                     union
+                     select m.user_id from enrollment.family_member m where m.id = any({ids}) and m.user_id is not null
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+    }
+
+    public Task<IReadOnlyList<Guid>> OrganisationHouseholdAccountsAsync(IReadOnlyCollection<Guid> organisationIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(organisationIds);
+        Guid[] orgs = [.. organisationIds.Distinct()];
+        return orgs.Length == 0
+            ? Task.FromResult<IReadOnlyList<Guid>>([])
+            : db.InTransactionAsync<IReadOnlyList<Guid>>(async ct => await db.Database.SqlQuery<Guid>(
+                    $"""
+                     with households as (
+                       select m.family_profile_id as id from enrollment.enrollment e join enrollment.family_member m on m.id = e.family_member_id
+                        where e.org_id = any({orgs})
+                       union
+                       select s.family_profile_id from enrollment.profile_share s where s.org_id = any({orgs}))
+                     select p.owner_user_id as "Value" from enrollment.family_profile p where p.id in (select id from households)
+                     union
+                     select m.user_id from enrollment.family_member m where m.family_profile_id in (select id from households) and m.user_id is not null
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+    }
+
     public Task<IReadOnlyList<EnrolmentFacts>> FactsAsync(IReadOnlyCollection<Guid> enrollmentIds, DateOnly asOf, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(enrollmentIds);

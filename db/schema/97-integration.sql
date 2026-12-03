@@ -38,6 +38,9 @@ create table district_connection (
   enabled_by    uuid,
   switched_off_at timestamptz,
   switched_off_reason text,
+  -- D165: who at the district is told of a breach involving its students' data. Required to switch on.
+  privacy_contact_name  text,
+  privacy_contact_email text,
   constraint ck_district_name check (length(btrim(display_name)) between 1 and 120),
   constraint ck_district_purpose check (purpose is null or length(btrim(purpose)) between 20 and 2000),
   constraint ck_district_dpa_reference check (dpa_reference is null or length(btrim(dpa_reference)) between 1 and 200),
@@ -58,6 +61,11 @@ create table district_connection (
                               and (dpa_expires_on is null or dpa_expires_on > current_date)
                               and purpose is not null
                               and cardinality(data_elements) > 0)),
+  constraint ck_district_privacy_contact
+    check ((privacy_contact_name is null) = (privacy_contact_email is null)
+           and (privacy_contact_name is null or length(btrim(privacy_contact_name)) between 1 and 120)
+           and (privacy_contact_email is null or (length(privacy_contact_email) <= 254 and privacy_contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'))),
+  constraint ck_district_enabled_needs_contact check (not is_enabled or privacy_contact_email is not null),
   -- The connection may only request elements we have a lawful basis for.
   constraint ck_district_data_elements
     check (data_elements <@ array['student_id','first_name','last_name','grade','school',
@@ -189,3 +197,99 @@ create unique index ux_api_request_metric
                          coalesce(api_client_id, '00000000-0000-0000-0000-000000000000'::uuid),
                          window_start, endpoint, status_class);
 create index ix_api_request_metric_window on api_request_metric (tenant_id, window_start desc);
+
+-- ---------------------------------------------------------------------
+-- Security incidents (D165): a breach or suspected breach, the clock the county's student-privacy
+-- pack sets for telling each district whose students' data is involved (7 days from discovery
+-- under ny-ed-law-2d), and the notices to districts and families, each written by one person and
+-- approved by another before it goes out.
+-- ---------------------------------------------------------------------
+create table security_incident (
+  id            uuid primary key,
+  tenant_id     uuid not null references platform.tenant(id) on delete cascade,
+  title         text not null,
+  summary       text not null,
+  data_elements text[] not null default '{}',
+  discovered_at timestamptz not null,
+  occurred_from timestamptz,
+  occurred_to   timestamptz,
+  notify_within_days smallint not null,
+  state         text not null default 'open',
+  opened_by     uuid not null references identity.app_user(id),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  updated_by    uuid not null references identity.app_user(id),
+  closed_at     timestamptz,
+  closed_by     uuid references identity.app_user(id),
+  close_note    text,
+  constraint ck_incident_title check (length(btrim(title)) between 5 and 200),
+  constraint ck_incident_summary check (length(btrim(summary)) between 20 and 4000),
+  constraint ck_incident_state check (state in ('open','closed')),
+  constraint ck_incident_closed
+    check ((state = 'closed') = (closed_at is not null) and (closed_at is null) = (closed_by is null)
+           and (state <> 'closed' or length(btrim(close_note)) between 5 and 2000)),
+  constraint ck_incident_window check (occurred_to is null or occurred_from is null or occurred_to >= occurred_from),
+  constraint ck_incident_days check (notify_within_days between 1 and 60),
+  constraint ck_incident_elements
+    check (data_elements <@ array['names','contact','date_of_birth','school','attendance','health',
+                                  'photos','messages','account','payment','other'])
+);
+create index ix_incident_open on security_incident (tenant_id, discovered_at desc) where state = 'open';
+
+-- The districts told: who to write to as it was when added, and when and how they were told.
+create table security_incident_district (
+  incident_id   uuid not null references security_incident(id) on delete cascade,
+  connection_id uuid not null references district_connection(id) on delete restrict,
+  tenant_id     uuid not null references platform.tenant(id) on delete cascade,
+  contact_name  text not null,
+  contact_email text not null,
+  notified_at   timestamptz,
+  notified_how  text,
+  notified_by   uuid references identity.app_user(id),
+  notified_note text,
+  added_at      timestamptz not null default now(),
+  primary key (incident_id, connection_id),
+  constraint ck_incident_district_how check (notified_how is null or notified_how in ('email','by_hand')),
+  constraint ck_incident_district_told
+    check ((notified_at is null) = (notified_how is null)
+           and (notified_how is distinct from 'by_hand' or (notified_by is not null and length(btrim(notified_note)) between 5 and 1000)))
+);
+
+create table security_incident_notice (
+  id             uuid primary key,
+  tenant_id      uuid not null references platform.tenant(id) on delete cascade,
+  incident_id    uuid not null references security_incident(id) on delete cascade,
+  audience       text not null,
+  families_scope text,
+  organisation_ids uuid[] not null default '{}',
+  body           text not null,
+  drafted_by     uuid not null references identity.app_user(id),
+  drafted_at     timestamptz not null default now(),
+  approved_by    uuid references identity.app_user(id),
+  approved_at    timestamptz,
+  sent_at        timestamptz,
+  recipients     int,
+  constraint ck_incident_notice_audience check (audience in ('districts','families')),
+  constraint ck_incident_notice_scope
+    check ((audience = 'families') = (families_scope is not null)
+           and (families_scope is null or families_scope in ('district_students','organisations','everyone'))
+           and ((families_scope = 'organisations') = (cardinality(organisation_ids) > 0))),
+  constraint ck_incident_notice_body check (length(btrim(body)) between 20 and 6000),
+  -- Four eyes (D165): whoever wrote it can't approve it.
+  constraint ck_incident_notice_four_eyes
+    check ((approved_by is null) = (approved_at is null) and approved_by is distinct from drafted_by),
+  constraint ck_incident_notice_sent check (sent_at is null or approved_at is not null)
+);
+-- One draft waiting per audience; approved ones stay as the record.
+create unique index ux_incident_notice_draft on security_incident_notice (incident_id, audience) where approved_at is null;
+
+-- Who a families' notice went to: the record that they were told, and what the app lists.
+create table security_incident_recipient (
+  notice_id     uuid not null references security_incident_notice(id) on delete cascade,
+  user_id       uuid not null references identity.app_user(id) on delete cascade,
+  tenant_id     uuid not null references platform.tenant(id) on delete cascade,
+  notified_at   timestamptz not null default now(),
+  emailed_at    timestamptz,
+  primary key (notice_id, user_id)
+);
+create index ix_incident_recipient_user on security_incident_recipient (user_id, notified_at desc);

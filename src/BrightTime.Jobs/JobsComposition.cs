@@ -213,6 +213,12 @@ public static class JobsComposition
         services.AddScoped<IRosterMatching, BrightTime.Modules.Enrollment.Family.RosterMatching>();
         BrightTime.Modules.Integrations.IntegrationsServices.AddRosterSync(services);
 
+        // Security incidents (D165): reminders of the deadline to tell each district, a families'
+        // notice put in each person's app, and the emails to districts' privacy contacts and adults.
+        BrightTime.Modules.Integrations.IntegrationsServices.AddIncidentJobs(services);
+        services.AddJobHandler<IncidentDistrictMailHandler>();
+        services.AddJobHandler<IncidentFamilyMailHandler>();
+
         return services;
     }
 }

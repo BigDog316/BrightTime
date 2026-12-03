@@ -144,6 +144,11 @@ public sealed class DirectoryQueries(DirectoryDbContext db, IClock clock) : IDir
                 .ToDictionaryAsync(o => o.Id, o => o.DisplayName, ct).ConfigureAwait(false), cancellationToken);
     }
 
+    public Task<IReadOnlyDictionary<Guid, string>> GetApprovedOrganisationNamesAsync(CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyDictionary<Guid, string>>(async ct =>
+            await db.Organisations.AsNoTracking().Where(o => o.Status == "approved" || o.Status == "suspended")
+                .ToDictionaryAsync(o => o.Id, o => o.DisplayName, ct).ConfigureAwait(false), cancellationToken);
+
     public Task<string?> GetOrganisationNameAsync(
         OrganisationId organisationId,
         CancellationToken cancellationToken = default) =>

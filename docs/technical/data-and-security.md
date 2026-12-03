@@ -246,6 +246,15 @@ far (D160).
   (`external_identity_map`).
 - A run records counts and, on failure, a code (`ck_roster_sync_error`), never what the district
   said.
+- **Retention** (D161). Each grade or school a district fills in is recorded with what the family
+  had (`enrollment.roster_fact`). When the district's data has to go, the family's value comes back
+  wherever the district's is still there:
+  - everything, and every remembered student, when the agreement lapses (that night) or an
+    organiser removes the district's data;
+  - for one young person, when they haven't been matched for 30 days;
+  - for one field, when the agreement stops allowing it.
+
+  Run records, which hold only counts, are deleted after a year.
 
 ## Supply chain
 

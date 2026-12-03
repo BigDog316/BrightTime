@@ -1,6 +1,7 @@
 using BrightTime.Infrastructure.Auditing;
 using BrightTime.Infrastructure.Jobs;
 using BrightTime.Infrastructure.Persistence;
+using BrightTime.Infrastructure.Security;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Identity.Contracts;
 using BrightTime.Modules.Identity.Persistence;
@@ -330,6 +331,11 @@ public sealed class DistrictConnectionTests(DatabaseFixture database)
             services.AddBrightTimeDbContext<IntegrationsDbContext>(jobs, IntegrationsDbContext.SchemaName, IntegrationsDbContext.MigrationsHistoryTable);
             services.AddScoped<IIdentityQueries, IdentityQueries>();
             services.AddScoped<DistrictConnections>();
+            services.AddFieldEncryption(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), development: true);
+            services.AddBrightTimeDbContext<BrightTime.Modules.Enrollment.Persistence.EnrollmentDbContext>(jobs,
+                BrightTime.Modules.Enrollment.Persistence.EnrollmentDbContext.SchemaName, BrightTime.Modules.Enrollment.Persistence.EnrollmentDbContext.MigrationsHistoryTable);
+            services.AddScoped<BrightTime.Modules.Enrollment.Contracts.IRosterMatching, BrightTime.Modules.Enrollment.Family.RosterMatching>();
+            services.AddScoped<DistrictDataRetention>();
             services.AddJobHandler<DistrictAgreementSweepHandler>();
         });
 }

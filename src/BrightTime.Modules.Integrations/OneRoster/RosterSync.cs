@@ -78,6 +78,9 @@ public sealed partial class RosterSync(
     /// <summary>The run broke on our side, not the district's.</summary>
     public const string Internal = "sync.internal";
 
+    /// <summary>The connection was switched off while the run was reading.</summary>
+    public const string SwitchedOff = "sync.switched_off";
+
     /// <summary>The keyed hash's purpose: a district's id for a student, under one connection.</summary>
     public const string HashPurpose = "roster.student";
 
@@ -310,6 +313,12 @@ public sealed partial class RosterSync(
 
         foreach (RosterStudent[] batch in students.Where(s => s.Active).Chunk(MatchBatch))
         {
+            // Switched off part-way, it stops: a purge may already be taking back what it filled in (D161).
+            if (!await connections.StillOnAsync(row.Id, ct).ConfigureAwait(false))
+            {
+                throw new OneRosterException(SwitchedOff);
+            }
+
             List<RosterCandidate> candidates = [];
             Dictionary<string, (RosterStudent Student, string Hash)> byKey = new(StringComparer.Ordinal);
             foreach (RosterStudent s in batch)

@@ -17,7 +17,8 @@
     feature flags turns them on. A connection is made switched off; switching it on needs a
     current agreement, a purpose and the fields, and someone other than whoever last changed it.
     A OneRoster connection that's on syncs each night and when asked (D160); its last run is shown
-    as counts, never as the students it read.
+    as counts, never as the students it read. One that's off can have everything it holds about
+    students removed (D161).
 *@
 <PageTitle>@T["districts.title"] · BrightTime</PageTitle>
 
@@ -135,6 +136,22 @@ else
                     else
                     {
                         <p>@T["districts.sync.never"]</p>
+                    }
+                    @if (c.Remembered > 0)
+                    {
+                        <p>@T.Format("districts.data.remembered", ("count", Count(c.Remembered)))</p>
+                    }
+                    @if (c.DataPurgedAt is { } purged)
+                    {
+                        <p>@T.Format("districts.data.purged", ("when", T.DateTime(purged)))</p>
+                    }
+                    @if (!c.IsEnabled && c.Remembered > 0)
+                    {
+                        <form method="post" @formname="@("purge-" + id)" @onsubmit="() => PurgeAsync(id)" class="inline-form">
+                            <AntiforgeryToken />
+                            <p class="hint">@T["districts.data.purge_hint"]</p>
+                            <button type="submit" class="secondary-button">@T["districts.data.purge"]</button>
+                        </form>
                     }
                     @if (_on && c.IsEnabled && c.SyncNeeds.Count == 0)
                     {
@@ -297,6 +314,8 @@ else
     private async Task EnableAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().EnableAsync(id, Actor), "enabled");
 
     private async Task SyncAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().RequestSyncAsync(id, Actor), "sync_requested");
+
+    private async Task PurgeAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().RequestPurgeAsync(id, Actor), "purge_requested");
 
     private async Task DisableAsync(Guid id) => await FinishAsync(await Get<DistrictConnections>().DisableAsync(id, Actor), "disabled");
 

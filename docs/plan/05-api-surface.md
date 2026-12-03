@@ -632,6 +632,7 @@ POST   /api/v1/organiser/district-connections/{id}/enable  not by whoever last c
 POST   /api/v1/organiser/district-connections/{id}/disable
 POST   /api/v1/organiser/district-connections/{id}/sync    D160: 202; OneRoster, on and ready
 GET    /api/v1/organiser/district-connections/{id}/runs    the latest 20, as counts and a code
+POST   /api/v1/organiser/district-connections/{id}/purge   D161: 202; only while off; restores and forgets
 GET    /api/v1/auth/sso/{provider}/start          clever | classlink; flag-gated, off by default
 ```
 

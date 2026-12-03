@@ -6911,6 +6911,62 @@ scopes asked for, and a field sent unasked dropped; a missing secret and a 401 f
 and changing nothing; asking books one job and needs a ready connection that's on; grades,
 name folding, credentials and the nightly time), `DistrictApiTests` and `DistrictsConsoleTests`.
 
+### D161 — Roster retention: what a district filled in is taken back, and students are forgotten (**proposed**)
+
+D160 kept what it learned with no end: every matched student stayed remembered, and the grades
+and schools it filled in stayed whatever happened to the agreement. Education Law 2-d wants a
+district's data kept no longer than the agreement allows. Sam chose on 2026-12-02 to record
+where each filled-in value came from, put the family's own back when the district's data goes,
+purge on a lapsed agreement and on an organiser's request, and forget students not matched for
+30 days, with run records kept a year.
+
+**Where a value came from.** Enrollment's new `enrollment.roster_fact`: one row per young person
+and field (grade or school), naming the connection, the value it applied, and what the family had
+before. A later sync that changes the value again keeps the family's original as "before", unless
+the family had changed it in between, in which case theirs is the new "before". Only Enrollment
+touches it; there's no foreign key to `integration`, and Integrations asks through
+`IRosterMatching.RestoreAsync`. It's a youth table, under the restrictive actor policy.
+
+**Taking a value back** (`RestoreAsync`): for a connection, all its young people or some, both
+fields or some. Where the young person's value is still the district's, the family's comes back;
+where the family has changed it since, theirs stays. The record goes either way, and the members
+put back are audited as one `enrollment.family_member.roster_restored` event with the reason.
+
+**When** (`DistrictDataRetention`, in Integrations):
+- **A purge** takes back everything the connection filled in and forgets every student it
+  remembers (`external_identity_map`), sets `district_connection.data_purged_at`, and audits
+  `integration.district_data.purged` with the reason and counts. Run records stay: they only ever
+  held counts.
+- **The agreement lapses**: the night's sweep that switches the connection off now purges it too,
+  and the organisers' notice says so.
+- **An organiser asks**: **Remove this district's data** on `/organiser/districts`, or
+  `POST …/district-connections/{id}/purge` (202), for a connection that's off
+  (`district.purge_on` otherwise), so a sync can't put it straight back. It's allowed whatever the
+  county's switch says, like switching off; audited as `integration.district_data.purge_requested`
+  and done on the worker (job `integration.district_purge`).
+- **Each night**, in the same sweep, for every connection: a young person none of whose district
+  ids has been matched for 30 days is forgotten and their values taken back; a field the agreement
+  no longer allows is taken back for everyone; run records older than a year are deleted.
+
+**A sync switched off part-way** now stops before its next batch (`sync.switched_off`), so a purge
+running at the same time isn't undone. Batches applied before it stay until the purge or the
+night takes them back: D160's "a failed run changes nothing" holds for every failure but this one.
+
+The console shows how many young people a connection remembers and when its data was last
+removed, and the button on a connection that's off and remembers someone. `DistrictConnectionView`
+gains `DataPurgedAt` and `Remembered`.
+
+**Not in this:** a purge when the county's switch is turned off (Sam chose lapse and the
+organiser's request only); telling families their child's grade or school came from the
+district; holding back a district's value the family has changed since.
+
+Tests: `RosterSyncTests` (a purge puts back the family's grade, keeps the school they chose since,
+forgets the student, records the time and audits; a second sync keeps the family's original value
+to put back; it can't be asked for while on; the night takes back a dropped field, forgets a
+student not matched for 31 days and deletes a run over a year old; a lapsed agreement removes the
+data that night; a sync switched off part-way fills nothing in), `DistrictApiTests`,
+`DistrictsConsoleTests`.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

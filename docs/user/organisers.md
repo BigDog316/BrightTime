@@ -480,6 +480,14 @@ added. The other kinds don't read anything yet.
   weren't asked for, they're named: they were dropped, and it's worth telling the district. If a
   sync stopped, it shows a code, and nothing was changed: `oneroster.token` or
   `oneroster.http_401` usually means the credentials are wrong or revoked.
+- **What a connection keeps**: the young people it has matched (by a scrambled form of the
+  district's ID, never the ID itself), and for each grade or school it filled in, what the family
+  had entered before. A young person it hasn't matched for 30 days is forgotten, and if the
+  agreement stops covering grade or school, that field is taken back; either way the family's own
+  value comes back, unless they've changed it since.
+- **Remove this district's data**: on a connection that's switched off and remembers someone. It
+  forgets every student and puts back what families had entered. Use it when the county stops
+  working with the district. When an agreement runs out, this happens that night by itself.
 
 ## Supply and need
 

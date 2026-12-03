@@ -29,7 +29,10 @@ namespace BrightTime.IntegrationTests;
 /// lists, by name and (when given) day of birth; their grade and school are filled in when the
 /// agreement allows. Only the agreement's fields are asked for, and anything else that comes is
 /// named in the run and dropped. Nothing is ever created; the student id is kept only as a keyed
-/// hash. A district that refuses fails the run with a code, and changes nothing.
+/// hash. A district that refuses fails the run with a code, and changes nothing. What a district
+/// filled in can be taken back (D161): on a purge, when the agreement lapses, when a student isn't
+/// matched for 30 days, or when the agreement drops the field; the family's own value comes back
+/// where the district's is still there.
 /// </summary>
 [Collection(nameof(DatabaseCollection))]
 public sealed class RosterSyncTests(DatabaseFixture database)
@@ -203,6 +206,170 @@ public sealed class RosterSyncTests(DatabaseFixture database)
         }
     }
 
+    [Fact]
+    public async Task A_purge_puts_back_the_familys_values_and_forgets_every_student()
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        await TestHost.EnsureLoginsAsync(Cs, Ct);
+        World w = await SeedAsync(Everything);
+        using FakeDistrict district = new(w);
+        await using ServiceProvider worker = Worker(w.Tenant, district, withSecret: true);
+
+        (await RunAsync(worker, w))!.Applied.ShouldBe(1);
+        (await JoseAsync()).ShouldBe($"7:{w.MiddleSchool}");
+
+        // A new school year: the district moves José on. What the family had before the district stays what comes back.
+        district.JoseGrade = "08";
+        (await RunAsync(worker, w))!.Applied.ShouldBe(1);
+        (await JoseAsync()).ShouldBe($"8:{w.MiddleSchool}");
+        (await CountAsync("select count(*) from enrollment.roster_fact where tenant_id = @t", w.Tenant)).ShouldBe(2, "grade and school, one record each");
+
+        // The family then picks his school themselves: that's theirs, and a purge leaves it.
+        Guid chosen;
+        await using (NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct))
+        {
+            chosen = await Sql.ScalarAsync<Guid>(connection, null, "select id from platform.school where tenant_id = @t and name = 'Kettle High School'", [("t", w.Tenant)]);
+            await Sql.ExecAsync(connection, null, "update enrollment.family_member set school_id = @s where id = @m", [("s", chosen), ("m", w.Jose)]);
+        }
+
+        // Switched on, it can't be purged.
+        await using (AsyncServiceScope scope = Scope(worker, w.Tenant))
+        {
+            DistrictConnections store = scope.ServiceProvider.GetRequiredService<DistrictConnections>();
+            (await store.RequestPurgeAsync(w.Connection, new UserId(w.Organiser), Ct)).Error!.Code.ShouldBe("district.purge_on");
+            (await store.FindAsync(w.Connection, Ct))!.Remembered.ShouldBe(1);
+            (await store.DisableAsync(w.Connection, new UserId(w.Organiser), Ct)).IsSuccess.ShouldBeTrue();
+            (await store.RequestPurgeAsync(w.Connection, new UserId(w.Organiser), Ct)).IsSuccess.ShouldBeTrue();
+        }
+
+        (await CountAsync($"select count(*) from platform.job where tenant_id = @t and job_type = '{DistrictPurgeHandler.JobType}'", w.Tenant)).ShouldBe(1);
+
+        await using (AsyncServiceScope scope = Scope(worker, w.Tenant))
+        {
+            DistrictPurge purge = await scope.ServiceProvider.GetRequiredService<DistrictDataRetention>()
+                .PurgeAsync(w.Connection, DistrictDataReasons.Organiser, w.Organiser, Ct);
+            purge.ShouldBe(new DistrictPurge(1, 1));
+            DistrictConnectionView after = (await scope.ServiceProvider.GetRequiredService<DistrictConnections>().FindAsync(w.Connection, Ct))!;
+            after.Remembered.ShouldBe(0);
+            after.DataPurgedAt.ShouldNotBeNull();
+        }
+
+        (await JoseAsync()).ShouldBe($"6:{chosen}", "grade back to the family's 6; the school they chose stays");
+        (await CountAsync("select count(*) from enrollment.roster_fact where tenant_id = @t", w.Tenant)).ShouldBe(0);
+        (await CountAsync("select count(*) from integration.external_identity_map where tenant_id = @t", w.Tenant)).ShouldBe(0);
+        (await CountAsync(
+                $"select count(*) from platform.audit_event where tenant_id = @t and action = '{DistrictDataRetention.Purged}' and detail->>'reason' = 'organiser'", w.Tenant))
+            .ShouldBe(1);
+        (await CountAsync("select count(*) from platform.audit_event where tenant_id = @t and action = 'enrollment.family_member.roster_restored'", w.Tenant))
+            .ShouldBe(1);
+
+        async Task<string> JoseAsync()
+        {
+            await using NpgsqlConnection c = await Sql.OpenAsync(Cs, Ct);
+            return await Sql.ScalarAsync<string>(c, null,
+                "select coalesce(grade::text, '-') || ':' || coalesce(school_id::text, '-') from enrollment.family_member where id = @m", [("m", w.Jose)]);
+        }
+    }
+
+    [Fact]
+    public async Task Each_night_forgets_students_not_matched_lately_fields_no_longer_allowed_and_old_runs()
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        await TestHost.EnsureLoginsAsync(Cs, Ct);
+        World w = await SeedAsync(Everything);
+        using FakeDistrict district = new(w);
+        await using ServiceProvider worker = Worker(w.Tenant, district, withSecret: true);
+        (await RunAsync(worker, w))!.Applied.ShouldBe(1);
+
+        // The agreement stops covering school: the school goes back; grade stays.
+        await using NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct);
+        await Sql.ExecAsync(connection, null,
+            "update integration.district_connection set data_elements = array_remove(data_elements, 'school') where id = @c", [("c", w.Connection)]);
+        await Sql.ExecAsync(connection, null,
+            """
+            insert into integration.roster_sync_run (id, tenant_id, connection_id, started_at, completed_at, state)
+            values (gen_random_uuid(), @t, @c, now() - interval '400 days', now() - interval '400 days', 'succeeded')
+            """, [("t", w.Tenant), ("c", w.Connection)]);
+        DistrictAgeing first = await AgeAsync(worker, w);
+        first.ShouldBe(new DistrictAgeing(1, 0, 1), "the school put back, nobody forgotten yet, the old run gone");
+        (await Sql.ScalarAsync<string>(connection, null,
+                "select coalesce(grade::text, '-') || ':' || coalesce(school_id::text, '-') from enrollment.family_member where id = @m", [("m", w.Jose)]))
+            .ShouldBe("7:-");
+        (await CountAsync("select count(*) from integration.roster_sync_run where tenant_id = @t", w.Tenant)).ShouldBe(1, "this year's run stays");
+
+        // Not matched for 31 days: forgotten, and his grade goes back too.
+        await Sql.ExecAsync(connection, null,
+            "update integration.external_identity_map set last_seen_at = now() - interval '31 days' where connection_id = @c", [("c", w.Connection)]);
+        (await AgeAsync(worker, w)).ShouldBe(new DistrictAgeing(1, 1, 0));
+        (await Sql.ScalarAsync<string>(connection, null, "select coalesce(grade::text, '-') from enrollment.family_member where id = @m", [("m", w.Jose)]))
+            .ShouldBe("6");
+        (await CountAsync("select count(*) from enrollment.roster_fact where tenant_id = @t", w.Tenant)).ShouldBe(0);
+        (await CountAsync("select count(*) from integration.external_identity_map where tenant_id = @t", w.Tenant)).ShouldBe(0);
+        (await AgeAsync(worker, w)).ShouldBe(new DistrictAgeing(0, 0, 0), "nothing left to do");
+    }
+
+    [Fact]
+    public async Task A_lapsed_agreement_removes_the_connections_data_that_night()
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        await TestHost.EnsureLoginsAsync(Cs, Ct);
+        World w = await SeedAsync(Everything);
+        using FakeDistrict district = new(w);
+        await using (ServiceProvider worker = Worker(w.Tenant, district, withSecret: true))
+        {
+            (await RunAsync(worker, w))!.Applied.ShouldBe(1);
+        }
+
+        await using (NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct))
+        {
+            await Sql.ExecAsync(connection, null, "update integration.district_connection set dpa_expires_on = current_date + 1 where id = @c", [("c", w.Connection)]);
+        }
+
+        // Two days on, the agreement has run out.
+        await using (ServiceProvider later = Worker(w.Tenant, district, withSecret: true, new FixedClock(DateTimeOffset.UtcNow.AddDays(2))))
+        {
+            await using AsyncServiceScope scope = Scope(later, w.Tenant);
+            (await scope.ServiceProvider.GetRequiredService<DistrictAgreementSweepHandler>().SweepAsync(bookNext: false, Ct)).Lapsed.ShouldBe(1);
+        }
+
+        await using NpgsqlConnection check = await Sql.OpenAsync(Cs, Ct);
+        (await Sql.ScalarAsync<string>(check, null,
+                "select coalesce(grade::text, '-') || ':' || coalesce(school_id::text, '-') from enrollment.family_member where id = @m", [("m", w.Jose)]))
+            .ShouldBe("6:-");
+        (await CountAsync("select count(*) from integration.external_identity_map where tenant_id = @t", w.Tenant)).ShouldBe(0);
+        (await CountAsync(
+                $"select count(*) from platform.audit_event where tenant_id = @t and action = '{DistrictDataRetention.Purged}' and detail->>'reason' = 'agreement_lapsed'", w.Tenant))
+            .ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_sync_switched_off_part_way_stops_before_filling_anything_in()
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        await TestHost.EnsureLoginsAsync(Cs, Ct);
+        World w = await SeedAsync(Everything);
+        using FakeDistrict district = new(w);
+        district.BeforeUsers = async () =>
+        {
+            await using NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct);
+            await Sql.ExecAsync(connection, null,
+                "update integration.district_connection set is_enabled = false, switched_off_at = now(), switched_off_reason = 'organiser' where id = @c",
+                [("c", w.Connection)]);
+        };
+        await using ServiceProvider worker = Worker(w.Tenant, district, withSecret: true);
+        RosterRunView run = (await RunAsync(worker, w))!;
+        run.State.ShouldBe("failed");
+        run.Error.ShouldBe(RosterSync.SwitchedOff);
+        run.Applied.ShouldBe(0);
+        (await CountAsync("select count(*) from enrollment.roster_fact where tenant_id = @t", w.Tenant)).ShouldBe(0);
+    }
+
+    private static async Task<DistrictAgeing> AgeAsync(ServiceProvider worker, World w)
+    {
+        await using AsyncServiceScope scope = Scope(worker, w.Tenant);
+        return await scope.ServiceProvider.GetRequiredService<DistrictDataRetention>().AgeAsync(Ct);
+    }
+
     [Theory]
     [InlineData("PK", (short)-1)]
     [InlineData("KG", (short)0)]
@@ -360,10 +527,15 @@ public sealed class RosterSyncTests(DatabaseFixture database)
     private static ServiceProvider Keys(bool withSecret) =>
         new ServiceCollection().AddFieldEncryption(Configuration(withSecret), development: false).BuildServiceProvider();
 
-    private ServiceProvider Worker(Guid tenant, FakeDistrict district, bool withSecret) =>
+    private ServiceProvider Worker(Guid tenant, FakeDistrict district, bool withSecret, IClock? clock = null) =>
         TestHost.Worker(Cs, "roster-" + tenant.ToString("N")[..8], services =>
         {
             string jobs = TestHost.As(Cs, TestHost.JobsLogin);
+            if (clock is not null)
+            {
+                services.AddSingleton(clock);
+            }
+
             services.AddFieldEncryption(Configuration(withSecret), development: false);
             services.AddScoped(sp => new AuditTrail(
                 sp.GetRequiredService<ITenantContext>(), NoAuditRequestInfo.Instance, sp.GetRequiredService<IClock>(), sp.GetRequiredService<NpgsqlDataSource>()));
@@ -376,6 +548,8 @@ public sealed class RosterSyncTests(DatabaseFixture database)
             services.AddScoped<DistrictConnections>();
             services.AddScoped(_ => new OneRosterClient(new HttpClient(district, disposeHandler: false)));
             services.AddScoped<RosterSync>();
+            services.AddScoped<DistrictDataRetention>();
+            services.AddScoped<DistrictAgreementSweepHandler>();
         });
 
     /// <summary>
@@ -386,6 +560,12 @@ public sealed class RosterSyncTests(DatabaseFixture database)
     private sealed class FakeDistrict(World w) : HttpMessageHandler
     {
         public HttpStatusCode StudentsStatus { get; init; } = HttpStatusCode.OK;
+
+        /// <summary>José's grade as the district has it.</summary>
+        public string JoseGrade { get; set; } = "07";
+
+        /// <summary>Something to do as the sync asks for the guardians, part-way through its run.</summary>
+        public Func<Task>? BeforeUsers { get; set; }
 
         public List<string> Scopes { get; } = [];
 
@@ -405,6 +585,11 @@ public sealed class RosterSyncTests(DatabaseFixture database)
             request.Headers.Authorization!.Parameter.ShouldBe("t0ken");
             string collection = uri.AbsolutePath[(uri.AbsolutePath.LastIndexOf('/') + 1)..];
             Fields[collection] = Uri.UnescapeDataString(System.Web.HttpUtility.ParseQueryString(uri.Query)["fields"] ?? "");
+            if (collection == "users" && BeforeUsers is { } before)
+            {
+                await before();
+            }
+
             return collection switch
             {
                 "students" when StudentsStatus != HttpStatusCode.OK => new HttpResponseMessage(StudentsStatus) { Content = new StringContent("go away: secret detail") },
@@ -412,7 +597,7 @@ public sealed class RosterSyncTests(DatabaseFixture database)
                 {
                     students = new object[]
                     {
-                        Student("s-jose", "Jose", "Ortiz", "07", "org-ms", "u-maria", "active", socialSecurityNumber: "000-00-0000"),
+                        Student("s-jose", "Jose", "Ortiz", JoseGrade, "org-ms", "u-maria", "active", socialSecurityNumber: "000-00-0000"),
                         Student("s-ana", "Ana", "Ortiz", "04", "org-ms", "u-maria", "active"),
                         Student("s-lee", "Lee", "Park", "06", "org-ms", "u-lee", "active"),
                         Student("s-kim", "Kim", "Chen", "08", "org-ms", "u-chen", "active"),

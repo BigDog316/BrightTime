@@ -20,11 +20,14 @@ namespace BrightTime.Modules.Integrations.Districts;
 /// The nightly look at district agreements (D158), a quarter past midnight in the county's time.
 /// A connection whose agreement has run out is switched off, audited, and the county's organisers
 /// who look after connections are told; one whose agreement runs out within
-/// <see cref="WarningDays"/> days is warned about, once for that date. Then the next night's is
-/// booked. It runs whether or not the county's flag is on: switching off is always safe.
+/// <see cref="WarningDays"/> days is warned about, once for that date. A lapsed connection's data
+/// is removed, and every connection's is aged (D161, <see cref="DistrictDataRetention"/>). Then the
+/// next night's is booked. It runs whether or not the county's flag is on: switching off and
+/// removing data are always safe.
 /// </summary>
 public sealed class DistrictAgreementSweepHandler(
-    IntegrationsDbContext db, TenantContext tenant, IClock clock, DistrictConnections connections, IIdentityQueries identity) : IJobHandler
+    IntegrationsDbContext db, TenantContext tenant, IClock clock, DistrictConnections connections, IIdentityQueries identity,
+    DistrictDataRetention retention) : IJobHandler
 {
     public static string JobType => "integration.district_agreements";
 
@@ -54,6 +57,12 @@ public sealed class DistrictAgreementSweepHandler(
         DateOnly today = clock.TodayIn(zone);
 
         IReadOnlyList<DistrictConnectionRow> lapsed = await connections.SwitchOffLapsedAsync(today, cancellationToken).ConfigureAwait(false);
+        foreach (DistrictConnectionRow row in lapsed)
+        {
+            await retention.PurgeAsync(row.Id, DistrictDataReasons.AgreementLapsed, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        await retention.AgeAsync(cancellationToken).ConfigureAwait(false);
         IReadOnlyList<DistrictConnectionRow> expiring = await connections.ExpiringAsync(today, today.AddDays(WarningDays), cancellationToken).ConfigureAwait(false);
         if (lapsed.Count > 0 || expiring.Count > 0)
         {

@@ -78,6 +78,31 @@ create index ix_support_need_member on family_member_support_need (family_member
 comment on table family_member_support_need is
   'Highest-sensitivity table in the system. Never included in any export, report, aggregate or de-identified dataset. Readable only by an org with an active enrollment and share_with_providers = true.';
 
+-- What a district's roster filled in (D161): for each young person and field, the connection
+-- whose value it is, that value, and what the family had before. When the district's data has to
+-- go (its agreement lapses, an organiser removes it, the student stops appearing, the agreement
+-- drops the field), the family's value is put back wherever the district's is still there; a value
+-- the family has changed since is theirs and stays. No foreign key to integration: Enrollment
+-- doesn't depend on it, and Integrations removes these through Enrollment's contract.
+create table roster_fact (
+  id               uuid primary key,
+  tenant_id        uuid not null references platform.tenant(id) on delete restrict,
+  family_member_id uuid not null references family_member(id) on delete cascade,
+  connection_id    uuid not null,
+  field            text not null,
+  applied_grade    smallint,
+  previous_grade   smallint,
+  applied_school_id uuid,
+  previous_school_id uuid,
+  applied_at       timestamptz not null default now(),
+  constraint ux_roster_fact unique (family_member_id, field),
+  constraint ck_roster_fact_field check (field in ('grade','school')),
+  constraint ck_roster_fact_values check (
+    (field = 'grade' and applied_grade is not null and applied_school_id is null and previous_school_id is null)
+    or (field = 'school' and applied_school_id is not null and applied_grade is null and previous_grade is null))
+);
+create index ix_roster_fact_connection on roster_fact (connection_id, field);
+
 create table family_contact (
   id               uuid primary key,
   tenant_id        uuid not null references platform.tenant(id) on delete restrict,

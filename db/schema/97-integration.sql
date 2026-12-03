@@ -27,6 +27,8 @@ create table district_connection (
   sync_cron     text,
   last_sync_at  timestamptz,
   last_sync_state text,
+  -- When everything the connection held about students was last removed (D161).
+  data_purged_at timestamptz,
   created_at    timestamptz not null default now(),
   -- D158: who recorded it and who last changed it, who switched it on, and why it went off.
   created_by    uuid,

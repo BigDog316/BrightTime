@@ -152,6 +152,26 @@ public sealed class DistrictsConsoleTests(ConsoleFixture db)
             page.ShouldContain("1,200 students read: 340 matched, 850 not found, 6 with more than one fit, 4 not active. 210 young people's grade or school updated.");
             page.ShouldContain("dropped: birthDate.");
             second.Html.ShouldNotContain("[districts.");
+            second.Html.ShouldNotContain($"value=\"purge-{id}\"");
+
+            // Off, and remembering a student, it offers to remove the district's data (D161).
+            (await second.PostAsync("/organiser/districts", "off-" + id)).Headers.Location!.PathAndQuery.ShouldBe("/organiser/districts?done=disabled");
+            await db.ScalarAsync<long>(
+                """
+                with made as (
+                insert into integration.external_identity_map (id, tenant_id, connection_id, entity_kind, external_id_hash, internal_id)
+                select gen_random_uuid(), tenant_id, id, 'student', decode(md5(random()::text), 'hex'), gen_random_uuid()
+                  from integration.district_connection where id = @id
+                returning 1)
+                select count(*) from made
+                """, ("id", id));
+            await second.GetAsync("/organiser/districts");
+            Shown(second.Html).ShouldContain("Young people it remembers having matched: 1.");
+            second.Html.ShouldContain($"value=\"purge-{id}\"");
+            (await second.PostAsync("/organiser/districts", "purge-" + id)).Headers.Location!.PathAndQuery.ShouldBe("/organiser/districts?done=purge_requested");
+            (await db.ScalarAsync<long>(
+                    "select count(*) from platform.job where job_type = 'integration.district_purge' and payload->>'connectionId' = @id", ("id", id.ToString())))
+                .ShouldBe(1);
         }
         finally
         {

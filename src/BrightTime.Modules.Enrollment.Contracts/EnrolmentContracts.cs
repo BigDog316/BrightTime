@@ -128,6 +128,15 @@ public sealed record RosterMatch(string Key, string Outcome, Guid? MemberId);
 /// <summary>What a district says about a matched young person, for the fields its agreement allows (D160).</summary>
 public sealed record RosterFacts(Guid MemberId, short? Grade, Guid? SchoolId, bool SetsGrade, bool SetsSchool);
 
+/// <summary>The fields a roster fills in, as <c>enrollment.roster_fact.field</c> names them (D161).</summary>
+public static class RosterFields
+{
+    public const string Grade = "grade";
+    public const string School = "school";
+
+    public static readonly string[] All = [Grade, School];
+}
+
 /// <summary>
 /// Finding the young people a district's roster names among the households families made, and
 /// filling in what the district knows (D160). Never makes a household, a member or an account.
@@ -137,6 +146,23 @@ public interface IRosterMatching
     /// <summary>Matches each candidate; names are compared without case, accents, spaces or punctuation.</summary>
     Task<IReadOnlyList<RosterMatch>> MatchAsync(IReadOnlyList<RosterCandidate> candidates, CancellationToken cancellationToken = default);
 
-    /// <summary>Writes grade and school where they differ; returns the members changed, audited as one event.</summary>
+    /// <summary>
+    /// Writes grade and school where they differ, remembering each as the connection's with what
+    /// the family had before (D161); returns the members changed, audited as one event.
+    /// </summary>
     Task<IReadOnlyList<Guid>> ApplyAsync(IReadOnlyList<RosterFacts> facts, Guid connectionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Takes back what <paramref name="connectionId"/> filled in (D161): for the given members, or
+    /// all of them when null, and the given <see cref="RosterFields"/>, or both when null. Where the
+    /// district's value is still there, the family's is put back; a value the family has changed
+    /// since stays. Every record of it is removed. Returns the members whose values were put back,
+    /// audited as one event with <paramref name="reason"/>.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> RestoreAsync(
+        Guid connectionId, IReadOnlyCollection<Guid>? memberIds, IReadOnlyCollection<string>? fields, string reason,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>How many young people <paramref name="connectionId"/> has filled anything in for.</summary>
+    Task<int> CountAppliedAsync(Guid connectionId, CancellationToken cancellationToken = default);
 }

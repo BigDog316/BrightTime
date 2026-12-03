@@ -153,6 +153,16 @@ public sealed class DistrictApiTests(ApiFixture api)
 
             HttpClient someone = await SignedInAsync(await api.NewAdultAsync());
             await ProblemAsync(await someone.PostAsync(sync, null, Ct), HttpStatusCode.Forbidden, "district.forbidden");
+
+            // Its data can be removed only once it's off (D161).
+            Uri purge = new($"{Connections}/{id}/purge", UriKind.Relative);
+            await ProblemAsync(await organiser.PostAsync(purge, null, Ct), HttpStatusCode.Conflict, "district.purge_on");
+            (await organiser.PostAsync(new Uri($"{Connections}/{id}/disable", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await organiser.PostAsync(purge, null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+            (await api.ScalarAsync<long>(
+                    "select count(*) from platform.job where job_type = 'integration.district_purge' and payload->>'connectionId' = @id", ("id", id)))
+                .ShouldBe(1);
+            (await JsonAsync(await organiser.GetAsync(new Uri($"{Connections}/{id}", UriKind.Relative), Ct))).GetProperty("remembered").GetInt32().ShouldBe(0);
         }
         finally
         {

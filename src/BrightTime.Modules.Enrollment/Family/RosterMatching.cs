@@ -5,6 +5,7 @@ using BrightTime.Infrastructure.Auditing;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Enrollment.Contracts;
 using BrightTime.Modules.Enrollment.Persistence;
+using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Time;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,11 +17,13 @@ namespace BrightTime.Modules.Enrollment.Family;
 /// belongs to, with the same first and last name, and the same day of birth when the district gave
 /// one and the household has it. One fit is a match; two are ambiguous and neither is used. A
 /// member an earlier sync matched stays matched while they're still a young person in the
-/// household. Nothing is ever created.
+/// household. Nothing is ever created. What a district fills in is recorded in
+/// <c>enrollment.roster_fact</c> with what the family had before, so it can be taken back (D161).
 /// </summary>
 public sealed class RosterMatching(EnrollmentDbContext db, IFieldCipher cipher, ITenantContext tenant, AuditTrail audit, IClock clock) : IRosterMatching
 {
     public const string Applied = "enrollment.family_member.roster_applied";
+    public const string Restored = "enrollment.family_member.roster_restored";
 
     private static readonly string[] YoungRoles = ["youth", "child"];
 
@@ -117,6 +120,7 @@ public sealed class RosterMatching(EnrollmentDbContext db, IFieldCipher cipher, 
             List<FamilyMemberRecord> members = await db.FamilyMembers.Where(m => ids.Contains(m.Id) && YoungRoles.Contains(m.MemberRole))
                 .ToListAsync(ct).ConfigureAwait(false);
             List<Guid> changed = [];
+            Guid tenantId = tenant.TenantId.Value;
             foreach (FamilyMemberRecord m in members)
             {
                 RosterFacts f = byMember[m.Id];
@@ -127,14 +131,40 @@ public sealed class RosterMatching(EnrollmentDbContext db, IFieldCipher cipher, 
                     continue;
                 }
 
+                // What the family had is kept, unless what's there now is a district's own earlier value.
+                Guid memberId = m.Id;
                 if (grade)
                 {
-                    m.Grade = f.Grade;
+                    short? before = m.Grade;
+                    short applied = f.Grade!.Value;
+                    Guid id = UuidV7.NewId();
+                    await db.Database.ExecuteSqlAsync(
+                        $"""
+                         insert into enrollment.roster_fact (id, tenant_id, family_member_id, connection_id, field, applied_grade, previous_grade, applied_at)
+                         values ({id}, {tenantId}, {memberId}, {connectionId}, 'grade', {applied}, {before}, {now})
+                         on conflict (family_member_id, field) do update
+                            set connection_id = excluded.connection_id, applied_grade = excluded.applied_grade, applied_at = excluded.applied_at,
+                                previous_grade = case when roster_fact.applied_grade is not distinct from excluded.previous_grade
+                                                      then roster_fact.previous_grade else excluded.previous_grade end
+                         """, ct).ConfigureAwait(false);
+                    m.Grade = applied;
                 }
 
                 if (school)
                 {
-                    m.SchoolId = f.SchoolId;
+                    Guid? before = m.SchoolId;
+                    Guid applied = f.SchoolId!.Value;
+                    Guid id = UuidV7.NewId();
+                    await db.Database.ExecuteSqlAsync(
+                        $"""
+                         insert into enrollment.roster_fact (id, tenant_id, family_member_id, connection_id, field, applied_school_id, previous_school_id, applied_at)
+                         values ({id}, {tenantId}, {memberId}, {connectionId}, 'school', {applied}, {before}, {now})
+                         on conflict (family_member_id, field) do update
+                            set connection_id = excluded.connection_id, applied_school_id = excluded.applied_school_id, applied_at = excluded.applied_at,
+                                previous_school_id = case when roster_fact.applied_school_id is not distinct from excluded.previous_school_id
+                                                          then roster_fact.previous_school_id else excluded.previous_school_id end
+                         """, ct).ConfigureAwait(false);
+                    m.SchoolId = applied;
                 }
 
                 m.UpdatedAt = now;
@@ -156,6 +186,81 @@ public sealed class RosterMatching(EnrollmentDbContext db, IFieldCipher cipher, 
             return changed;
         }, cancellationToken);
     }
+
+    public Task<IReadOnlyList<Guid>> RestoreAsync(
+        Guid connectionId, IReadOnlyCollection<Guid>? memberIds, IReadOnlyCollection<string>? fields, string reason,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        if (memberIds is { Count: 0 } || fields is { Count: 0 })
+        {
+            return Task.FromResult<IReadOnlyList<Guid>>([]);
+        }
+
+        Guid[]? ids = memberIds is null ? null : [.. memberIds.Distinct()];
+        bool grade = fields is null || fields.Contains(RosterFields.Grade, StringComparer.Ordinal);
+        bool school = fields is null || fields.Contains(RosterFields.School, StringComparer.Ordinal);
+        DateTimeOffset now = clock.StoredNow();
+        return db.InTransactionAsync<IReadOnlyList<Guid>>(async ct =>
+        {
+            HashSet<Guid> restored = [];
+
+            // Each record goes; the family's value comes back only where the district's is still there.
+            if (grade)
+            {
+                restored.UnionWith(await db.Database.SqlQuery<Guid>(
+                        $"""
+                         with gone as (
+                           delete from enrollment.roster_fact
+                            where connection_id = {connectionId} and field = 'grade' and ({ids}::uuid[] is null or family_member_id = any({ids}::uuid[]))
+                           returning family_member_id, applied_grade, previous_grade)
+                         update enrollment.family_member m set grade = gone.previous_grade, updated_at = {now}
+                           from gone
+                          where m.id = gone.family_member_id and m.grade is not distinct from gone.applied_grade
+                         returning m.id as "Value"
+                         """)
+                    .ToListAsync(ct).ConfigureAwait(false));
+            }
+
+            if (school)
+            {
+                restored.UnionWith(await db.Database.SqlQuery<Guid>(
+                        $"""
+                         with gone as (
+                           delete from enrollment.roster_fact
+                            where connection_id = {connectionId} and field = 'school' and ({ids}::uuid[] is null or family_member_id = any({ids}::uuid[]))
+                           returning family_member_id, applied_school_id, previous_school_id)
+                         update enrollment.family_member m set school_id = gone.previous_school_id, updated_at = {now}
+                           from gone
+                          where m.id = gone.family_member_id and m.school_id is not distinct from gone.applied_school_id
+                         returning m.id as "Value"
+                         """)
+                    .ToListAsync(ct).ConfigureAwait(false));
+            }
+
+            if (restored.Count > 0)
+            {
+                await audit.RecordInTransactionAsync(db, new AuditAccess
+                {
+                    Action = Restored,
+                    SubjectKind = "family_member",
+                    SubjectIds = [.. restored.Order()],
+                    Detail = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["district_connection"] = connectionId.ToString("D", CultureInfo.InvariantCulture),
+                        ["reason"] = reason,
+                    },
+                }, ct).ConfigureAwait(false);
+            }
+
+            return [.. restored.Order()];
+        }, cancellationToken);
+    }
+
+    public Task<int> CountAppliedAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(ct => db.Database.SqlQuery<int>(
+                $"select count(distinct family_member_id)::int as \"Value\" from enrollment.roster_fact where connection_id = {connectionId}")
+            .SingleAsync(ct), cancellationToken);
 
     /// <summary>A name as compared: letters and digits only, without accents, folded to one case.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase",

@@ -11,7 +11,7 @@ configuration at all.
 | `20-identity.sql` | ASP.NET Core Identity stores, passkeys, refresh tokens, guardianship, **COPPA consent**, youth capability gate, restricted contacts, youth access grants |
 | `30-directory.sql` | organisations and vetting, documents, sites and hours, staff membership, clearances |
 | `40-opportunity.sql` | listings and translations, terms, sites, languages, accommodations, media, sessions + materialised occurrences, deadlines, collections, neighbourhood pages, saved items, reminders, interests, search telemetry, **the search read model** |
-| `50-enrollment.sql` | family profile and members, support needs, contacts, profile shares, form definitions, eligibility rules, seat pools, applications and answers, enrollments, waivers and signatures, fees and payment intents |
+| `50-enrollment.sql` | family profile and members, support needs, what a district's roster filled in (D161), contacts, profile shares, form definitions, eligibility rules, seat pools, applications and answers, enrollments, waivers and signatures, fees and payment intents |
 | `55-attendance.sql` | attendance records, offline sync batches, rotating check-in tokens, kiosk devices |
 | `60-learning.sql` | learner profile, goals, participation, skills, projects, Open Badges issuers/keys/classes/assertions, playlists and progress, unlock rules, exports |
 | `70-community.sql` | spaces and members, posts, challenges, rubrics, submissions, feedback, **conversations with the safety invariant**, messages, screening, reports, moderation actions, restrictions on a person (D119), showcase; spaces' safety invariant (D120) |

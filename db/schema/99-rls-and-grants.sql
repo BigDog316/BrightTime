@@ -396,6 +396,7 @@ begin
       ('enrollment','family_profile'),
       ('enrollment','family_member'),
       ('enrollment','family_member_support_need'),
+      ('enrollment','roster_fact'),
       ('enrollment','family_contact'),
       ('enrollment','profile_share'),
       ('enrollment','application'),

@@ -112,7 +112,9 @@ public sealed record DistrictConnectionView(
     string? CredentialRef,
     DateTimeOffset? LastSyncAt,
     string? LastSyncState,
-    IReadOnlyList<string> SyncNeeds);
+    IReadOnlyList<string> SyncNeeds,
+    DateTimeOffset? DataPurgedAt,
+    int Remembered);
 
 /// <summary>A <c>district_connection</c> row as read.</summary>
 public sealed record DistrictConnectionRow(
@@ -136,7 +138,9 @@ public sealed record DistrictConnectionRow(
     DateTimeOffset CreatedAt,
     string? CredentialRef,
     DateTimeOffset? LastSyncAt,
-    string? LastSyncState);
+    string? LastSyncState,
+    DateTimeOffset? DataPurgedAt,
+    int Remembered);
 
 /// <summary>
 /// District connections (D158, <c>integration.district_connection</c>): where a school district's
@@ -169,6 +173,7 @@ public sealed class DistrictConnections(
     public const int MaxCredentialRef = 80;
 
     public const string SyncRequested = "integration.roster_sync.requested";
+    public const string PurgeRequested = "integration.district_data.purge_requested";
 
     private const string Columns =
         """
@@ -177,7 +182,10 @@ public sealed class DistrictConnections(
                dpa_signed_on as "AgreementSignedOn", dpa_expires_on as "AgreementExpiresOn", is_enabled as "IsEnabled",
                enabled_at as "EnabledAt", enabled_by as "EnabledBy", updated_by as "UpdatedBy", updated_at as "UpdatedAt",
                switched_off_at as "SwitchedOffAt", switched_off_reason as "SwitchedOffReason", created_at as "CreatedAt",
-               credential_ref as "CredentialRef", last_sync_at as "LastSyncAt", last_sync_state as "LastSyncState"
+               credential_ref as "CredentialRef", last_sync_at as "LastSyncAt", last_sync_state as "LastSyncState",
+               data_purged_at as "DataPurgedAt",
+               (select count(distinct m.internal_id)::int from integration.external_identity_map m
+                 where m.connection_id = district_connection.id and m.entity_kind = 'student') as "Remembered"
           from integration.district_connection
         """;
 
@@ -507,6 +515,36 @@ public sealed class DistrictConnections(
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Asks for everything a connection holds about students to be removed (D161): the students
+    /// it remembers, and the grades and schools it filled in, put back to the family's own. Only
+    /// for a connection that's off, so a sync can't add it straight back; always allowed, whatever
+    /// the county's flag says, like switching off. Booked for the worker; audited.
+    /// </summary>
+    public Task<Result> RequestPurgeAsync(Guid id, UserId actor, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(async ct =>
+        {
+            if (await RowAsync(id, ct).ConfigureAwait(false) is not { } row)
+            {
+                return Result.Failure(NotFound());
+            }
+
+            if (row.IsEnabled)
+            {
+                return Result.Failure(Error.Conflict("district.purge_on", "Switch the connection off before its data is removed."));
+            }
+
+            await DistrictDataRetention.BookPurgeAsync(db, tenant.TenantId, id, actor.Value, ct).ConfigureAwait(false);
+            await AuditAsync(PurgeRequested, id, actor, ct).ConfigureAwait(false);
+            return Result.Success();
+        }, cancellationToken);
+
+    /// <summary>Whether the connection is still on, for a sync part-way through (D161).</summary>
+    internal Task<bool> StillOnAsync(Guid id, CancellationToken cancellationToken) =>
+        db.InTransactionAsync(ct => db.Database.SqlQuery<int>(
+                $"select 1 as \"Value\" from integration.district_connection where id = {id} and is_enabled")
+            .AnyAsync(ct), cancellationToken);
+
     /// <summary>A connection's most recent sync runs, newest first.</summary>
     public Task<IReadOnlyList<RosterRunView>> RunsAsync(Guid id, int limit = 10, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<IReadOnlyList<RosterRunView>>(async ct =>
@@ -714,7 +752,8 @@ public sealed class DistrictConnections(
     private static DistrictConnectionView View(DistrictConnectionRow r, Dictionary<Guid, string> districts, DateOnly today) =>
         new(r.Id, r.Provider, r.DistrictId, r.DistrictId is { } d ? districts.GetValueOrDefault(d) : null, r.Name, r.BaseUrl, r.Purpose, r.DataElements,
             r.AgreementReference, r.AgreementSignedOn, r.AgreementExpiresOn, r.IsEnabled, r.EnabledAt, r.EnabledBy, r.UpdatedBy, r.UpdatedAt,
-            r.SwitchedOffAt, r.SwitchedOffReason, r.CreatedAt, StillNeeds(r, today), r.CredentialRef, r.LastSyncAt, r.LastSyncState, SyncNeeds(r));
+            r.SwitchedOffAt, r.SwitchedOffReason, r.CreatedAt, StillNeeds(r, today), r.CredentialRef, r.LastSyncAt, r.LastSyncState, SyncNeeds(r),
+            r.DataPurgedAt, r.Remembered);
 
     private static Error Off() =>
         Error.Conflict("district.off", "District connections are switched off for the county: none can be made, changed or switched on.");

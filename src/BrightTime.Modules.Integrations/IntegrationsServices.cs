@@ -14,11 +14,17 @@ public static class IntegrationsServices
         return services;
     }
 
-    /// <summary>The nightly look at district agreements (D158) and its booking at the worker's start. Needs the Integrations context, flags, geography and identity queries.</summary>
+    /// <summary>
+    /// The nightly look at district agreements (D158) and its booking at the worker's start, with
+    /// removing and ageing district data (D161). Needs the Integrations context, flags, geography and
+    /// identity queries, and Enrollment's <c>IRosterMatching</c>.
+    /// </summary>
     public static IServiceCollection AddDistrictJobs(this IServiceCollection services)
     {
         services.AddScoped<Districts.DistrictConnections>();
+        services.AddScoped<Districts.DistrictDataRetention>();
         services.AddJobHandler<Districts.DistrictAgreementSweepHandler>();
+        services.AddJobHandler<Districts.DistrictPurgeHandler>();
         services.AddHostedService<Districts.DistrictAgreementSweepScheduler>();
         return services;
     }

@@ -16,7 +16,8 @@ public sealed record DistrictConnectionsPage(bool IsOn, IReadOnlyList<DistrictCo
 /// the county's network organisers and platform admins. Created switched off; switched on only
 /// with a current agreement, a purpose and fields, by someone other than whoever last changed it.
 /// A OneRoster connection that's on syncs each night, and on <c>POST …/sync</c>; its runs are at
-/// <c>GET …/runs</c> (D160).
+/// <c>GET …/runs</c> (D160). One that's off can have everything it holds about students removed,
+/// on <c>POST …/purge</c> (D161).
 /// </summary>
 public static class DistrictEndpoints
 {
@@ -35,6 +36,7 @@ public static class DistrictEndpoints
             ChangeAsync(user, actor => store.DisableAsync(connectionId, actor, ct))).Produces(StatusCodes.Status204NoContent);
         districts.MapPost("/{connectionId:guid}/sync", SyncAsync).Produces(StatusCodes.Status202Accepted);
         districts.MapGet("/{connectionId:guid}/runs", RunsAsync).Produces<IReadOnlyList<RosterRunView>>();
+        districts.MapPost("/{connectionId:guid}/purge", PurgeAsync).Produces(StatusCodes.Status202Accepted);
         return api;
     }
 
@@ -50,6 +52,18 @@ public static class DistrictEndpoints
         return asked.IsSuccess
             ? Results.Accepted($"/api/v1/organiser/district-connections/{connectionId}/runs")
             : ApiProblems.From(asked.Error);
+    }
+
+    private static async Task<IResult> PurgeAsync(Guid connectionId, ClaimsPrincipal user, DistrictConnections store, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (Configurer(user) is { } refused)
+        {
+            return refused;
+        }
+
+        Result asked = await store.RequestPurgeAsync(connectionId, Actor(user), ct).ConfigureAwait(false);
+        return asked.IsSuccess ? Results.Accepted($"/api/v1/organiser/district-connections/{connectionId}") : ApiProblems.From(asked.Error);
     }
 
     private static async Task<IResult> RunsAsync(Guid connectionId, ClaimsPrincipal user, DistrictConnections store, CancellationToken ct)

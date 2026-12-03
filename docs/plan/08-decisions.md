@@ -7125,7 +7125,7 @@ recent sign-in; a correction through the county's list to its answer and notice,
 offered, providers refused) and the app's `YourDataScreenTests` (copies for verified child
 profiles only, the list, the client's requests, the step-up told from a refusal).
 
-### D164 — Deleting an account: fourteen days, then each module erases its part (**proposed**)
+### D164 — Deleting an account: fourteen days, then each module erases its part (**accepted 2026-12-03**)
 
 Q5 was answered on 2026-12-03 (erase the record; keep the audit entry with the person's id
 pseudonymised), and D163 built copies and corrections. This is deletion. Sam chose on 2026-12-03:

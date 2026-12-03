@@ -7503,7 +7503,7 @@ Tests:
   - the website's erasures equal the modules'.
 - E2E: `/account/delete` joins the public routes the accessibility and keyboard gates visit.
 
-### D168 — The privacy notice and the parents' bill of rights (**proposed**)
+### D168 — The privacy notice and the parents' bill of rights (**accepted 2026-12-03**)
 
 Both stores ask for a privacy policy address, and New York's Education Law 2-d asks a
 contractor that receives student data for a parents' bill of rights with supplemental

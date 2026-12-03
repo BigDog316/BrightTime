@@ -7398,7 +7398,7 @@ Tests:
   the connection off.
 - `DistrictsConsoleTests`: the field.
 
-### D167 — Store readiness: what the app declares, held to the app, and deletion on the web (**proposed**)
+### D167 — Store readiness: what the app declares, held to the app, and deletion on the web (**accepted 2026-12-03**)
 
 M8 asks for store submission: Apple's privacy manifest, Google's Data Safety form, the
 kids-category review and both checklists. Sam chose on 2026-12-03:

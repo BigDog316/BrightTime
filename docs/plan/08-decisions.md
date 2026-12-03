@@ -7315,7 +7315,7 @@ Tests:
 - `DistrictConnectionTests`, now with the contact;
 - the route matrix and subject-data coverage.
 
-### D166 — The Ed-Fi sync: read through the district's API Profile, matched as OneRoster's (**proposed**)
+### D166 — The Ed-Fi sync: read through the district's API Profile, matched as OneRoster's (**accepted 2026-12-03**)
 
 M8 names OneRoster and Ed-Fi connectors. D160 built OneRoster's; this is Ed-Fi's. Sam chose on
 2026-12-03:

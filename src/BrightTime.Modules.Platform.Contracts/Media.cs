@@ -116,4 +116,10 @@ public interface IMediaLibrary
 
     /// <summary>Removes a media object and its bytes. Whatever pointed to it must have let go first.</summary>
     Task<bool> RemoveAsync(Guid mediaId, UserId actor, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Removes a media object and its bytes unless something still points to it, when it stays
+    /// (D164: an erased person's pictures, some of which may be in use elsewhere). Whether it went.
+    /// </summary>
+    Task<bool> RemoveIfUnusedAsync(Guid mediaId, UserId actor, CancellationToken cancellationToken = default);
 }

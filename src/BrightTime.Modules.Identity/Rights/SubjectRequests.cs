@@ -2,6 +2,7 @@ using System.Globalization;
 using BrightTime.Infrastructure.Auditing;
 using BrightTime.Infrastructure.Jobs;
 using BrightTime.Infrastructure.Outbox;
+using BrightTime.Infrastructure.Privacy;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Identity.Authorization;
 using BrightTime.Modules.Identity.Contracts;
@@ -19,11 +20,12 @@ namespace BrightTime.Modules.Identity.Rights;
 /// <summary>
 /// A request as the person who made it sees it (D163). <see cref="ForChild"/> when a guardian
 /// asked about a child profile, named by <see cref="SubjectName"/>. <see cref="AvailableUntil"/>
-/// is set while a copy can still be downloaded.
+/// is set while a copy can still be downloaded. A deletion's <see cref="DueAt"/> is when it's
+/// carried out, and <see cref="HeldFor"/> what it waits on (<see cref="ErasureHolds"/>), if anything.
 /// </summary>
 public sealed record SubjectRequestView(
     Guid Id, string Kind, string State, bool ForChild, string? SubjectName, string? Details, string? Note,
-    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, DateTimeOffset? AvailableUntil);
+    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, DateTimeOffset? AvailableUntil, IReadOnlyList<string>? HeldFor = null);
 
 /// <summary>
 /// A request on the county's list (D163). <see cref="Requester"/> is the asker's email (an adult)
@@ -32,7 +34,8 @@ public sealed record SubjectRequestView(
 /// </summary>
 public sealed record SubjectRequestQueueItem(
     Guid Id, string Kind, string State, string Requester, string? SubjectName, string? Details, string? Note,
-    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, bool Overdue, bool Taken, bool HandledByMe, bool Own);
+    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, bool Overdue, bool Taken, bool HandledByMe, bool Own,
+    IReadOnlyList<string>? HeldFor = null);
 
 /// <summary>A copy of a person's data, for whoever asked for it.</summary>
 public sealed record SubjectCopyFile(byte[] Bytes, string FileName);
@@ -41,8 +44,10 @@ public sealed record SubjectCopyFile(byte[] Bytes, string FileName);
 /// Requests about a person's own data (D163): a copy of everything kept about them, made at once
 /// and kept for whoever asked for <see cref="AvailableDays"/> days; or a correction, which the
 /// county's organisers (<c>subject_request.fulfil</c>) take on and answer within
-/// <see cref="DueDays"/> days. A verified guardian who may see what a child profile does asks
-/// for that child's. Every step is audited, each download too. Deletion is the next slice (Q5).
+/// <see cref="DueDays"/> days; or a deletion (D164), carried out by the worker after
+/// <see cref="DeleteWaitDays"/> days unless withdrawn, and put off a day at a time while anything
+/// holds it. A verified guardian who may see what a child profile does asks for that child's.
+/// Every step is audited, each download too.
 /// </summary>
 /// <remarks>
 /// The copy itself is made by the host, which can reach every module (<c>SubjectCopies</c> in the
@@ -59,12 +64,16 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
     public const string Completed = "identity.subject_request.completed";
     public const string Rejected = "identity.subject_request.rejected";
     public const string Expired = "identity.subject_request.expired";
+    public const string Held = "identity.subject_request.held";
+    public const string Erasing = "identity.subject_request.erasing";
+    public const string AccountErased = "identity.subject_request.erased";
 
     /// <summary>The notification kind (<c>ck_notification_kind</c>).</summary>
     public const string NotificationKind = "subject_request";
 
     public const string Export = "export";
     public const string Correct = "correct";
+    public const string Delete = "delete";
 
     public const int DueDays = 30;
     public const int AvailableDays = 7;
@@ -72,6 +81,7 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
     public const int MinDetails = 10;
     public const int MaxDetails = 2000;
     public const int MaxNote = 1000;
+    public const int DeleteWaitDays = 14;
 
     /// <summary>
     /// Whose data a request is about: the asker's own, or a child profile's for a verified
@@ -199,10 +209,10 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
         DateTimeOffset now = clock.UtcNow;
         return [.. found.Select(q => new SubjectRequestView(
             q.Id, q.Kind, q.State, q.SubjectId != q.RequesterId, q.SubjectId != q.RequesterId ? q.SubjectName : null, q.Details, q.Note,
-            q.CreatedAt, q.DueAt, q.ClosedAt, q.HasCopy && q.ExpiresAt > now ? q.ExpiresAt : null))];
+            q.CreatedAt, q.DueAt, q.ClosedAt, q.HasCopy && q.ExpiresAt > now ? q.ExpiresAt : null, q.HeldFor))];
     }
 
-    /// <summary>Withdraws a correction nobody has answered yet; only its asker may.</summary>
+    /// <summary>Withdraws a correction nobody has answered yet, or a deletion not yet begun; only its asker may.</summary>
     public Task<Result> WithdrawAsync(Guid requestId, UserId requester, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync(async ct =>
         {
@@ -214,7 +224,10 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
 
             DateTimeOffset now = clock.StoredNow();
             int changed = await db.Database.ExecuteSqlAsync(
-                $"update identity.subject_request set state = 'withdrawn', closed_at = {now} where id = {requestId} and kind = 'correct' and state in ('received','in_progress')",
+                $"""
+                 update identity.subject_request set state = 'withdrawn', closed_at = {now}, held_for = null
+                  where id = {requestId} and ((kind = 'correct' and state in ('received','in_progress')) or (kind = 'delete' and state = 'received'))
+                 """,
                 ct).ConfigureAwait(false);
             if (changed == 0)
             {
@@ -251,6 +264,174 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
         return Result<SubjectCopyFile>.Success(new SubjectCopyFile(copy.Bytes, $"brighttime-data-{day}.zip"));
     }
 
+    // ---- deletion (D164) ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Asks for an account to be deleted in <see cref="DeleteWaitDays"/> days: the person's own, or
+    /// a child profile's. <paramref name="holds"/> is what would hold it now, shown to the asker so
+    /// they can see to it. The worker's job is booked for the day; a young person's guardians are
+    /// told, and so is the asker. Signing the person out everywhere is the host's part.
+    /// </summary>
+    public async Task<Result<SubjectRequestView>> AskDeletionAsync(
+        UserId subject, UserId requester, IReadOnlyList<string> holds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(holds);
+        Guid id = UuidV7.NewId();
+        Guid tenantId = tenant.TenantId.Value;
+        Guid s = subject.Value;
+        Guid r = requester.Value;
+        DateTimeOffset now = clock.StoredNow();
+        DateTimeOffset due = now.AddDays(DeleteWaitDays);
+        string[]? held = holds.Count == 0 ? null : [.. holds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        Result asked = await db.InTransactionAsync(async ct =>
+        {
+            bool open = await db.Database.SqlQuery<bool>(
+                $"""
+                 select exists (select 1 from identity.subject_request
+                                 where subject_user_id = {s} and kind = 'delete' and state in ('received','in_progress')) as "Value"
+                 """).SingleAsync(ct).ConfigureAwait(false);
+            if (open)
+            {
+                return Result.Failure(Error.Conflict("subject_request.already_asked", "This account is already to be deleted."));
+            }
+
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 insert into identity.subject_request (id, tenant_id, subject_user_id, requested_by_user_id, kind, state, verified_at, due_at, held_for, created_at)
+                 values ({id}, {tenantId}, {s}, {r}, 'delete', 'received', {now}, {due}, {held}, {now})
+                 """, ct).ConfigureAwait(false);
+            await BookErasureAsync(id, due, ct).ConfigureAwait(false);
+            await AuditAsync(Asked, id, subject, ct, ("kind", Delete)).ConfigureAwait(false);
+
+            Dictionary<string, string> day = new(StringComparer.Ordinal) { ["date"] = DayOf(due) };
+            await db.PublishAsync(tenant.TenantId, new NotificationRequested(
+                r, NotificationKind, s == r ? "notify.subject_request.delete_asked" : "notify.subject_request.child_delete_asked",
+                day, "/account/data", $"subject_request.delete_asked:{id:N}"), ct).ConfigureAwait(false);
+            if (s == r)
+            {
+                List<Guid> guardians = await db.Database.SqlQuery<Guid>(
+                    $"""
+                     select g.guardian_user_id as "Value" from identity.guardian_link g join identity.app_user u on u.id = g.child_user_id
+                      where g.child_user_id = {s} and g.status = 'verified' and u.account_kind = 'youth'
+                     """).ToListAsync(ct).ConfigureAwait(false);
+                foreach (Guid guardian in guardians)
+                {
+                    await db.PublishAsync(tenant.TenantId, new NotificationRequested(
+                        guardian, NotificationKind, "notify.subject_request.youth_delete_asked", day,
+                        "/account", $"subject_request.youth_delete_asked:{id:N}:{guardian:N}"), ct).ConfigureAwait(false);
+                }
+            }
+
+            return Result.Success();
+        }, cancellationToken).ConfigureAwait(false);
+        return asked.IsSuccess
+            ? Result<SubjectRequestView>.Success((await MineAsync(requester, cancellationToken).ConfigureAwait(false)).Single(v => v.Id == id))
+            : Result<SubjectRequestView>.Failure(asked.Error);
+    }
+
+    /// <summary>A deletion the worker should carry on with: received and due, or already begun; else null.</summary>
+    public Task<DeletionDue?> DeletionDueAsync(Guid requestId, CancellationToken cancellationToken = default)
+    {
+        DateTimeOffset now = clock.StoredNow();
+        return db.InTransactionAsync(ct => db.Database.SqlQuery<DeletionDue>(
+            $"""
+             select id as "Id", subject_user_id as "SubjectId", requested_by_user_id as "RequesterId", state as "State"
+               from identity.subject_request
+              where id = {requestId} and kind = 'delete'
+                and (state = 'in_progress' or (state = 'received' and due_at <= {now}))
+             """).FirstOrDefaultAsync(ct), cancellationToken);
+    }
+
+    /// <summary>
+    /// Puts a due deletion off a day because something holds it: what does is kept for the asker
+    /// and the county, audited when it changes, and the job booked again.
+    /// </summary>
+    public Task HoldAsync(Guid requestId, UserId subject, IReadOnlyList<string> holds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(holds);
+        string[] held = [.. holds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        DateTimeOffset again = clock.StoredNow().AddDays(1);
+        return db.InTransactionAsync(async ct =>
+        {
+            int changed = await db.Database.ExecuteSqlAsync(
+                $"""
+                 update identity.subject_request set held_for = {held}
+                  where id = {requestId} and state = 'received' and held_for is distinct from {held}
+                 """, ct).ConfigureAwait(false);
+            if (changed > 0)
+            {
+                await AuditAsync(Held, requestId, subject, ct, ("held_for", string.Join(',', held))).ConfigureAwait(false);
+            }
+
+            await BookErasureAsync(requestId, again, ct).ConfigureAwait(false);
+            return 0;
+        }, cancellationToken);
+    }
+
+    /// <summary>Begins a deletion: from now it can't be withdrawn, and the worker sees it through.</summary>
+    public Task<bool> BeginErasingAsync(Guid requestId, UserId subject, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(async ct =>
+        {
+            int changed = await db.Database.ExecuteSqlAsync(
+                $"update identity.subject_request set state = 'in_progress', held_for = null where id = {requestId} and state = 'received'", ct).ConfigureAwait(false);
+            if (changed > 0)
+            {
+                await AuditAsync(Erasing, requestId, subject, ct).ConfigureAwait(false);
+            }
+
+            return changed > 0;
+        }, cancellationToken);
+
+    /// <summary>
+    /// Closes a deletion once everything is erased. Audited by the request alone, so the entry
+    /// doesn't lead back to the person; a guardian who asked for a child profile's is told.
+    /// </summary>
+    public Task FinishErasingAsync(DeletionDue due, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(due);
+        DateTimeOffset now = clock.StoredNow();
+        return db.InTransactionAsync(async ct =>
+        {
+            int changed = await db.Database.ExecuteSqlAsync(
+                $"update identity.subject_request set state = 'completed', closed_at = {now} where id = {due.Id} and state = 'in_progress'", ct).ConfigureAwait(false);
+            if (changed == 0)
+            {
+                return 0;
+            }
+
+            await audit.RecordInTransactionAsync(db, new AuditAccess
+            {
+                Action = AccountErased,
+                SubjectKind = "subject_request",
+                SubjectIds = [due.Id],
+            }, ct).ConfigureAwait(false);
+            if (due.RequesterId != due.SubjectId)
+            {
+                await db.PublishAsync(tenant.TenantId, new NotificationRequested(
+                    due.RequesterId, NotificationKind, "notify.subject_request.child_deleted",
+                    new Dictionary<string, string>(StringComparer.Ordinal), "/account/data", $"subject_request.child_deleted:{due.Id:N}"), ct).ConfigureAwait(false);
+            }
+
+            return 0;
+        }, cancellationToken);
+    }
+
+    private Task<bool> BookErasureAsync(Guid requestId, DateTimeOffset at, CancellationToken ct)
+    {
+        EraseSubject job = new(requestId);
+        return db.EnqueueJobAsync(new JobRequest
+        {
+            JobType = EraseSubject.JobType,
+            TenantId = tenant.TenantId,
+            Payload = job,
+            UniqueKey = job.UniqueKey,
+            RunAfter = at,
+        }, ct);
+    }
+
+    private string DayOf(DateTimeOffset at) =>
+        TimeZoneInfo.ConvertTime(at, tenant.TimeZone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     // ---- the county's list -----------------------------------------------------------------
 
     /// <summary>The requests on the county's list: open ones, soonest due first; or every one, newest first.</summary>
@@ -264,7 +445,7 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
         return [.. found.Select(q => new SubjectRequestQueueItem(
             q.Id, q.Kind, q.State, q.Requester, q.SubjectId != q.RequesterId ? q.SubjectName : null, q.Details, q.Note,
             q.CreatedAt, q.DueAt, q.ClosedAt, q.State is "received" or "in_progress" && q.DueAt < now,
-            q.HandledBy is not null, q.HandledBy == reader.Value, q.RequesterId == reader.Value || q.SubjectId == reader.Value))];
+            q.HandledBy is not null, q.HandledBy == reader.Value, q.RequesterId == reader.Value || q.SubjectId == reader.Value, q.HeldFor))];
     }
 
     /// <summary>Takes on a correction, so others on the list see someone has it.</summary>
@@ -367,7 +548,7 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
                coalesce(case when ru.account_kind = 'adult' then ru.email::text end, ru.user_name::text) as "Requester",
                (select c.claim_value from identity.app_user_claim c where c.user_id = q.subject_user_id and c.claim_type = 'given_name' limit 1) as "SubjectName",
                q.details as "Details", q.note as "Note", q.created_at as "CreatedAt", q.due_at as "DueAt", q.closed_at as "ClosedAt",
-               q.handled_by as "HandledBy", q.artifact is not null as "HasCopy", q.artifact_expires_at as "ExpiresAt"
+               q.handled_by as "HandledBy", q.artifact is not null as "HasCopy", q.artifact_expires_at as "ExpiresAt", q.held_for as "HeldFor"
           from identity.subject_request q
           join identity.app_user ru on ru.id = q.requested_by_user_id
         """;
@@ -404,9 +585,71 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
 
     private sealed record StoredRequest(
         Guid Id, string Kind, string State, Guid SubjectId, Guid RequesterId, string Requester, string? SubjectName, string? Details, string? Note,
-        DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, Guid? HandledBy, bool HasCopy, DateTimeOffset? ExpiresAt);
+        DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, Guid? HandledBy, bool HasCopy, DateTimeOffset? ExpiresAt, string[]? HeldFor);
 
     private sealed record CopyRow(Guid SubjectId, byte[] Bytes, DateTimeOffset CreatedAt);
+}
+
+/// <summary>A deletion the worker may carry on with (D164).</summary>
+public sealed record DeletionDue(Guid Id, Guid SubjectId, Guid RequesterId, string State);
+
+/// <summary>A deletion's day has come (D164), or come again after a hold.</summary>
+public sealed record EraseSubject(Guid RequestId)
+{
+    public const string JobType = "identity.subject_erase";
+
+    public string UniqueKey => $"{JobType}:{RequestId:N}";
+}
+
+/// <summary>
+/// Carries out a deletion when its day comes (D164). If anything holds it, it's put off a day.
+/// Otherwise every module erases the person's records, the account last, and the audit log's
+/// entries about them are pseudonymised (Q5). Each step leaves the same result run twice, so a
+/// failure part-way is finished on the job's next try.
+/// </summary>
+public sealed class EraseSubjectHandler(SubjectRequests requests, IEnumerable<ISubjectErasure> erasures, IdentityDbContext db) : IJobHandler
+{
+    public static string JobType => EraseSubject.JobType;
+
+    public async Task ExecuteAsync(JobExecutionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        DeletionDue? due = await requests.DeletionDueAsync(context.ReadPayload<EraseSubject>().RequestId, cancellationToken).ConfigureAwait(false);
+        if (due is null)
+        {
+            return;
+        }
+
+        UserId person = new(due.SubjectId);
+        List<ISubjectErasure> modules = [.. erasures.OrderBy(e => e.Name == IdentitySubjectErasure.ModuleName).ThenBy(e => e.Name, StringComparer.Ordinal)];
+        if (due.State == "received")
+        {
+            List<string> holds = [];
+            foreach (ISubjectErasure module in modules)
+            {
+                holds.AddRange(await module.HoldsAsync(person, cancellationToken).ConfigureAwait(false));
+            }
+
+            if (holds.Count > 0)
+            {
+                await requests.HoldAsync(due.Id, person, holds, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (!await requests.BeginErasingAsync(due.Id, person, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
+
+        foreach (ISubjectErasure module in modules)
+        {
+            await module.EraseAsync(person, cancellationToken).ConfigureAwait(false);
+        }
+
+        await AuditPseudonyms.PseudonymiseAsync(db, person, cancellationToken).ConfigureAwait(false);
+        await requests.FinishErasingAsync(due, cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>A copy's week is up (D163): the worker removes its file.</summary>
@@ -438,11 +681,16 @@ public static class SubjectRequestModule
         return services;
     }
 
-    /// <summary>The worker's half: removing each copy when its week is up.</summary>
+    /// <summary>
+    /// The worker's half: removing each copy when its week is up, and carrying out deletions
+    /// (D164), which needs every module's <see cref="ISubjectErasure"/> registered too.
+    /// </summary>
     public static IServiceCollection AddSubjectRequestJobs(this IServiceCollection services)
     {
         services.AddScoped<SubjectRequests>();
         services.AddJobHandler<CopyExpiresHandler>();
+        services.AddJobHandler<EraseSubjectHandler>();
+        services.AddScoped<ISubjectErasure, IdentitySubjectErasure>();
         return services;
     }
 }

@@ -7125,6 +7125,125 @@ recent sign-in; a correction through the county's list to its answer and notice,
 offered, providers refused) and the app's `YourDataScreenTests` (copies for verified child
 profiles only, the list, the client's requests, the step-up told from a refusal).
 
+### D164 — Deleting an account: fourteen days, then each module erases its part (**proposed**)
+
+Q5 was answered on 2026-12-03 (erase the record; keep the audit entry with the person's id
+pseudonymised), and D163 built copies and corrections. This is deletion. Sam chose on 2026-12-03:
+the account stays as an emptied tombstone and each module erases its own records; deletion waits
+14 days and signs the person out everywhere at once; young people of 13 to 17 delete their own
+account and their guardians are told, and a guardian deletes a child profile; records others rely
+on are kept, unnamed, and a deletion waits while a safety matter involves the person.
+
+**Why a tombstone.** 73 foreign keys to `identity.app_user` are `restrict` or `no action`: an
+application someone submitted, a waiver they signed, a payment, attendance someone marked, a report
+they made. Deleting the row would mean deleting or rewriting the organisations' and the county's
+records. Instead the account stays with `status = 'deleted'`, `deleted_at`, a user name
+`deleted-<id>`, and no email, phone, password, date of birth, place, locale or stamps that would
+let it sign in. Whatever still points at it names no one.
+
+**Asking.** `POST /me/subject-requests { kind: "delete", childId? }`, with D163's recent sign-in.
+The request is `received`, due in 14 days; an erase job (`identity.subject_erase`) is booked for
+that moment. For one's own account the API then signs the person out on every device
+(`TokenSessions.SignOutEverywhereAsync`). Signing in again before the day and choosing **Keep my
+account** withdraws it (only while it's still `received`). One open deletion per person
+(`subject_request.already_asked`, 409).
+- Anyone signed in asks for their own, young people of 13 to 17 included; each verified guardian
+  of a young person is told (`notify.subject_request.youth_delete_asked`) and can't stop it.
+- A guardian asks for a child profile in their care: verified, not yet claimed, as D163's copy.
+  They stay signed in, and are told when it's done (`child_deleted`).
+- The asker is told it's booked, with the day (`delete_asked`, `child_delete_asked`).
+
+**Holds.** Each module says what its part must wait for (`ISubjectErasure.HoldsAsync`). They're
+asked when the deletion is asked for, and saved on the request's new `held_for` so the person and
+the county can see them; and asked again on the day. If any holds, the job looks again in a day.
+- `safety`: an active mute or suspension, a message or post still being screened or held, an open
+  report about the person or something they wrote, or a restricted contact keeping them from
+  someone. The person is told only that a safety matter is being looked at; which could put a
+  young person at risk.
+- `household` (added): someone else in a household they own is enrolled or waiting for a place;
+  clearing the household would take a child's name off a register.
+- `child_profiles` (added): they're the only verified guardian of a child profile, which would be
+  left with nobody to look after it. Deleting the child's profile first, or another guardian,
+  lifts it.
+- `organisation` (added): they're the last active owner or admin of an organisation that isn't
+  withdrawn or rejected.
+
+**On the day.** The worker (which now has Community's context for this) runs every module's
+`ISubjectErasure.EraseAsync`, Identity's last, each in its own transaction and safe to run again;
+then `platform.pseudonymise_audit`; then marks the request `completed`. A failure part-way is
+finished by the job's next try: the request is `in_progress` and holds aren't asked again.
+- **Deleted with the person:** saved activities, reminders, interests and search preferences; org
+  memberships and clearances; notices, notification preferences, push devices and phone
+  verifications; the analytics pseudonym; mentor profile, availability, applications to gigs and
+  course enrolments; portfolio, projects, skills, goals, playlists, badges they hold and
+  participation; their showcase items, challenge work and space memberships; field assignments
+  they collected for; their household's contacts, support needs, shares with organisations, a
+  district's filled-in facts, unsent applications and every application's answers; claims,
+  sign-ins, passkeys, tokens, roles, consents and terms, guardian links, youth capabilities and
+  access grants; every request about their data but deletions. Their pictures go where nothing
+  else uses them (`IMediaLibrary.RemoveIfUnusedAsync`).
+- **Kept, unnamed:** applications, enrolments, waivers, payments and attendance (the organisations'
+  records, for funders under Q4); messages others received (the person leaves each conversation);
+  posts, emptied to `deleted_by_author` so replies stay (a moderator's take-down is left as it
+  was); reports they made, survey answers and supervision, unlinked; staff work (who approved,
+  marked, decided), pointing at the tombstone. A household member still referenced is kept with
+  an empty name and a date of birth only to its month; the household with no size, language or
+  interpreter flag.
+- A guardian link that a young person's parental consent rests on (`on delete restrict`) is kept,
+  revoked, `revoked_reason = 'account deleted'`: the consent is the young person's record and says
+  who gave it.
+- A waiver keeps the name typed on it: it's an append-only signed record.
+
+**The audit log.** `platform.audit_event` stays append-only. Its parent's statement trigger now
+calls `platform.audit_append_only()`, which lets an `UPDATE` through only while
+`brighttime.audit_pseudonymising` is `on`. That's set, and set back, only by
+`platform.pseudonymise_audit(person)`, a `security definer` function only `brighttime_jobs` may
+run. It replaces the person's id, as actor, among the subjects and in the detail, with one new
+random id kept nowhere, in the current tenant only: the entries stay, and stay together, but no
+longer lead to them. No application role has `UPDATE` on the table, so the setting alone opens
+nothing; partitions keep `deny_write()` for anything that names them.
+
+**Every column that names a person is decided again.** Each module's `ISubjectErasure.Columns`
+says, for each of its columns pointing at an account, what erasing does with its rows (deleted,
+unlinked, cleared, kept as staff work, kept as a record, or a hold). A test holds their union to
+the same list from the database as D163's copy test.
+
+**The console.** `/organiser/subject-requests` lists deletions with their day and anything holding
+them, marked late once held past it; there's nothing to take or answer.
+
+**The app.** **Account → Your data → Delete your account**, and **Delete {child}'s profile** for
+each verified child profile, each behind a confirm step. One's own signs the device out at once,
+with the day shown. The list shows a deletion's day, what holds it, and **Keep my account** (or
+**Keep this profile**) while it can still be kept.
+
+**Routes.** No new ones: `kind: "delete"` on `POST /me/subject-requests`; `heldFor` on the request
+in `GET /me/subject-requests` and `GET /organiser/subject-requests`; withdraw as before. 05's
+`POST /me/delete` is replaced.
+
+**Known gaps.**
+- Reports about a project, a listing or an asset photo don't hold a deletion; only those about the
+  person, their messages, posts, challenge work and showcase items do.
+- Pseudonymising reads the tenant's whole audit log for the id (no index on `subject_ids` or the
+  detail): fine at Kettle's size, worth an index or a batch at a county's.
+- Outbox messages and job payloads already written may carry the id until they're delivered or
+  cleared.
+- The kept records point at the tombstone's id, which names no one but is stable: two kept records
+  of one deleted person can still be seen to be the same person's.
+- The worker's registrations mirror the API's by hand; a test runs the erasure with the API's set.
+
+Tests: `SubjectErasureApiTests` (a guardian's own deletion asked, signed out everywhere, held for
+a child profile and looked at again in a day, `already_asked`, kept by signing in again; the child
+profile deleted on its day and not before, a tombstone with no names, links or audit entries left;
+then their own, the household gone, the requests kept as the only record, signing in refused; a
+young person's tells their guardian and waits for a safety matter until it's lifted; the last
+owner of an organisation waits; every column decided), `AuditTableTests` (only the worker
+pseudonymises, only in its tenant, one new id, the way through closes behind it; the application
+can't, even with the setting on by hand), `SubjectRequestsConsoleTests` (a deletion with its day
+and holds, nothing to answer) and the app's `YourDataScreenTests` (delete offered until asked, the
+day, the holds, keep while it can be kept).
+
+*Q5 answered 2026-12-03 and built here: pseudonymise, keep.*
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming
@@ -7169,7 +7288,7 @@ the record, pseudonymise `subject_ids` in the audit log, keep the audit entry.
 The alternative (erase the audit entries too) destroys the thing that
 protects them. Your counsel's call, and it changes the deletion job.
 *Answered 2026-12-03: pseudonymise, keep. Erase the record; keep the audit entry with the person's
-id pseudonymised. D163 builds copies and corrections; deletion is the next slice.*
+id pseudonymised. D163 builds copies and corrections; D164 builds deletion.*
 
 **Q6 — Payment provider.** `IPaymentGateway` abstracts it, and the schema
 holds no card data either way. Stripe is the default assumption. Confirm, or

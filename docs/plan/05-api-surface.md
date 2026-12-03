@@ -101,10 +101,9 @@ GET    /api/v1/me/capabilities                   youth_capability, for UI gating
 DELETE /api/v1/me/sessions                       sign out everywhere
 GET    /api/v1/me/access-log                     who read my record, and why
 GET    /api/v1/me/subject-requests              what I've asked about my data (D163)
-POST   /api/v1/me/subject-requests              a copy (made at once) or a correction
+POST   /api/v1/me/subject-requests              a copy (made at once), a correction or a deletion (D164)
 GET    /api/v1/me/subject-requests/{id}/copy    the copy, for 7 days
 POST   /api/v1/me/subject-requests/{id}/withdraw
-POST   /api/v1/me/delete                         subject deletion request (to come)
 
 POST   /api/v1/children                          guardian creates a child profile
 GET    /api/v1/children
@@ -169,8 +168,8 @@ address) and `POST /auth/password/reset {token, password}`.
 verifier, deviceId}`, which redeems the one-time code the web's
 `/sign-in/external/app/{provider}` hands the app. The provider's flow itself stays on the web.
 
-*Built (2026-12-03, D163):* copies and corrections, at `/me/subject-requests` above. Still to
-come: deletion.
+*Built (2026-12-03, D163, D164):* copies, corrections and deletion, at `/me/subject-requests`
+above; `POST /me/delete` became `kind: "delete"` there.
 
 Consent scopes are the enum in `identity.parental_consent.scope`:
 `account`, `enrollment`, `attendance_photo`, `community_participation`,

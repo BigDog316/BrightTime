@@ -8,7 +8,7 @@ server work: D30 to D41; M3 from D42).
 
 ## State
 
-**Where things stand (2026-12-03, through D163).** M1 to M7 are built.
+**Where things stand (2026-12-03, through D164).** M1 to M7 are built.
 - **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
 - **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
 - **M8 is under way:**
@@ -18,11 +18,11 @@ server work: D30 to D41; M3 from D42).
     scanning (D157), district connections with their agreements (D158), key rotation (D159),
     the OneRoster sync, matching students to the families who added them (D160), roster
     retention, taking back what a district filled in (D161), school sign-in, Clever and
-    ClassLink behind the county's switch (D162), and requests about one's data: copies at once
-    and corrections the county answers (D163);
+    ClassLink behind the county's switch (D162), requests about one's data: copies at once
+    and corrections the county answers (D163), and deleting an account (D164);
   - left: the other roster providers and school SSO, the accessibility audit, the store checklists, the vendor
     pen test, and the runbooks (plan/09).
-- **The full suite** is 1639 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 1646 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -540,6 +540,18 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   - Corrections go to `/organiser/subject-requests` (`subject_request.fulfil`, network organisers
     and platform admins): take, mark corrected or not with a note; never one's own. Due in 30 days.
   - App: **Account → Your data**. Asking and downloading need a recent sign-in.
+- **Deleting an account** (D164):
+  - `kind: "delete"` on `POST /me/subject-requests`: carried out 14 days on by the worker's
+    `identity.subject_erase` job; one's own signs out every device; kept by signing in again and
+    withdrawing. Young people of 13 to 17 delete their own (guardians told); a guardian deletes a
+    child profile.
+  - Every module's `ISubjectErasure` (Infrastructure.Privacy) erases its part, Identity last,
+    leaving the account a tombstone (`status = 'deleted'`, no name, email or password) that kept
+    records still point at; `Columns` decides every column naming a person, held to the database
+    by a test. Then `platform.pseudonymise_audit` (jobs only) swaps the id in the audit log.
+  - Holds (`held_for`): safety (reports, mutes, held messages, restricted contacts), household,
+    sole guardian of a child profile, last owner or admin of an organisation. Looked at again
+    daily. Listed on `/organiser/subject-requests`; nothing to answer.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -778,11 +790,12 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   changed.
 
 - What waits on you: push accounts, the app identifiers, Q5 for export and delete, and Q13.
-  *Q5 answered 2026-12-03; copies and corrections built in D163.*
+  *Q5 answered 2026-12-03; copies and corrections built in D163, deletion in D164.*
 
 ## Waiting on Sam
 
 Every decision through D163 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D162 on 2026-12-02, D163 on 2026-12-03).
+D164 (deleting an account) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

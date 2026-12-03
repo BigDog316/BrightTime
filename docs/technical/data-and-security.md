@@ -299,6 +299,17 @@ result: an honest caller should be told why.
 - It is partitioned by month. The worker creates partitions months ahead
   (`AuditPartitionMaintenance`), and each is sealed as it is created
   (`platform.seal_audit_partition`), so nothing can update or delete a row.
+- One way through (Q5, D164): when an account is deleted, the worker's
+  `platform.pseudonymise_audit(person)` (security definer, `brighttime_jobs` only) replaces the
+  person's id, as actor, subject or in the detail, with one new random id kept nowhere, in the
+  current tenant. The parent's trigger lets that `UPDATE` through only while the function's own
+  setting is on, and no application role has `UPDATE` on the table.
+- **Deleting an account** (D164): every module erases its part (`ISubjectErasure` in
+  Infrastructure.Privacy, run by the worker's `identity.subject_erase` job 14 days after it's
+  asked, Identity last), and the account stays as a tombstone with no name, email, phone,
+  password or date of birth, so the records others rely on can still point at it. Each module's
+  `Columns` says what happens to every column of its that names a person; a test holds them to
+  the database's own list.
 - Client addresses and user agents are kept only as keyed hashes (`Audit:ClientHashKey`, required
   outside Development).
 - **Youth-record access** is declared, not remembered:

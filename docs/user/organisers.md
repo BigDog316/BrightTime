@@ -591,6 +591,13 @@ platform admins.
   2. Make the correction where the record is kept.
   3. Choose **Mark corrected** and say what changed, or **Don't correct** and say why.
   The person is told, and reads your note in the app.
+- **Deletions** are listed with the day they'll be carried out (14 days after they're asked) and
+  anything holding them: a safety matter, someone else in their household enrolled or waiting, a
+  child profile with no other guardian, or an organisation with no other owner or admin. There's
+  nothing to answer: the worker deletes the account on its day once nothing holds it, and one held
+  past its day is marked late. The account stays as an empty record with no name, so the
+  applications, payments, attendance and messages others rely on are kept. The audit log keeps its
+  entries about them, under a new id that no longer leads to them.
 - **Your own requests.** A request about you is shown, but another organiser answers it.
 
 ## The audit log

@@ -16,7 +16,9 @@ namespace BrightTime.Ui.Shared.Tests;
 /// Your data in the app (D163), from a stand-in API: a copy for oneself and for each verified child
 /// profile (not a claimed one, nor one still waiting), what's been asked with its answer, a copy
 /// while it's kept and once it's gone; and the client's requests, its zip read as sent, and the
-/// step-up's bare 403 told apart from a coded refusal.
+/// step-up's bare 403 told apart from a coded refusal. Deleting (D164): one's own account and each
+/// verified child profile, offered until it's asked; one asked for shows its day, what holds it,
+/// and keeping it while it can still be kept.
 /// </summary>
 public sealed class YourDataScreenTests
 {
@@ -78,6 +80,35 @@ public sealed class YourDataScreenTests
         html.ShouldContain("Not corrected");
         html.ShouldContain("Waiting · answer by ");
         html.Split(">Withdraw</button>").Length.ShouldBe(2, "only the open one can be withdrawn");
+
+        html.ShouldContain(">Delete my account</button>");
+        html.ShouldContain(">Delete Wren's profile</button>");
+        html.ShouldNotContain("Delete Kit's profile");
+        html.ShouldNotContain("Keep my account");
+    }
+
+    [Fact]
+    public async Task A_deletion_asked_for_shows_its_day_what_holds_it_and_how_to_keep_the_account()
+    {
+        const string Deletions = $$"""
+            [{"id":"da000000-0000-0000-0000-0000000000d1","kind":"delete","state":"received","forChild":false,"subjectName":null,"details":null,"note":null,
+              "createdAt":"2026-12-01T15:00:00Z","dueAt":"2026-12-15T15:00:00Z","closedAt":null,"availableUntil":null,"heldFor":["household","safety"]},
+             {"id":"da000000-0000-0000-0000-0000000000d2","kind":"delete","state":"in_progress","forChild":true,"subjectName":"Wren","details":null,"note":null,
+              "createdAt":"2026-11-01T15:00:00Z","dueAt":"2026-11-15T15:00:00Z","closedAt":null,"availableUntil":null}]
+            """;
+        using FakeApi api = SignedIn(Deletions);
+        string html = Shown(await RenderAsync<YourData>(api));
+
+        html.ShouldNotContain("app.data.");
+        html.ShouldContain("Deleting the account");
+        html.ShouldContain("Waiting · to be deleted on ");
+        html.ShouldContain("It has to wait while someone in your household is in an activity or waiting for a place.");
+        html.ShouldContain("It has to wait while a safety matter is looked at.");
+        html.ShouldContain(">Keep my account</button>");
+        html.ShouldNotContain("Keep this profile", Case.Sensitive, "once it's being carried out it can't be kept");
+        html.ShouldNotContain(">Delete my account</button>", Case.Sensitive, "already asked");
+        html.ShouldNotContain(">Delete Wren's profile</button>", Case.Sensitive, "already asked");
+        html.ShouldNotContain(">Withdraw</button>");
     }
 
     [Fact]

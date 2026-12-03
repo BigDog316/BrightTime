@@ -372,10 +372,56 @@ select platform.ensure_audit_partitions(4);
 
 create index ix_audit_event_default_tenant on audit_event_default (tenant_id, occurred_at desc);
 
+-- Append-only, with one way through (Q5, D164): platform.pseudonymise_audit() may replace an
+-- erased person's id. It runs as the owner and says so by a setting it holds for its own
+-- statement; no application role may UPDATE the table, so the setting alone opens nothing.
+-- A statement on the parent fires only the parent's statement triggers, so the partitions keep
+-- deny_write() for anything that names them directly.
+create or replace function platform.audit_append_only() returns trigger
+  language plpgsql
+as $fn$
+begin
+  if tg_op = 'UPDATE' and current_setting('brighttime.audit_pseudonymising', true) = 'on' then
+    return null;
+  end if;
+  raise exception 'relation %.% is append-only', tg_table_schema, tg_table_name
+    using errcode = '42501';
+end
+$fn$;
+
 create trigger audit_event_append_only
   before update or delete or truncate on audit_event
-  for each statement execute function platform.deny_write();
+  for each statement execute function platform.audit_append_only();
 select platform.seal_audit_partition('audit_event_default');
+
+-- An erased person's id, wherever the current tenant's audit names it (as actor, among the
+-- subjects, or in the detail), becomes one new random id: the entries stay, and stay together,
+-- but no longer lead to them (Q5, D164). The new id is kept nowhere. Only the worker may call it.
+create or replace function platform.pseudonymise_audit(p_person uuid)
+  returns bigint language plpgsql
+  security definer set search_path = pg_catalog, platform as $fn$
+declare
+  v_tenant uuid := platform.current_tenant_id();
+  v_new    uuid := gen_random_uuid();
+  v_text   text := p_person::text;
+  v_count  bigint;
+begin
+  if v_tenant is null or p_person is null then
+    raise exception 'pseudonymise_audit needs a tenant and a person' using errcode = '22023';
+  end if;
+  perform set_config('brighttime.audit_pseudonymising', 'on', true);
+  update platform.audit_event
+     set actor_id    = case when actor_id = p_person then v_new else actor_id end,
+         subject_ids = array_replace(subject_ids, p_person, v_new),
+         detail      = case when strpos(detail::text, v_text) > 0
+                            then replace(detail::text, v_text, v_new::text)::jsonb else detail end
+   where tenant_id = v_tenant
+     and (actor_id = p_person or p_person = any(subject_ids) or strpos(detail::text, v_text) > 0);
+  get diagnostics v_count = row_count;
+  perform set_config('brighttime.audit_pseudonymising', 'off', true);
+  return v_count;
+end
+$fn$;
 
 -- ---------------------------------------------------------------------
 -- Transactional outbox. Modules never call each other's tables; they

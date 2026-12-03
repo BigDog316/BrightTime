@@ -208,7 +208,21 @@ Under **Account**, choose **Your data**.
 - **Ask for a correction** if something's wrong that you can't change yourself. Say what's wrong
   and what it should be. The county answers within 30 days, and you're told when it does.
 
-Getting a copy or asking for a correction asks you to sign in again if you signed in a while ago.
+- **Delete your account.** We wait 14 days, then delete it. You're signed out on every device
+  straight away. Changed your mind? Sign in again before the day and choose **Keep my account**.
+  Some records stay, with no name on them: payments, signed forms, attendance, and messages other
+  people got from you.
+- **Delete your child's profile** does the same for each child profile in your care. You stay
+  signed in, can choose **Keep this profile** until the day, and are told when it's done.
+
+Sometimes a deletion has to wait, and the list says why: while someone else in your household is
+in an activity or waiting for a place; while you're the only guardian of a child profile (delete
+their profile first, or add another guardian); while you're the last owner or admin of a group;
+or while a safety matter is looked at. It's carried out once nothing holds it. If your child of
+13 to 17 deletes their own account, you're told; it's their choice.
+
+Getting a copy, asking for a correction or deleting asks you to sign in again if you signed in a
+while ago.
 
 ## Your schedule (app)
 

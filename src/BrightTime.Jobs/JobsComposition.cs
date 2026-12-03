@@ -148,8 +148,23 @@ public static class JobsComposition
 
         // A moderator's suspension ends (D119): the job it booked makes the account active again.
         BrightTime.Modules.Identity.Moderation.SuspensionModule.AddSuspensionJobs(services);
-        // A copy of someone's data is removed when its week is up (D163).
+        // A copy of someone's data is removed when its week is up (D163), and an account is deleted
+        // when its 14 days are (D164): every module erases its part, Community's too, so the worker
+        // has Community's context for this alone.
         BrightTime.Modules.Identity.Rights.SubjectRequestModule.AddSubjectRequestJobs(services);
+        services.AddBrightTimeDbContext<BrightTime.Modules.Community.Persistence.CommunityDbContext>(connection,
+            BrightTime.Modules.Community.Persistence.CommunityDbContext.SchemaName, BrightTime.Modules.Community.Persistence.CommunityDbContext.MigrationsHistoryTable);
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Directory.Privacy.DirectorySubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Opportunities.Privacy.OpportunitiesSubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Enrollment.Privacy.EnrollmentSubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Attendance.Privacy.AttendanceSubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Notifications.Privacy.NotificationsSubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Community.Privacy.CommunitySubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Learning.Privacy.LearningSubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Workforce.Privacy.WorkforceSubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Landscape.Privacy.LandscapeSubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Analytics.Privacy.AnalyticsSubjectErasure>();
+        services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Integrations.Privacy.IntegrationsSubjectErasure>();
 
         // A critical report (D115), emailed to each of the county's moderators who may decide it,
         // to be taken on within the hour; it names the reason and links to the queue, nothing more.

@@ -6,7 +6,8 @@ namespace BrightTime.IntegrationTests;
 
 /// <summary>
 /// <c>platform.audit_event</c> as the database enforces it: append-only by grant and by trigger,
-/// on the parent and on every partition, with partition upkeep reserved to the jobs role.
+/// on the parent and on every partition, with partition upkeep reserved to the jobs role. One way
+/// through (D164): the worker's pseudonymise_audit() replaces an erased person's id.
 /// </summary>
 [Collection(nameof(DatabaseCollection))]
 public sealed class AuditTableTests(DatabaseFixture database)
@@ -139,6 +140,65 @@ public sealed class AuditTableTests(DatabaseFixture database)
         (await Sql.ScalarAsync<long>(connection, null,
             "select count(*) from pg_class where relname = @n and relnamespace = 'platform'::regnamespace", [("n", last)]))
             .ShouldBe(1, $"{last} exists a quarter ahead");
+    }
+
+    [Fact]
+    public async Task Only_the_worker_pseudonymises_a_person_and_only_in_its_tenant()
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        Guid tenant = await TenantAsync("audit-erase");
+        Guid elsewhere = await TenantAsync("audit-erase-other");
+        Guid person = Guid.CreateVersion7();
+        const string Named =
+            """
+            insert into platform.audit_event (id, tenant_id, actor_kind, actor_id, action, subject_ids, detail)
+            values (@id, @t, 'user', @p, 'test.erase', array[@p, @o], jsonb_build_object('about', @p::text))
+            """;
+        Guid other = Guid.CreateVersion7();
+
+        // The application can't call it, nor change a row with the setting turned on by hand.
+        foreach (string attempt in new[]
+                 {
+                     "select platform.pseudonymise_audit(@p)",
+                     "select set_config('brighttime.audit_pseudonymising', 'on', true); update platform.audit_event set actor_id = null where actor_id = @p",
+                 })
+        {
+            PostgresException refused = await Should.ThrowAsync<PostgresException>(() =>
+                Sql.AsAppAsync(Cs, tenant, null, async (c, t) =>
+                {
+                    await Sql.ExecAsync(c, t, Named, [("id", Guid.CreateVersion7()), ("t", tenant), ("p", person), ("o", other)]);
+                    await Sql.ExecAsync(c, t, attempt, [("p", person)]);
+                }, Ct));
+            refused.SqlState.ShouldBe("42501", attempt);
+        }
+
+        // The worker can: every mention of the person in this tenant becomes one new id, nothing
+        // else changes, and the way through closes behind it. All in one transaction, rolled back.
+        const string Mentions =
+            "select count(*) from platform.audit_event where tenant_id = @t and (actor_id = @p or @p = any(subject_ids) or strpos(detail::text, @p::text) > 0)";
+        await Sql.AsRoleAsync(Cs, "brighttime_jobs", tenant, null, async (c, t) =>
+        {
+            await Sql.ExecAsync(c, t, "reset role", []);
+            foreach (Guid where in new[] { tenant, tenant, elsewhere })
+            {
+                await Sql.ExecAsync(c, t, Named, [("id", Guid.CreateVersion7()), ("t", where), ("p", person), ("o", other)]);
+            }
+
+            await Sql.ExecAsync(c, t, "set local role brighttime_jobs", []);
+            (await Sql.ScalarAsync<long>(c, t, "select platform.pseudonymise_audit(@p)", [("p", person)])).ShouldBe(2);
+            (await Sql.ScalarAsync<string>(c, t, "select current_setting('brighttime.audit_pseudonymising', true)", [])).ShouldBe("off");
+            await Should.ThrowAsync<PostgresException>(() => Sql.ExecAsync(c, t, "savepoint s; update platform.audit_event set actor_id = null where actor_id = @p", [("p", person)]));
+            await Sql.ExecAsync(c, t, "rollback to savepoint s; reset role", []);
+
+            (await Sql.ScalarAsync<long>(c, t, Mentions, [("t", tenant), ("p", person)])).ShouldBe(0);
+            (await Sql.ScalarAsync<long>(c, t, Mentions, [("t", elsewhere), ("p", person)])).ShouldBe(1, "another tenant's log isn't this one's to change");
+            (await Sql.ScalarAsync<long>(c, t,
+                """
+                select count(distinct actor_id) from platform.audit_event
+                 where tenant_id = @t and action = 'test.erase' and actor_id = subject_ids[1] and @o = subject_ids[2] and detail->>'about' = actor_id::text
+                """, [("t", tenant), ("o", other)])).ShouldBe(1, "the entries stay together under one new id, with everyone else as they were");
+            return true;
+        }, Ct);
     }
 
     private async Task<Guid> TenantAsync(string prefix)

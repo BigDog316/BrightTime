@@ -1,7 +1,10 @@
 using System.Security.Claims;
 using BrightTime.Api.Auth;
+using BrightTime.Infrastructure.Privacy;
+using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Identity.Authorization;
 using BrightTime.Modules.Identity.Rights;
+using BrightTime.Modules.Identity.SignIn;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
 
@@ -9,8 +12,8 @@ namespace BrightTime.Api.Me;
 
 /// <summary>
 /// Asking about one's data (D163). <c>kind</c> is <c>export</c> (a copy, made at once) or
-/// <c>correct</c> (with <c>details</c>: what's wrong). <c>childId</c> asks about a child profile, for
-/// its verified guardian.
+/// <c>correct</c> (with <c>details</c>: what's wrong) or <c>delete</c> (D164: the account, in 14
+/// days). <c>childId</c> asks about a child profile, for its verified guardian.
 /// </summary>
 public sealed record SubjectRequestInput(string? Kind, Guid? ChildId, string? Details);
 
@@ -18,8 +21,9 @@ public sealed record SubjectRequestInput(string? Kind, Guid? ChildId, string? De
 public sealed record SubjectRequestAnswer(string? Note);
 
 /// <summary>
-/// Requests about a person's own data (D163). Asking and downloading need a recent sign-in, as
-/// adding a passkey does; the county's list needs <c>subject_request.fulfil</c>.
+/// Requests about a person's own data (D163, D164). Asking and downloading need a recent sign-in,
+/// as adding a passkey does; the county's list needs <c>subject_request.fulfil</c>. Withdrawing a
+/// deletion needs only a sign-in: signing in again is how someone keeps their account.
 /// </summary>
 public static class SubjectRequestEndpoints
 {
@@ -48,23 +52,52 @@ public static class SubjectRequestEndpoints
         return api;
     }
 
-    private static async Task<IResult> AskAsync(SubjectRequestInput body, ClaimsPrincipal user, SubjectRequests requests, SubjectCopies copies, CancellationToken ct)
+    private static async Task<IResult> AskAsync(
+        SubjectRequestInput body, ClaimsPrincipal user, SubjectRequests requests, SubjectCopies copies,
+        IEnumerable<ISubjectErasure> erasures, TokenSessions sessions, ITenantContext tenant, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(copies);
+        ArgumentNullException.ThrowIfNull(erasures);
+        ArgumentNullException.ThrowIfNull(sessions);
+        ArgumentNullException.ThrowIfNull(tenant);
         UserId me = Actor(user);
-        switch (body?.Kind)
+        if (body?.Kind == SubjectRequests.Export)
         {
-            case SubjectRequests.Export:
-                return Created(await copies.MakeAsync(me, body.ChildId, ct).ConfigureAwait(false));
-            case SubjectRequests.Correct:
-                Result<UserId> subject = await requests.SubjectForAsync(me, body.ChildId, ct).ConfigureAwait(false);
-                return subject.IsSuccess
-                    ? Created(await requests.AskCorrectionAsync(subject.Value, me, body.Details, ct).ConfigureAwait(false))
-                    : ApiProblems.From(subject.Error);
-            default:
-                return ApiProblems.From(Error.Validation("subject_request.kind", "Ask for a copy (export) or a correction (correct)."));
+            return Created(await copies.MakeAsync(me, body.ChildId, ct).ConfigureAwait(false));
         }
+
+        if (body?.Kind is not (SubjectRequests.Correct or SubjectRequests.Delete))
+        {
+            return ApiProblems.From(Error.Validation("subject_request.kind", "Ask for a copy (export), a correction (correct) or a deletion (delete)."));
+        }
+
+        Result<UserId> subject = await requests.SubjectForAsync(me, body.ChildId, ct).ConfigureAwait(false);
+        if (!subject.IsSuccess)
+        {
+            return ApiProblems.From(subject.Error);
+        }
+
+        if (body.Kind == SubjectRequests.Correct)
+        {
+            return Created(await requests.AskCorrectionAsync(subject.Value, me, body.Details, ct).ConfigureAwait(false));
+        }
+
+        // What would hold it now, so the asker can see to it in the next 14 days.
+        List<string> holds = [];
+        foreach (ISubjectErasure module in erasures)
+        {
+            holds.AddRange(await module.HoldsAsync(subject.Value, ct).ConfigureAwait(false));
+        }
+
+        Result<SubjectRequestView> asked = await requests.AskDeletionAsync(subject.Value, me, holds, ct).ConfigureAwait(false);
+        if (asked.IsSuccess && subject.Value == me)
+        {
+            // Signed out everywhere; signing in again within the wait is how they keep the account.
+            await sessions.SignOutEverywhereAsync(tenant.TenantId, me, ct).ConfigureAwait(false);
+        }
+
+        return Created(asked);
     }
 
     private static async Task<IResult> DownloadAsync(Guid requestId, HttpContext http, ClaimsPrincipal user, SubjectRequests requests, CancellationToken ct)

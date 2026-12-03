@@ -313,11 +313,13 @@ public sealed record DownloadedFile(byte[] Bytes, string ContentType, string Fil
 /// A request about one's data (D163): <c>export</c> (a copy, downloadable until
 /// <see cref="AvailableUntil"/>) or <c>correct</c>, answered by the county by <see cref="DueAt"/>
 /// with <see cref="Note"/>. <see cref="ForChild"/> when it's about a child profile, named
-/// <see cref="SubjectName"/>.
+/// <see cref="SubjectName"/>. Or <c>delete</c> (D164): carried out on <see cref="DueAt"/>, unless
+/// withdrawn while still <c>received</c>, and waiting past it for whatever <see cref="HeldFor"/> names.
 /// </summary>
 public sealed record SubjectRequestInfo(
     Guid Id, string Kind, string State, bool ForChild, string? SubjectName, string? Details, string? Note,
-    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, DateTimeOffset? AvailableUntil);
+    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, DateTimeOffset? AvailableUntil,
+    IReadOnlyList<string>? HeldFor = null);
 
 /// <summary>
 /// One step of a playlist (D67): <c>attend_listing</c>, <c>external_activity</c>, <c>reflection</c>,

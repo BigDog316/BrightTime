@@ -342,6 +342,20 @@ public sealed partial class MediaLibrary(
             return new MediaFile(media.ContentType, bytes, "\"" + Convert.ToHexStringLower(media.Sha256) + "\"");
         }, cancellationToken);
 
+    public async Task<bool> RemoveIfUnusedAsync(Guid mediaId, UserId actor, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await RemoveAsync(mediaId, actor, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.ForeignKeyViolation })
+        {
+            // Still in use: forget the removal, or the next save on this context would try it again.
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+
     public Task<bool> RemoveAsync(Guid mediaId, UserId actor, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync(async ct =>
         {

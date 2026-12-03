@@ -52,7 +52,9 @@ Tenant-configurable sets are lookup tables (`platform.taxonomy_term`).
 
 **Soft delete.** Avoided. Lifecycle is an explicit status enum. Youth data is
 hard-deleted on request, with the audit entry retained and pseudonymised
-(open question Q5).
+(open question Q5). *Built in D164:* the account itself stays as an emptied tombstone
+(`status = 'deleted'`) so the records others rely on can point at it; each module erases its
+part.
 
 **Encryption.** Application AES-256-GCM, per-tenant data keys wrapped by a KEK
 in `IKeyVault`. The `_enc bytea` suffix is a contract: the EF value converter

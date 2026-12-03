@@ -465,7 +465,9 @@ the inbox and push only.
 ## Not yet in place
 
 - An upgrade path for a database holding data (above).
-- Retention periods (Q4), for backups as for data, and deletion versus audit (Q5).
+- Retention periods (Q4), for backups as for data. Deletion versus audit (Q5) is answered and
+  built (D164); a restored backup from before a deletion holds the person again, so a restore
+  must be followed by running the deletions completed since the backup was taken.
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.

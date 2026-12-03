@@ -174,7 +174,7 @@ public sealed class SubjectRequestApiTests(ApiFixture api)
             (await stale.PostAsJsonAsync("api/v1/me/subject-requests", new { kind = "export" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
             (await stale.GetAsync(Relative("api/v1/me/subject-requests"), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK, "listing them needs no step-up");
 
-            await ProblemAsync(await adult.PostAsJsonAsync("api/v1/me/subject-requests", new { kind = "delete" }, Ct), HttpStatusCode.BadRequest, "subject_request.kind");
+            await ProblemAsync(await adult.PostAsJsonAsync("api/v1/me/subject-requests", new { kind = "forget" }, Ct), HttpStatusCode.BadRequest, "subject_request.kind");
             JsonElement copy = await JsonAsync(await adult.PostAsJsonAsync("api/v1/me/subject-requests", new { kind = "export" }, Ct), HttpStatusCode.Created);
             copy.GetProperty("forChild").GetBoolean().ShouldBeFalse();
             Guid id = copy.GetProperty("id").GetGuid();

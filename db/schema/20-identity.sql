@@ -405,6 +405,10 @@ create index ix_youth_access_youth on youth_access_grant (youth_user_id);
 -- answer it by due_at. A verified guardian asks for a child profile's.
 -- Asking needs a recent sign-in, which is the verification: verified_at is
 -- when it was asked, and due_at is 30 days on.
+-- A deletion ('delete', D164) is carried out by the worker at due_at, 14 days
+-- on, unless withdrawn; held_for names what it waits on (a safety matter, a
+-- household someone else is enrolled from, child profiles, an organisation's
+-- last admin), and it's tried again each day until nothing holds it.
 -- ---------------------------------------------------------------------
 create table subject_request (
   id                   uuid primary key,
@@ -421,8 +425,9 @@ create table subject_request (
   note                 text,
   artifact             bytea,
   artifact_expires_at  timestamptz,
+  held_for             text[],
   created_at           timestamptz not null default now(),
-  constraint ck_subject_request_kind check (kind in ('export','correct')),
+  constraint ck_subject_request_kind check (kind in ('export','correct','delete')),
   constraint ck_subject_request_state check (state in
     ('received','in_progress','completed','rejected','withdrawn')),
   constraint ck_subject_request_closed check
@@ -433,7 +438,8 @@ create table subject_request (
   constraint ck_subject_request_rejected check (state <> 'rejected' or note is not null),
   constraint ck_subject_request_artifact check (artifact is null
     or (kind = 'export' and state = 'completed' and artifact_expires_at is not null)),
-  constraint ck_subject_request_due check (due_at > verified_at)
+  constraint ck_subject_request_due check (due_at > verified_at),
+  constraint ck_subject_request_held check (held_for is null or kind = 'delete')
 );
 create index ix_subject_request_open on subject_request (tenant_id, due_at)
   where state in ('received','in_progress');

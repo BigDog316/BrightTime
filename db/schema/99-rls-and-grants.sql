@@ -502,6 +502,8 @@ revoke execute on function platform.seal_audit_partition(text) from public, brig
 revoke execute on function platform.ensure_audit_partitions(int) from public, brighttime_app;
 revoke execute on function platform.audit_default_partition_rows() from public, brighttime_app;
 grant execute on function platform.ensure_audit_partitions(int) to brighttime_jobs;
+revoke execute on function platform.pseudonymise_audit(uuid) from public, brighttime_app, brighttime_auth, brighttime_readonly, brighttime_finder;
+grant execute on function platform.pseudonymise_audit(uuid) to brighttime_jobs;
 grant execute on function platform.audit_default_partition_rows() to brighttime_jobs;
 
 -- Append-only tables: take the grants away rather than relying on the

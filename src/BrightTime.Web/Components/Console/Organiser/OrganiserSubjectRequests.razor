@@ -11,6 +11,8 @@
     their due date marked; copies are made at once and only listed. An organiser takes one on,
     then says what was corrected or why not; the asker reads the note. Nobody answers a request
     about themselves. "Every request" shows the last 200, answered ones too.
+    Deletions (D164) are listed with their day and anything holding them; the worker carries them
+    out, so there's nothing to answer, but one held past its day shows as late.
 *@
 <PageTitle>@T["subject_requests.title"] · BrightTime</PageTitle>
 
@@ -59,7 +61,20 @@ else
                     <text> · @T.Format("subject_requests.about_child", ("name", Text.Name(child)))</text>
                 }
             </p>
-            @if (open)
+            @if (open && r.Kind == SubjectRequests.Delete)
+            {
+                <p class="@(r.Overdue ? "notice error" : "hint")">@T.Format(r.Overdue ? "subject_requests.delete_overdue" : "subject_requests.delete_due", ("day", T.DateShort(r.DueAt)))</p>
+                @if (r.HeldFor is { Count: > 0 } held)
+                {
+                    <ul class="hint">
+                        @foreach (string hold in held)
+                        {
+                            <li>@T["subject_requests.held." + hold]</li>
+                        }
+                    </ul>
+                }
+            }
+            else if (open)
             {
                 <p class="@(r.Overdue ? "notice error" : "hint")">@T.Format(r.Overdue ? "subject_requests.overdue" : "subject_requests.due", ("day", T.DateShort(r.DueAt)))</p>
             }
@@ -72,11 +87,11 @@ else
                 <p>@T["subject_requests.answer"] <span dir="auto">@note</span></p>
             }
 
-            @if (open && r.Own)
+            @if (open && r.Kind == SubjectRequests.Correct && r.Own)
             {
                 <p class="hint">@T["subject_requests.own"]</p>
             }
-            else if (open)
+            else if (open && r.Kind == SubjectRequests.Correct)
             {
                 @if (!r.Taken)
                 {

@@ -119,6 +119,10 @@ activity and some of its staff, and always says who is in it and that the organi
 - **Your data**, under **Account** in the app, gets you a copy of everything BrightTime keeps
   about you, as a zip file you can save for a week. If something about you is wrong and you
   can't change it yourself, ask for a correction there; the county answers within 30 days.
+  You can also delete your account there. We wait 14 days first, and you're signed out now. Sign
+  in again before then and choose **Keep my account** if you change your mind. Your guardian is
+  told, but it's your choice. Some things stay with no name on them, like attendance and messages
+  other people got from you. If a safety matter is being looked at, it waits until that's done.
 
 ## Your portfolio and badges (app)
 

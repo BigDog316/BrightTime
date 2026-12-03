@@ -198,6 +198,19 @@ public static class ApiComposition
         services.AddScoped<ISubjectData, BrightTime.Modules.Landscape.Privacy.LandscapeSubjectData>();
         services.AddScoped<ISubjectData, BrightTime.Modules.Analytics.Privacy.AnalyticsSubjectData>();
         services.AddScoped<ISubjectData, BrightTime.Modules.Integrations.Privacy.IntegrationsSubjectData>();
+        // What would hold a deletion, asked when it's asked for (D164); the worker carries it out.
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Identity.Rights.IdentitySubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Directory.Privacy.DirectorySubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Opportunities.Privacy.OpportunitiesSubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Enrollment.Privacy.EnrollmentSubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Attendance.Privacy.AttendanceSubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Notifications.Privacy.NotificationsSubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Community.Privacy.CommunitySubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Learning.Privacy.LearningSubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Workforce.Privacy.WorkforceSubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Landscape.Privacy.LandscapeSubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Analytics.Privacy.AnalyticsSubjectErasure>();
+        services.AddScoped<ISubjectErasure, BrightTime.Modules.Integrations.Privacy.IntegrationsSubjectErasure>();
 
         // The authentication path's login: Identity stores only.
         services.AddKeyedDataSource(AuthDataSourceKey, auth);

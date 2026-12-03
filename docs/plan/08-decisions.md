@@ -7032,7 +7032,7 @@ the organiser's switch), `SchoolConnectApiTests` (connected only by the signed-i
 verifier, once per provider, audited; refused while off; listed and removable while off; recent
 sign-in needed), and the app's `SessionAndClientTests` (state checked, verifier and bearer sent).
 
-### D163 — Requests about one's data: a copy at once, corrections answered by the county (**proposed**)
+### D163 — Requests about one's data: a copy at once, corrections answered by the county (**accepted 2026-12-03**)
 
 The plan had `platform.subject_request` with `POST /me/export`, `POST /me/delete` and an organiser's
 fulfil route (05, 07's compliance mapping, 09's M2 line), waiting on Q5. Sam chose on 2026-12-03 to

@@ -6831,7 +6831,7 @@ version must be held, sealing can stay on the old version, the time of the pass)
 finishes, rewrites under the new version without touching `updated_at`, leaves an unreadable value
 and a refused row and counts them, records what's left, and is booked once at start).
 
-### D160 — The OneRoster sync: district students matched to the families who added them (**proposed**)
+### D160 — The OneRoster sync: district students matched to the families who added them (**accepted 2026-12-02**)
 
 M8 lists the roster sync (plan/09) and Q2 was answered "build it, keep it off". Sam chose on
 2026-12-02 to build OneRoster first, and to match a district's students to the young people

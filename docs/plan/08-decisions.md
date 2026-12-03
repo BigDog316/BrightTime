@@ -6967,7 +6967,7 @@ student not matched for 31 days and deletes a run over a year old; a lapsed agre
 data that night; a sync switched off part-way fills nothing in), `DistrictApiTests`,
 `DistrictsConsoleTests`.
 
-### D162 — School sign-in: Clever and ClassLink, behind the county's switch (**proposed**)
+### D162 — School sign-in: Clever and ClassLink, behind the county's switch (**accepted 2026-12-02**)
 
 The plan had school SSO through Clever and ClassLink, flag-gated and off by default (05's
 `/auth/sso/{provider}/start`, 09's M8). Sam chose on 2026-12-02 to build it for young people and

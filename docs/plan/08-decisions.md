@@ -8407,7 +8407,7 @@ post stay; a conversation with messages 790 and 780 days old goes, as does an em
 message stay. Once the report is dismissed the next sweep takes that thread, and the report stays.
 The whole suite, 1763 tests, passed here.
 
-### D178 — Retention for attendance: whole enrolments, their hours kept (**proposed**)
+### D178 — Retention for attendance: whole enrolments, their hours kept (**accepted 2026-12-04**)
 
 Attendance is 3 years (`attendance`, under 2 CFR 200.334). Portfolios are kept without limit, and
 the participation projector (D65) recounts an enrolment's hours from its attendance whenever the

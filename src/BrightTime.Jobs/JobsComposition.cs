@@ -168,6 +168,9 @@ public static class JobsComposition
         // Attendance an enrolment at a time, once its last meeting is past three years; the
         // portfolio's participation built from it is kept as it was (D178).
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<AttendancePruner>(services);
+        // Applications, from their last change, held while open or while their enrolment is; one a
+        // signed waiver points at is emptied rather than deleted (D179).
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Enrollment.Retention.ApplicationPruner>(services);
         BrightTime.Infrastructure.Retention.PlatformRetentionRegistration.AddPlatformRetention(services, configuration);
         services.AddBrightTimeDbContext<BrightTime.Modules.Community.Persistence.CommunityDbContext>(connection,
             BrightTime.Modules.Community.Persistence.CommunityDbContext.SchemaName, BrightTime.Modules.Community.Persistence.CommunityDbContext.MigrationsHistoryTable);

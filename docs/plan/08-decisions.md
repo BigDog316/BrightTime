@@ -8459,6 +8459,53 @@ stays. Another county's sweep deletes none of them. After pruning, the projector
 participation record's 2 sessions and 2.00 hours, and moves them when the enrolment is linked to
 another account. A second sweep finds nothing. The whole suite, 1764 tests, passed here.
 
+### D179 — Retention for applications: from the last change, held while open or enrolled, a signed one emptied (**proposed**)
+
+Applications are 3 years (`application`, for funders' audits). They hold a family's answers,
+some sensitive (income, disability detail), the eligibility result and score, and staff's
+decision note. Sam chose on 2026-12-04:
+- **from the last change, held if enrolled**: the clock starts at the latest of when it was
+  started, submitted, decided, withdrawn or last updated, so a draft never submitted counts from
+  its last edit. One whose enrolment is still active is held until the enrolment ends;
+- **a signed one is emptied, not deleted**: a signed waiver points at its application, and
+  signatures are append-only evidence (D46), so the application can't go. Its contents go
+  instead, and its shell stays.
+
+**Also held** (my addition, not one of the options): an application still open, that is
+submitted, under review, waitlisted or offered. It is in someone's queue, and deleting it
+silently would take a family out of it. Account deletion (D164) holds the same set.
+
+**The pruner** (`ApplicationPruner`, in Enrollment). It takes up to 5,000 applications past the
+period at a time, locked `skip locked`, in one transaction:
+- **deleted**, with their answers (`on delete cascade`): every one that no signed waiver points
+  at. An enrolment or payment it led to stays, without the link (`on delete set null`);
+- **emptied**: the ones a signature points at lose their answers (the snapshot and the rows),
+  the eligibility result, `is_eligible`, the priority score and the decision note. The listing,
+  member, status, dates and who submitted and decided it stay. An emptied one isn't taken again.
+
+The sweep audits the applications deleted and emptied as one count (`retention.pruned`).
+
+**Known gaps.**
+- **The household stays**: the family's profile, members, contacts and support needs aren't in
+  a retention class, so they outlive their applications. Account deletion (D164) is what clears
+  them now.
+- **Emptying an application resets its `updated_at`** (the touch trigger), so its last change
+  becomes the night it was emptied. Nothing reads that for a shell.
+- **The count doesn't split** deleted from emptied.
+- **No index serves the clock** (`greatest` of five columns): each sweep reads the tenant's
+  applications. That's fine at county scale; an expression index is the fix if it isn't.
+- **Media, surveys and the audit log** still have periods and no pruner.
+
+Tests (`RetentionApiTests`), with a household of the test's own: an application withdrawn 1,200
+days ago is deleted with its answers and its payment stays unlinked; one rejected 100 days ago,
+one still submitted from 1,200 days ago and one accepted 1,200 days ago with an active enrolment
+stay whole; one declined 1,200 days ago with a signed waiver keeps its status and dates and
+loses its answers, eligibility, score and note. Once the enrolment completes, the next sweep
+deletes the accepted one and the enrolment stays unlinked; a sweep after that finds nothing.
+Another county's sweep touches none of them. The attendance test (D178) now makes its own
+household too: it had relied on enrolments other tests left behind, and failed run alone.
+The whole suite, 1765 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

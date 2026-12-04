@@ -379,8 +379,10 @@ result: an honest caller should be told why.
   each night the worker deletes what's past them for the search log, notification deliveries,
   posts and messages (D177: whole threads and conversations, held while a report about them is
   open), and attendance (D178: a whole enrolment once its last meeting is past, leaving only a
-  count, with the learner's portfolio hours kept). Applications, media, surveys and the audit log
-  have periods but no pruning yet. Deletion on request is built (D164), with the
+  count, with the learner's portfolio hours kept), and applications (D179: from their last
+  change, held while open or enrolled; one a signed waiver points at loses its answers,
+  eligibility, score and note instead). Media, surveys and the audit log have periods but no
+  pruning yet. Deletion on request is built (D164), with the
   audit log kept and the person's id pseudonymised (Q5).
 - **Barrier reports** (D169) keep an email address left for a reply until the report is
   closed. A request about one's data (D163) works by account, so it doesn't find one.

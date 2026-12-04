@@ -10,6 +10,8 @@ using BrightTime.Modules.Attendance.Persistence;
 using BrightTime.Modules.Attendance.Records;
 using BrightTime.Modules.Community.Persistence;
 using BrightTime.Modules.Community.Retention;
+using BrightTime.Modules.Enrollment.Persistence;
+using BrightTime.Modules.Enrollment.Retention;
 using BrightTime.Modules.Learning.Portfolio;
 using BrightTime.Modules.Notifications.Persistence;
 using BrightTime.Modules.Notifications.Retention;
@@ -29,11 +31,12 @@ using Npgsql;
 namespace BrightTime.Api.Tests;
 
 /// <summary>
-/// Retention (Q4, D176 to D178): every tenant starts with Q4's periods; each night a tenant's search log
+/// Retention (Q4, D176 to D179): every tenant starts with Q4's periods; each night a tenant's search log
 /// and deliveries past theirs are deleted on the jobs login, its own rows only, audited as counts,
 /// and the next night booked; once a day the worker forgets dispatched messages, finished jobs and
 /// old ledger records, keeping what failed; threads and conversations go whole unless reported;
-/// and an enrolment's attendance goes whole, its participation kept.
+/// an enrolment's attendance goes whole, its participation kept; and applications go from their
+/// last change, held while open or enrolled, a signed one emptied instead.
 /// </summary>
 [Collection(ApiDatabase.Name)]
 public sealed class RetentionApiTests(ApiFixture api)
@@ -263,14 +266,9 @@ public sealed class RetentionApiTests(ApiFixture api)
     {
         RequireDatabase();
         Guid t = api.Data.TenantId;
-        Guid[] seeded = [.. (await api.ScalarAsync<string>(
-            "select listing_id || ',' || family_member_id || ',' || org_id from enrollment.enrollment where tenant_id = @t order by id limit 1", ("t", t)))
-            .Split(',').Select(Guid.Parse)];
-        (Guid listing, Guid member, Guid org) = (seeded[0], seeded[1], seeded[2]);
-        Guid[] users = [.. (await api.ScalarAsync<string>(
-            "select string_agg(id::text, ',' order by id) from (select id from identity.app_user where tenant_id = @t order by id limit 2) u", ("t", t)))
-            .Split(',').Select(Guid.Parse)];
-        (Guid youth, Guid grownUp) = (users[0], users[1]);
+        (Guid listing, Guid org) = Listing(0);
+        (Guid youth, _, Guid member) = await HouseholdAsync();
+        Guid grownUp = (await HouseholdAsync()).Owner;
 
         async Task<Guid> EnrolmentAsync()
         {
@@ -338,6 +336,97 @@ public sealed class RetentionApiTests(ApiFixture api)
         (await SweepAsync(t))[DataClass.Attendance].ShouldBe(0);
     }
 
+    [Fact]
+    public async Task Applications_go_three_years_after_their_last_change_unless_open_or_enrolled_and_a_signed_one_is_emptied()
+    {
+        RequireDatabase();
+        Guid t = api.Data.TenantId;
+        // A household of its own and two listings, so any status can be made up.
+        (Guid listing, Guid org) = Listing(0);
+        Guid other = Listing(1).Id;
+        (Guid user, Guid profile, Guid member) = await HouseholdAsync();
+
+        async Task<Guid> ApplicationAsync(string status, int daysAgo, Guid? on = null)
+        {
+            Guid id = Guid.CreateVersion7();
+            await api.ExecuteAsync(
+                """
+                insert into enrollment.application (id, tenant_id, listing_id, family_profile_id, family_member_id, submitted_by_user_id, status,
+                                                    answers_snapshot, eligibility_result, is_eligible, priority_score, started_at, submitted_at,
+                                                    decided_at, decided_by, decision_note, withdrawn_at, created_at, updated_at)
+                values (@i, @t, @l, @p, @m, @u, @s, '{"income": "under 30k"}', '{"age": true}', true, 4.5,
+                        now() - make_interval(days => @d + 10), now() - make_interval(days => @d + 5),
+                        case when @s in ('accepted', 'declined', 'rejected') then now() - make_interval(days => @d) end,
+                        case when @s in ('accepted', 'declined', 'rejected') then @u end, 'Lives outside the zone',
+                        case when @s = 'withdrawn' then now() - make_interval(days => @d) end,
+                        now() - make_interval(days => @d + 10), now() - make_interval(days => @d))
+                """, ("i", id), ("t", t), ("l", on ?? listing), ("p", profile), ("m", member), ("u", user), ("s", status), ("d", daysAgo));
+            await api.ExecuteAsync(
+                "insert into enrollment.application_answer (application_id, question_key, value_text, is_sensitive) values (@a, 'income', 'under 30k', true)",
+                ("a", id));
+            return id;
+        }
+
+        Guid old = await ApplicationAsync("withdrawn", 1200);
+        Guid recent = await ApplicationAsync("rejected", 100);
+        Guid open = await ApplicationAsync("submitted", 1200, on: other);
+        Guid enrolled = await ApplicationAsync("accepted", 1200);
+        Guid enrolment = Guid.CreateVersion7();
+        await api.ExecuteAsync(
+            "insert into enrollment.enrollment (id, tenant_id, listing_id, family_member_id, org_id, application_id, status) values (@i, @t, @l, @m, @o, @a, 'active')",
+            ("i", enrolment), ("t", t), ("l", listing), ("m", member), ("o", org), ("a", enrolled));
+        await api.ExecuteAsync(
+            "insert into enrollment.payment_intent (id, tenant_id, application_id, amount_cents, provider, provider_ref) values (gen_random_uuid(), @t, @a, 2500, 'test', @r)",
+            ("t", t), ("a", old), ("r", old.ToString()));
+        Guid signed = await ApplicationAsync("declined", 1200);
+        Guid waiver = Guid.CreateVersion7();
+        await api.ExecuteAsync(
+            "insert into enrollment.waiver (id, tenant_id, org_id, title, body_md, body_hash, status) values (@w, @t, @o, @n, 'Body', '\\x01', 'published')",
+            ("w", waiver), ("t", t), ("o", org), ("n", "Retention waiver " + ApiFixture.Letters()));
+        await api.ExecuteAsync(
+            """
+            insert into enrollment.waiver_signature (id, tenant_id, waiver_id, application_id, family_member_id, signed_by_user_id, signer_role, typed_name, body_hash_signed, signed_at)
+            values (gen_random_uuid(), @t, @w, @a, @m, @u, 'guardian', 'Pat Doe', '\x01', now() - interval '1205 days')
+            """, ("t", t), ("w", waiver), ("a", signed), ("m", member), ("u", user));
+
+        // Another county's sweep doesn't reach Kettle's applications.
+        (await SweepAsync(await NewTenantAsync()))[DataClass.Application].ShouldBe(0);
+        (await ApplicationsAsync(old, recent, open, enrolled, signed)).ShouldBe([old, recent, open, enrolled, signed]);
+
+        (await SweepAsync(t))[DataClass.Application].ShouldBe(2, "the withdrawn one deleted, the signed one emptied");
+        (await ApplicationsAsync(old, recent, open, enrolled, signed)).ShouldBe([recent, open, enrolled, signed]);
+        (await AnswersAsync(old)).ShouldBe(0);
+        (await api.ScalarAsync<bool>("select application_id is null from enrollment.payment_intent where provider_ref = @r", ("r", old.ToString())))
+            .ShouldBeTrue("the payment stays without its application");
+        (await AnswersAsync(recent)).ShouldBe(1);
+        (await AnswersAsync(open)).ShouldBe(1, "an application still in a queue is held");
+        (await AnswersAsync(enrolled)).ShouldBe(1, "its enrolment is active");
+        (await AnswersAsync(signed)).ShouldBe(0);
+        (await api.ScalarAsync<string>(
+            """
+            select status || ':' || answers_snapshot::text || ':' || eligibility_result::text || ':' || coalesce(is_eligible::text, '-') || ':'
+                   || coalesce(priority_score::text, '-') || ':' || coalesce(decision_note, '-') || ':' || (decided_at < now() - interval '1199 days')
+              from enrollment.application where id = @a
+            """, ("a", signed))).ShouldBe("declined:{}:{}:-:-:-:true", "the signature still points at it, with its status and dates");
+
+        // Its enrolment over, the next night's sweep takes the accepted one; the enrolment stays.
+        await api.ExecuteAsync("update enrollment.enrollment set status = 'completed', ended_at = now() where id = @e", ("e", enrolment));
+        (await SweepAsync(t))[DataClass.Application].ShouldBe(1);
+        (await ApplicationsAsync(enrolled)).ShouldBeEmpty();
+        (await api.ScalarAsync<bool>("select application_id is null from enrollment.enrollment where id = @e", ("e", enrolment))).ShouldBeTrue();
+        (await SweepAsync(t))[DataClass.Application].ShouldBe(0);
+    }
+
+    private Task<long> AnswersAsync(Guid application) =>
+        api.ScalarAsync<long>("select count(*) from enrollment.application_answer where application_id = @a", ("a", application));
+
+    private async Task<Guid[]> ApplicationsAsync(params Guid[] ids)
+    {
+        string left = await api.ScalarAsync<string>(
+            "select coalesce(string_agg(id::text, ','), '') from enrollment.application where id = any(@i)", ("i", ids));
+        return [.. ids.Where(i => left.Contains(i.ToString(), StringComparison.Ordinal))];
+    }
+
     private Task<long> RecordsAsync(Guid enrolment) =>
         api.ScalarAsync<long>("select count(*) from attendance.attendance_record where enrollment_id = @e", ("e", enrolment));
 
@@ -352,6 +441,27 @@ public sealed class RetentionApiTests(ApiFixture api)
         string left = await api.ScalarAsync<string>(
             "select coalesce(string_agg(id::text, ','), '') from community.conversation where id = any(@i)", ("i", ids));
         return [.. ids.Where(i => left.Contains(i.ToString(), StringComparison.Ordinal))];
+    }
+
+    /// <summary>One of Kettle's published listings and its organisation.</summary>
+    private (Guid Id, Guid OrgId) Listing(int index) =>
+        api.Data.Listings.Where(l => l.Status == "published").OrderBy(l => l.Id).Select(l => (l.Id, l.OrgId)).ElementAt(index);
+
+    /// <summary>A grown-up's account and household of their own in Kettle, with one member.</summary>
+    private async Task<(Guid Owner, Guid Profile, Guid Member)> HouseholdAsync()
+    {
+        (Guid owner, Guid profile, Guid member) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        string email = $"retention-{ApiFixture.Letters()}@example.org";
+        await api.ExecuteAsync(
+            """
+            insert into identity.app_user (id, tenant_id, user_name, normalized_user_name, email, normalized_email, email_confirmed,
+                                           security_stamp, concurrency_stamp, account_kind)
+            values (@u, @t, @e, upper(@e), @e, upper(@e), true, 'stamp', 'concurrency', 'adult');
+            insert into enrollment.family_profile (id, tenant_id, owner_user_id) values (@p, @t, @u);
+            insert into enrollment.family_member (id, tenant_id, family_profile_id, member_role, first_name_enc, last_name_enc)
+            values (@m, @t, @p, 'guardian', '', '');
+            """, ("u", owner), ("t", api.Data.TenantId), ("e", email), ("p", profile), ("m", member));
+        return (owner, profile, member);
     }
 
     private async Task<Guid> NewTenantAsync()
@@ -407,6 +517,8 @@ public sealed class RetentionApiTests(ApiFixture api)
         services.AddRetentionPruner<MessagePruner>();
         services.AddBrightTimeDbContext<AttendanceDbContext>(jobs, AttendanceDbContext.SchemaName, AttendanceDbContext.MigrationsHistoryTable);
         services.AddRetentionPruner<AttendancePruner>();
+        services.AddBrightTimeDbContext<EnrollmentDbContext>(jobs, EnrollmentDbContext.SchemaName, EnrollmentDbContext.MigrationsHistoryTable);
+        services.AddRetentionPruner<ApplicationPruner>();
         services.AddScoped<RetentionSweepHandler>();
 
         await using ServiceProvider worker = services.BuildServiceProvider();

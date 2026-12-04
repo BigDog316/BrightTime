@@ -8259,6 +8259,96 @@ returns that value after three reads; one that runs out says "Waited 0.2 s for m
 the last read was 7.", and `SomethingAsync`'s message ends "for a name; the last read was null.".
 The whole suite passed here.
 
+### D176 — Retention: Q4's periods for every tenant, and the nightly sweep that keeps to them (**proposed**)
+
+Q4 asked for retention periods. `platform.retention_policy` had been in the schema since the start,
+but nothing wrote it or read it, and nothing was ever deleted for age: the outbox and the job
+table grew with every change, and the erasure ledger (D173) only ever grew. Sam chose on
+2026-12-04:
+- **Q4's periods as proposed, with attendance at 3 years** rather than 400 days. A county whose
+  programmes are federally funded (21st CCLC) keeps grant records, attendance among them, for 3
+  years after the final expenditure report (2 CFR 200.334), which 400 days can fall short of. A
+  county without grant funding can lower it;
+- **the engine and the operational data first**; the records people made (attendance,
+  applications, messages, posts, media, surveys) follow, each with its own rule, because deleting
+  them has consequences beyond the row: a conversation, a report a funder was given;
+- **the erasure ledger kept 30 days longer than the backups**, with a check at start-up.
+
+**The periods.** `platform.retention_defaults()` holds Q4's numbers; a trigger on `platform.tenant`
+writes them into a new tenant's policy, whoever makes it (the provisioning tool, the seed, a
+test), as `brighttime_migrator`, past row-level security. Migration `0001-retention-defaults`
+adds the function and the trigger, and writes the defaults for the tenants already there, keeping
+a period a county has set already.
+
+| Data class | Kept | Why |
+|---|---|---|
+| attendance | 3 years (1,096 days) | federal grant records, 2 CFR 200.334 |
+| application | 3 years | funder audit |
+| community_post, message | 2 years (731 days) | Q4 |
+| media | 2 years after the record that owns it | Q4 |
+| search_log | 90 days | Q4 |
+| audit | 7 years (2,557 days) | Q4 |
+| survey_response | 5 years (1,827 days) | Q4 |
+| notification_delivery | 90 days | my addition: Q4 didn't name it; long enough for bounces and suppression |
+| learner_portfolio, field_observation | no row: kept | the young person's own, deleted on request; public-asset data |
+
+Each row has `legal_basis` saying why. A county changes its periods in SQL for now.
+
+**The tenant sweep** (`platform.retention_sweep`, Platform module), at half past three each night
+in the county's time, booked for each tenant when the worker starts:
+- each module that owns rows of a data class registers an `IRetentionPruner`; the sweep calls each
+  one the tenant's policy gives a period, with the moment that period began;
+- so far: `SearchLogPruner` (`opportunity.search_event`) and `DeliveryPruner` (`notify.delivery`);
+- deletes run in batches of 5,000, each in its own transaction, on the jobs login, under the
+  tenant's row-level security;
+- a class whose action is `anonymise` or `archive` is skipped with a warning: only `delete` is
+  built. A class with no row is kept;
+- what was deleted is audited once per sweep as counts (`retention.pruned`), and the next night
+  booked.
+
+**The worker's own bookkeeping** (`PlatformRetention`, once a day, every tenant at once):
+- outbox messages dispatched more than `Retention:OutboxDays` (30) ago, and jobs that succeeded or
+  were cancelled more than `Retention:JobDays` (30) ago. A message never dispatched and a job that
+  died are kept however old: each is a failure someone has to look at, and the readiness probe
+  counts dead jobs;
+- erasure-ledger records older than `Privacy:ErasureLedgerDays` (44), by the time in the file's
+  name, not the file's own time, which a sync can change. A file whose name doesn't say is kept;
+- the worker refuses to start unless `Privacy:ErasureLedgerDays` is more than
+  `Privacy:BackupRetentionDays` (14), the days a base backup and its WAL are kept: a record
+  forgotten while a backup from before its deletion can still be restored leaves that person to
+  come back.
+
+**Found on the way:** `opportunity.search_event` and `notify.delivery` are in the schema, but
+nothing writes them yet, so the two pruners have nothing to delete in a real database until
+something does. They're built now because they're the two classes whose rule is simply "delete",
+and they prove the engine. The tenant-isolation matrix also assumed the empty test tenant owned no
+rows; it now counts the policy rows every tenant owns as its own, and still fails on any of
+Kettle's.
+
+**Known gaps.**
+- **Nothing deletes people's records yet**: attendance, applications, messages, posts, media,
+  surveys and the audit log have periods but no pruner. Each needs its rule first (D177 onwards):
+  for example, whether a conversation goes when its last message is past the period, and whether
+  the rollup's figures, kept as counts, outlive the rows they were made from.
+- **No console or tenant-file setting** for the periods: a county's change is SQL.
+- **Backups' own retention** isn't enforced here: `Privacy:BackupRetentionDays` says what the
+  operator keeps, and the check trusts it.
+- **The first sweep on a large backlog** deletes it in batches, one after another; there's no
+  pause between them.
+
+Tests:
+- `RetentionApiTests`: Kettle and a newly made tenant both start with the nine periods; a tenant's
+  sweep on the jobs login deletes its search events and deliveries past 90 days and keeps the
+  newer ones and another tenant's, audits the counts, books the next run at 03:30 in New York, and
+  a second sweep deletes and audits nothing; another tenant set to anonymise its deliveries keeps
+  them; the worker's daily run forgets a dispatched message 31 days old and keeps one 29 days old
+  and one never dispatched, forgets succeeded and cancelled jobs past 30 days and keeps a dead
+  one, and forgets the ledger record past 44 days.
+- `ErasureLedgerTests`: records pruned by the time their name says, not the file's; a stray file
+  kept; the ledger must outlast the backups, or the worker doesn't start.
+- `MigrationTests` holds the migration to `db/schema`; `TenantIsolationMatrixTests` checks the
+  policy rows. The whole suite, 1762 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming
@@ -8297,6 +8387,10 @@ owning record; search logs 90 days; audit 7 years; learner portfolio
 indefinite (owned by the young person, deleted on request); field
 observations indefinite (they are public-asset data); survey responses 5
 years.
+*Answered 2026-12-04: as proposed, except attendance at 3 years for federal grant records (2 CFR
+200.334); processed outbox rows and finished jobs 30 days; the erasure ledger 30 days longer than
+the backups. D176 seeds the periods for every tenant and prunes the search log and deliveries;
+the record classes follow.*
 
 **Q5 — Deletion versus audit.** A youth exercises deletion. I propose: erase
 the record, pseudonymise `subject_ids` in the audit log, keep the audit entry.

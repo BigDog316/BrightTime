@@ -8,7 +8,7 @@ server work: D30 to D41; M3 from D42).
 
 ## State
 
-**Where things stand (2026-12-04, through D175).** M1 to M7 are built.
+**Where things stand (2026-12-04, through D176).** M1 to M7 are built.
 - **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
 - **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
 - **M8 is under way:**
@@ -32,11 +32,12 @@ server work: D30 to D41; M3 from D42).
     deletions kept off the host, so a restore is followed by erasing them again (D173), and
     changing a tenant later from the same file, `plan` then `update` (D174), and time limits on
     every CI job, a retried browser install, and test waits that fail saying what they waited
-    for (D175);
+    for (D175), and retention: Q4's periods for every tenant and the nightly sweep that keeps to
+    them, so far for the search log, deliveries, the outbox, jobs and the erasure ledger (D176);
   - left: counsel's review of the notice, rights and terms, the manual accessibility audit and
     screen-reader pass (`docs/accessibility/audit.md`), the store checklists, and the vendor pen
     test (plan/09).
-- **The full suite** is 1757 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 1762 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -665,7 +666,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   - `BrightTime.Jobs replay-erasures`: books every ledgered deletion the database doesn't have
     as completed (`SubjectRequests.ReplayDeletionAsync`), then the worker erases them. Runbooks
     §3 and operations' restore steps say the order.
-  - Nothing prunes the ledger yet (Q4); not part of the restore drill.
+  - The worker prunes it after `Privacy:ErasureLedgerDays` (D176); not part of the restore drill.
 - **Changing a tenant later** (D174):
   - `BrightTime.Provision plan` and `update` (`TenantUpdater`): the whole change in one
     transaction, the tenant read before and after; `plan` rolls back, so it lists exactly what
@@ -680,6 +681,19 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   - `Eventually` (`tests/Shared`, compiled into every test project): wait up to 30 s for what
     happens after a response, then throw naming what was awaited and the last value read. Use
     it, or `ApiFixture.RegisteredIdAsync`, rather than a loop of your own.
+- **Retention** (D176):
+  - `platform.retention_defaults()` and a trigger on `platform.tenant` give every tenant Q4's
+    periods (attendance 3 years); migration `0001-retention-defaults` writes them for existing
+    tenants.
+  - `platform.retention_sweep` (Platform module) runs each night per tenant and calls each
+    module's `IRetentionPruner` (Infrastructure/Retention) with its period: so far
+    `SearchLogPruner` and `DeliveryPruner`. A new data class gets a pruner in its module and an
+    `AddRetentionPruner` line in the worker.
+  - `PlatformRetention` forgets dispatched outbox messages and finished jobs after 30 days, and
+    ledger records after `Privacy:ErasureLedgerDays`, which must exceed
+    `Privacy:BackupRetentionDays`.
+  - People's records (attendance, applications, messages, posts, media, surveys, audit) have
+    periods but no pruner yet.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -923,6 +937,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D175 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D162 on 2026-12-02, D163 to D172 on 2026-12-03, D173 to D175 on 2026-12-04).
+D176 (retention) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).
@@ -935,7 +950,7 @@ Q3 is answered (email plus, with a signed-form fallback), and the youth 30-minut
   consent, confirmation and registration emails (each catalogue's `@@drafts`) before launch.
 - **Open questions:**
   - Q7 (map tiles and geocoding) and Q13 (translations).
-  - Q4 retention; 30 days is proposed for processed outbox rows.
+  - Q4 is answered (D176); the record classes' rules come next, one by one.
   - Firebase and Apple developer accounts, for push in M2, and the app identifiers and
     signing fingerprints for `AppLinks:*`.
 

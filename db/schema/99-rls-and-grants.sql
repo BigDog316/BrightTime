@@ -509,6 +509,11 @@ grant execute on function platform.ensure_audit_partitions(int) to brighttime_jo
 revoke execute on function platform.pseudonymise_audit(uuid) from public, brighttime_app, brighttime_auth, brighttime_readonly, brighttime_finder;
 grant execute on function platform.pseudonymise_audit(uuid) to brighttime_jobs;
 grant execute on function platform.audit_default_partition_rows() to brighttime_jobs;
+-- A tenant's retention defaults are written whoever makes the tenant (D176), past its RLS.
+alter function platform.seed_retention_policy() owner to brighttime_migrator;
+-- The migrator owns the table where it applied the schema; where a superuser did, it needs the grant.
+grant insert on platform.retention_policy to brighttime_migrator;
+revoke execute on function platform.seed_retention_policy() from public;
 
 -- Append-only tables: take the grants away rather than relying on the
 -- trigger alone. Two independent controls.

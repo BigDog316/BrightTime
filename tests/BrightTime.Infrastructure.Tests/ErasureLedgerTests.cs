@@ -1,3 +1,4 @@
+using System.Globalization;
 using BrightTime.Infrastructure.Privacy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,5 +93,42 @@ public sealed class ErasureLedgerTests : IDisposable
             using ServiceProvider provider = services.BuildServiceProvider();
             return provider.GetRequiredService<IErasureLedger>();
         }
+    }
+
+    [Fact]
+    public async Task Records_older_than_the_ledger_keeps_them_are_forgotten_by_the_time_their_name_says()
+    {
+        FolderErasureLedger ledger = new(_folder, keepDays: 44);
+        DateTimeOffset now = new(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
+        ErasureRecord old = Record(now.AddDays(-44).AddMinutes(-1));
+        ErasureRecord kept = Record(now.AddDays(-44).AddMinutes(1));
+        await ledger.RecordAsync(old, Ct);
+        await ledger.RecordAsync(kept, Ct);
+        // A file whose name doesn't say when is kept, whatever its age: it isn't the ledger's to judge.
+        string stray = Path.Combine(_folder, "notes.json");
+        await File.WriteAllTextAsync(stray, "{}", Ct);
+        File.SetLastWriteTimeUtc(Directory.GetFiles(_folder, $"*{kept.RequestId:N}.json").Single(), now.AddYears(-1).UtcDateTime);
+
+        (await ledger.PruneAsync(now, Ct)).ShouldBe(1);
+        // The kept file's own time, a year old, isn't what counts.
+        string[] left = [.. Directory.GetFiles(_folder).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal)];
+        left.ShouldBe([string.Create(CultureInfo.InvariantCulture, $"{kept.CompletedAt.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}-{kept.RequestId:N}.json"), "notes.json"]);
+        (await ledger.PruneAsync(now, Ct)).ShouldBe(0);
+        (await new FolderErasureLedger(Path.Combine(_folder, "never-written")).PruneAsync(now, Ct)).ShouldBe(0);
+    }
+
+    [Fact]
+    public void The_ledger_must_outlast_the_backups()
+    {
+        static IConfiguration Settings(params (string Key, string Value)[] pairs) =>
+            new ConfigurationBuilder().AddInMemoryCollection(pairs.Select(p => new KeyValuePair<string, string?>(p.Key, p.Value))).Build();
+
+        ErasureLedgerRegistration.KeepDays(Settings()).ShouldBe(44);
+        ErasureLedgerRegistration.KeepDays(Settings((ErasureLedgerRegistration.BackupDaysKey, "30"), (ErasureLedgerRegistration.KeepDaysKey, "60"))).ShouldBe(60);
+        Should.Throw<InvalidOperationException>(() => ErasureLedgerRegistration.KeepDays(Settings((ErasureLedgerRegistration.BackupDaysKey, "60"))))
+            .Message.ShouldContain("must be more than Privacy:BackupRetentionDays (60)");
+        Should.Throw<InvalidOperationException>(() => ErasureLedgerRegistration.KeepDays(Settings((ErasureLedgerRegistration.KeepDaysKey, "14"))));
+        Should.Throw<InvalidOperationException>(() =>
+            new ServiceCollection().AddErasureLedger(Settings((ErasureLedgerRegistration.PathKey, _folder), (ErasureLedgerRegistration.KeepDaysKey, "7")), development: false));
     }
 }

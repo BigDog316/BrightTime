@@ -155,6 +155,14 @@ public static class JobsComposition
         // Each completed deletion is written down outside the database (D173), so a restore can't
         // quietly bring the person back: Privacy:ErasureLedger, required outside Development.
         BrightTime.Infrastructure.Privacy.ErasureLedgerRegistration.AddErasureLedger(services, configuration, environment.IsDevelopment());
+
+        // Retention (Q4, D176): each night, each tenant's data past the period its policy sets is
+        // deleted, for the classes a module can prune so far; and once a day the worker's own
+        // bookkeeping (dispatched messages, finished jobs, old ledger records) is forgotten.
+        BrightTime.Modules.Platform.Retention.RetentionJobs.AddRetentionJobs(services);
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Opportunities.Retention.SearchLogPruner>(services);
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Notifications.Retention.DeliveryPruner>(services);
+        BrightTime.Infrastructure.Retention.PlatformRetentionRegistration.AddPlatformRetention(services, configuration);
         services.AddBrightTimeDbContext<BrightTime.Modules.Community.Persistence.CommunityDbContext>(connection,
             BrightTime.Modules.Community.Persistence.CommunityDbContext.SchemaName, BrightTime.Modules.Community.Persistence.CommunityDbContext.MigrationsHistoryTable);
         services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Directory.Privacy.DirectorySubjectErasure>();

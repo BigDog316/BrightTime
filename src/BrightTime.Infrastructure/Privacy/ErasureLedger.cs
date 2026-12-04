@@ -24,6 +24,12 @@ public sealed record ErasureRecord(Guid TenantId, Guid RequestId, Guid SubjectId
 public interface IErasureLedger
 {
     Task RecordAsync(ErasureRecord record, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Forgets the records of deletions completed longer ago than the ledger keeps them (D176):
+    /// past every backup a restore could start from. Returns how many.
+    /// </summary>
+    Task<int> PruneAsync(DateTimeOffset now, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -33,15 +39,22 @@ public interface IErasureLedger
 public sealed class FolderErasureLedger : IErasureLedger
 {
     private const int Version = 1;
+    private const string StampFormat = "yyyyMMdd'T'HHmmss'Z'";
+    private const int StampLength = 16;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    public FolderErasureLedger(string path)
+    public FolderErasureLedger(string path, int keepDays = ErasureLedgerRegistration.DefaultKeepDays)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentOutOfRangeException.ThrowIfLessThan(keepDays, 1);
         Path = System.IO.Path.GetFullPath(path);
+        KeepDays = keepDays;
     }
 
     public string Path { get; }
+
+    /// <summary>How many days a record is kept after its deletion completed.</summary>
+    public int KeepDays { get; }
 
     /// <summary>
     /// Writes the record, flushed to disk, under a name of its own: written to a hidden file first
@@ -56,7 +69,7 @@ public sealed class FolderErasureLedger : IErasureLedger
             return;
         }
 
-        string name = string.Create(CultureInfo.InvariantCulture, $"{record.CompletedAt.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}-{record.RequestId:N}.json");
+        string name = record.CompletedAt.UtcDateTime.ToString(StampFormat, CultureInfo.InvariantCulture) + $"-{record.RequestId:N}.json";
         string temporary = System.IO.Path.Combine(Path, "." + name + ".tmp");
         FileStream file = new(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
         await using (file.ConfigureAwait(false))
@@ -68,6 +81,37 @@ public sealed class FolderErasureLedger : IErasureLedger
         }
 
         File.Move(temporary, System.IO.Path.Combine(Path, name), overwrite: true);
+    }
+
+    /// <summary>
+    /// Deletes the records completed before <see cref="KeepDays"/> days ago, read from each file's
+    /// name, which says when, rather than from the file's time, which a sync can change. A file
+    /// whose name doesn't say is kept.
+    /// </summary>
+    public Task<int> PruneAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        if (!Directory.Exists(Path))
+        {
+            return Task.FromResult(0);
+        }
+
+        DateTime before = now.UtcDateTime.AddDays(-KeepDays);
+        int pruned = 0;
+        foreach (string file in Directory.EnumerateFiles(Path, "*.json"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string name = System.IO.Path.GetFileName(file);
+            if (name.Length > StampLength
+                && DateTime.TryParseExact(name[..StampLength], StampFormat, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime completed)
+                && completed < before)
+            {
+                File.Delete(file);
+                pruned++;
+            }
+        }
+
+        return Task.FromResult(pruned);
     }
 
     /// <summary>
@@ -119,6 +163,8 @@ public sealed partial class NoErasureLedger(ILogger<NoErasureLedger> logger) : I
         return Task.CompletedTask;
     }
 
+    public Task<int> PruneAsync(DateTimeOffset now, CancellationToken cancellationToken = default) => Task.FromResult(0);
+
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning,
         Message = "Deletion {RequestId} isn't in an erasure ledger: Privacy:ErasureLedger isn't set. A restore would bring the person back.")]
     private static partial void LogNotKept(ILogger logger, Guid requestId);
@@ -144,6 +190,16 @@ public static class ErasureLedgerRegistration
 {
     public const string PathKey = "Privacy:ErasureLedger";
 
+    public const string KeepDaysKey = "Privacy:ErasureLedgerDays";
+
+    public const string BackupDaysKey = "Privacy:BackupRetentionDays";
+
+    /// <summary>The backups' 14 days and a month more (D176).</summary>
+    public const int DefaultKeepDays = 44;
+
+    /// <summary>How long a base backup and its WAL are kept until Q4's backup period is set (operations.md).</summary>
+    public const int DefaultBackupDays = 14;
+
     /// <summary>
     /// The worker's ledger, a folder from <c>Privacy:ErasureLedger</c>. Required outside
     /// Development: without it a restore brings back everyone deleted since the backup.
@@ -151,10 +207,11 @@ public static class ErasureLedgerRegistration
     public static IServiceCollection AddErasureLedger(this IServiceCollection services, IConfiguration configuration, bool development)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        int keepDays = KeepDays(configuration);
         string? path = configuration[PathKey];
         if (!string.IsNullOrWhiteSpace(path))
         {
-            services.AddSingleton<IErasureLedger>(new FolderErasureLedger(path));
+            services.AddSingleton<IErasureLedger>(new FolderErasureLedger(path, keepDays));
         }
         else if (development)
         {
@@ -167,5 +224,27 @@ public static class ErasureLedgerRegistration
         }
 
         return services;
+    }
+
+    /// <summary>
+    /// <c>Privacy:ErasureLedgerDays</c> (44), refused unless it's more than
+    /// <c>Privacy:BackupRetentionDays</c> (14): a record forgotten while a backup from before its
+    /// deletion can still be restored leaves that person to come back with the restore.
+    /// </summary>
+    public static int KeepDays(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        int keep = configuration.GetValue(KeepDaysKey, DefaultKeepDays);
+        int backups = configuration.GetValue(BackupDaysKey, DefaultBackupDays);
+        if (backups < 1)
+        {
+            throw new InvalidOperationException($"{BackupDaysKey} is {backups}; it's how many days a base backup and its WAL are kept, 1 or more.");
+        }
+
+        return keep > backups
+            ? keep
+            : throw new InvalidOperationException(
+                $"{KeepDaysKey} is {keep}, which must be more than {BackupDaysKey} ({backups}): a deletion the ledger forgets while a backup " +
+                "from before it can still be restored comes back with that restore (D176).");
     }
 }

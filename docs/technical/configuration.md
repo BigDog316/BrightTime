@@ -123,6 +123,10 @@ Generate a symmetric key with `openssl rand -base64 32`, and an RSA key with
 | `Outbox:BatchSize` | ● | `100` | Messages dispatched at once |
 | `Outbox:PollInterval` | ● | `00:00:01` | |
 | `Privacy:ErasureLedger` | ● | | **Required outside Development.** The folder where each completed deletion is written down, kept off the host like the WAL archive (D173) |
+| `Privacy:ErasureLedgerDays` | ● | `44` | Days a ledger record is kept after its deletion; the worker refuses to start unless it's more than `Privacy:BackupRetentionDays` (D176) |
+| `Privacy:BackupRetentionDays` | ● | `14` | Days you keep a base backup and the WAL since it: say what you really keep (D176) |
+| `Retention:OutboxDays` | ● | `30` | Days a dispatched outbox message is kept; one never dispatched is kept (D176) |
+| `Retention:JobDays` | ● | `30` | Days a job that succeeded or was cancelled is kept; a dead one is kept (D176) |
 
 ## Health
 
@@ -146,7 +150,8 @@ Before a host serves real people:
 8. `Auth:CheckBreachedPasswords=true`.
 9. `Auth:DevelopmentSignIn` unset.
 10. `Media:Clamd:Host` in all three hosts, naming a clamd they can reach (D123).
-    `Privacy:ErasureLedger` in the worker, a folder synced off the host (D173).
+    `Privacy:ErasureLedger` in the worker, a folder synced off the host (D173), and
+    `Privacy:BackupRetentionDays` set to how long the backups really are kept (D176).
 11. The database's volumes and its backups on encrypted storage. The parents' bill of rights
     says they are (D168), and the `ny-ed-law-2d` pack requires it. The tenant's
     `privacy_contact_email` and `data_location` set, for the privacy notice.

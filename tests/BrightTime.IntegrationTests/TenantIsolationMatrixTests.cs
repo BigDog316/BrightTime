@@ -200,13 +200,14 @@ public sealed class TenantIsolationMatrixTests(DatabaseFixture database)
                 }
 
                 long own = t.Qualified == "platform.tenant" ? 1 : rows;
+                long othersOwn = await OthersOwnAsync(admin, t);
                 bool widenedRead = Widened(t, role, "r");
 
                 if (!widenedRead)
                 {
                     long other = await CountAsync(as_, t, OtherTenant);
                     long none = await CountAsync(as_, t, null);
-                    if (other > (t.Qualified == "platform.tenant" ? 1 : 0))
+                    if (other > othersOwn)
                     {
                         problems.Add($"{role} {t.Qualified}: another tenant sees {other} of Kettle's rows");
                     }
@@ -237,8 +238,7 @@ public sealed class TenantIsolationMatrixTests(DatabaseFixture database)
                         continue;
                     }
 
-                    int allowedOwn = t.Qualified == "platform.tenant" ? 1 : 0;
-                    if (await WriteAsOtherAsync(as_, t, write) is { } touched && touched > allowedOwn)
+                    if (await WriteAsOtherAsync(as_, t, write) is { } touched && touched > othersOwn)
                     {
                         problems.Add($"{role} {t.Qualified}: another tenant's {write} touched {touched} of Kettle's rows");
                     }
@@ -250,6 +250,18 @@ public sealed class TenantIsolationMatrixTests(DatabaseFixture database)
     }
 
     // ---- helpers ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// The rows the empty tenant has of its own: none, but for its tenant row and the retention
+    /// periods every tenant starts with (D176). Seen or written by it, they aren't Kettle's.
+    /// </summary>
+    private static async Task<long> OthersOwnAsync(NpgsqlConnection admin, TableInfo t) => t.Qualified switch
+    {
+        "platform.tenant" => 1,
+        "platform.retention_policy" => await Sql.ScalarAsync<long>(admin, null,
+            "select count(*) from platform.retention_policy where tenant_id = @t", [("t", OtherTenant)]),
+        _ => 0,
+    };
 
     private async Task<string> SeedOnceAsync()
     {

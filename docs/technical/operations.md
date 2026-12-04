@@ -166,6 +166,24 @@ where id = '…' and state = 'dead';
 A claim that outlives `Jobs:LockDuration` is presumed abandoned and reclaimed, so a crashed worker
 loses nothing.
 
+**Retention** (Q4, D176). Each tenant's periods are rows in `platform.retention_policy`, one per
+kind of data, made with the tenant from Q4's defaults (`platform.retention_defaults()`): search log
+and deliveries 90 days, posts, messages and media 2 years, attendance and applications 3, surveys
+5, the audit log 7. Portfolios and field observations have no row, so they're kept. Change a
+county's period in SQL:
+
+```sql
+update platform.retention_policy set retain_days = 400, updated_at = now(), legal_basis = '…'
+where tenant_id = '…' and data_class = 'attendance';
+```
+
+At half past three each night in the county's time the worker's `platform.retention_sweep` deletes
+what's past its period, in batches of 5,000, for the kinds a module can prune: so far the search
+log and notification deliveries. It audits the counts (`retention.pruned`). Once a day it also
+forgets dispatched outbox messages and finished jobs past `Retention:OutboxDays` and
+`Retention:JobDays` (30 each), and ledger records past `Privacy:ErasureLedgerDays`. Messages never
+dispatched and dead jobs are kept: they're what someone has to look at.
+
 ## Keys
 
 What each key is for is in [data-and-security.md](data-and-security.md#encryption-and-keys).
@@ -230,7 +248,7 @@ and the old version can be dropped once nothing is left under it.
 7. **Drop the old version** from `Security:DataKeys` once nothing is left under it, unless it's the
    index key version (below). Don't destroy it: move it to the vault's archive. A backup taken
    before the pass still holds values under it, so keep it for as long as you keep those backups
-   and their WAL (14 days until Q4 is answered). Restoring one of those means listing the version
+   and their WAL (`Privacy:BackupRetentionDays`, 14 days by default). Restoring one of those means listing the version
    again; the worker then moves its values on.
 
 **The index key version.** Lookups on encrypted values (an email or phone number, a young person's
@@ -278,11 +296,14 @@ taking; the drill's checks still apply to what it restores.
   `base.tar.gz`, `pg_wal.tar.gz` and `backup_manifest`, and checks every file against the manifest
   (`pg_verifybackup`). Copy the directory off the host too.
 - Keep base backups, and the WAL since the oldest one kept, for as long as you want to be able to
-  go back. How long is open question Q4 (retention); until it's answered, keep 14 days.
+  go back: 14 days unless the county decides otherwise. Set `Privacy:BackupRetentionDays` in the
+  worker to what you keep.
 - The erasure ledger (D173): the folder `Privacy:ErasureLedger`, where the worker writes one
   file for each deletion it completes. A restore rolls deletions back; this is how they're found
-  again. Sync it off the host as the WAL archive is, at least as often, and keep it at least as
-  long as the oldest base backup. Files are only ever added.
+  again. Sync it off the host as the WAL archive is, at least as often. The worker deletes a
+  record `Privacy:ErasureLedgerDays` (44) after its deletion, by the time in the file's name, and
+  won't start unless that's longer than `Privacy:BackupRetentionDays` (D176). A sync that
+  mirrors deletions keeps the off-host copy the same; one that only adds keeps every record.
 
 **Restoring.**
 1. Stop whatever writes to the old server, if it's still up.
@@ -502,8 +523,10 @@ the inbox and push only.
 
 ## Not yet in place
 
-- Retention periods (Q4), for backups as for data, and so for the erasure ledger. Deletion
-  versus audit (Q5) is answered and built (D164), and so is erasing again after a restore (D173).
+- Retention (Q4) for people's records: attendance, applications, messages, posts, media,
+  surveys and the audit log have their periods in each tenant's policy, but nothing deletes them
+  yet (D176). Deletion versus audit (Q5) is answered and built (D164), and so is erasing again
+  after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.

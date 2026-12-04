@@ -375,8 +375,11 @@ result: an honest caller should be told why.
   signers. OpenSSL signing makes a fresh context per call, so this is probably safe, but .NET
   doesn't promise it and no test proves it on Linux, as one now does for the field cipher.
 - **Signed images and an attested SBOM** wait for a registry and a release pipeline.
-- **Retention periods** (Q4) are open. Deletion on request is built (D164), with the audit log
-  kept and the person's id pseudonymised (Q5).
+- **Retention** (Q4, D176): every tenant has Q4's periods in `platform.retention_policy`, and
+  each night the worker deletes what's past them for the search log and notification
+  deliveries. The record classes (attendance, applications, messages, posts, media, surveys,
+  the audit log) have periods but no pruning yet. Deletion on request is built (D164), with the
+  audit log kept and the person's id pseudonymised (Q5).
 - **Barrier reports** (D169) keep an email address left for a reply until the report is
   closed. A request about one's data (D163) works by account, so it doesn't find one.
 - **The privacy notice and the bill of rights are drafts** for counsel (D168), and encrypted

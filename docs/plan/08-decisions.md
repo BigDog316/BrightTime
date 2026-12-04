@@ -8506,7 +8506,7 @@ Another county's sweep touches none of them. The attendance test (D178) now make
 household too: it had relied on enrolments other tests left behind, and failed run alone.
 The whole suite, 1765 tests, passed here.
 
-### D180 — Retention for surveys: a survey's responses together, once it's over (**proposed**)
+### D180 — Retention for surveys: a survey's responses together, once it's over (**accepted 2026-12-04**)
 
 Survey responses are 5 years (`survey_response`). A survey's results (D140) are counted live
 from its responses, so deleting some of them changes what the survey says. Sam chose on

@@ -8043,7 +8043,7 @@ Tests (`ProvisionTests`, on a database of their own built from `db/schema`):
   refused send is reported and audited as not sent;
 - a role that obeys row-level security is refused.
 
-### D173 — Re-erasing after a restore: a ledger of deletions kept off the host, and a command that books them again (**proposed**)
+### D173 — Re-erasing after a restore: a ledger of deletions kept off the host, and a command that books them again (**accepted 2026-12-04**)
 
 Restoring a backup (D154) rolls the database back to a moment, and with it every deletion
 completed since (D164): the person is back, signed-in sessions aside. Runbooks §3 said to find

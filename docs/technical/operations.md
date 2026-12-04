@@ -508,8 +508,8 @@ the inbox and push only.
   are made on request.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.
 - SMS (Q9).
-- Changing a tenant after it's made: its domains, places and schools change in SQL
-  (`BrightTime.Provision` only makes new ones, D172). A permission a release adds for existing
-  tenants' roles, such as `incident.manage` (D165), goes in a data migration (D171); none is
-  needed until a tenant exists outside development.
+- A permission a release adds for existing tenants' roles, such as `incident.manage` (D165),
+  goes in a data migration (D171); none is needed until a tenant exists outside development. A
+  tenant's own domains, languages, settings and geography change with `BrightTime.Provision
+  update` (D174).
 - Signed images and an attested SBOM, which wait for a registry and a release pipeline.

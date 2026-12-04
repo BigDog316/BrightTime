@@ -227,3 +227,19 @@ bypasses row-level security: a superuser, or a login with `Options=-c role=brigh
      `/organiser/districts`;
    - `/health/ready` is green;
    - the next morning, the worker's log shows the tenant's nightly jobs ran.
+7. **Keep the file.** It's the county's from now on. To change its domains, languages, settings,
+   places, districts or schools, change the file and run (D174):
+
+   ```sh
+   docker run --rm -v "$PWD/county.json:/work/county.json:ro" brighttime-provision plan --tenant /work/county.json --connection "…"
+   docker run --rm -v "$PWD/county.json:/work/county.json:ro" brighttime-provision update --tenant /work/county.json --connection "…"
+   ```
+
+   - `plan` lists every change and writes nothing; `update` makes the same changes in one
+     transaction.
+   - A place or school left out goes if nothing refers to it. If something does (someone's home
+     or school, a site), it's retired instead: hidden from the finder and the pickers, and what
+     refers to it is listed. A district still referred to stops the update.
+   - The slug and the organisers aren't changed, and the time zone changes only before the tenant
+     opens.
+   - Hosts may show the old name, languages and domains for up to 5 minutes.

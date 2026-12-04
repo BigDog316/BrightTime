@@ -8115,6 +8115,93 @@ Tests:
   are booked, due now, audited, and erased by the worker; one still erased and an unknown person
   are skipped; a second replay books nothing.
 
+### D174 — Changing a tenant after it's made: plan and update from its tenant file (**proposed**)
+
+`BrightTime.Provision` made new tenants only (D172): after `create`, a county's domains, places,
+districts and schools changed in SQL. Sam chose on 2026-12-04:
+- **update from the file**: the tenant file stays the county's source of truth, `plan` lists
+  every change, `update` makes them;
+- something left out of the file is **removed only if nothing refers to it**;
+- **every setting but the slug and the time zone** can change. The time zone can change only
+  before the tenant opens.
+
+Then, building it, it turned out that people's homes and schools refer to almost every place and
+school (`identity.app_user`, `enrollment.family_member`, sites, search preferences), so refusing
+would block nearly every real change, such as a school closing or neighbourhoods redrawn. The
+schema can already retire both: the finder, maps and pickers skip a neighbourhood whose
+`effective_to` has passed and a school that isn't `is_active`. Sam chose on 2026-12-04 to
+**retire a place or school something refers to**, rather than refuse.
+
+**Two commands**, with a connection that bypasses row-level security, as `create` takes:
+- `plan --tenant <file> --connection …` lists the changes and writes nothing;
+- `update --tenant <file> --connection …` makes them, in one transaction, and audits it
+  (`tenant.updated`, with the number of changes).
+
+Both do the whole update inside a transaction, read the tenant before and after, and list every
+difference; `plan` rolls it back. So a plan lists exactly what the update would write, and a file
+the tenant already matches lists nothing. Run twice, `update` changes nothing the second time.
+Exit codes as before: 0 done, 1 refused, 2 usage.
+
+**What's checked first**, all of it at once, with nothing written if anything is wrong: the file's
+own rules, as `create` checks them; every boundary a valid shape; the slug is a tenant, and not an
+archived one; no domain is another tenant's; the time zone unchanged unless the tenant is still
+`provisioning`.
+
+**What changes:**
+- **Settings**: the display and region names, the region kind, the default language, the privacy
+  pack, the smallest reported count, the privacy contact and the data location.
+- **Domains**: added, removed, the first one primary.
+- **Languages**: added, removed and reordered, the default among them. A language added gets the
+  standard taxonomy's names in it for every standard term the county hasn't named in it already
+  (drafts, Q13). For a language removed, the tool says how many accounts chose it.
+- **Places**, matched by code: kind, parent, names, boundary; one added is written as `create`
+  writes it. A place without a boundary of its own is again the union of its children's, a
+  retired child no longer counting; centroids and areas are worked out again.
+- **Districts and schools**, matched by NCES id, else by name, so one with an NCES id can be
+  renamed. A district's boundary is again the union of its places. A school's neighbourhood is the
+  one named, else the smallest covering it, not counting places on their way out.
+
+**What's left out of the file**, schools first, then districts, then places:
+- Nothing refers to it: removed. Its names go with it, and so do the rollup's figures for a place,
+  which are worked out again each night.
+- Something refers to it: a **place** is retired (`effective_to` yesterday) and a **school** is
+  set inactive. What refers to it still does, and the tool says what that is. Put back in the
+  file, it's brought back.
+- A **district** can't be retired, so one still referred to (by a school, retired ones too, or a
+  district connection) stops the update, naming what refers to it.
+
+What counts as referring to it is read from the database's own foreign keys, so a table a later
+release adds is counted without changing the tool. A row that's leaving itself doesn't keep
+another: a neighbourhood and its town can go together.
+
+**Not changed by an update**: the slug, which finds the tenant; the organisers, which `create`
+reads once (roles are the console's after that); the taxonomy and the roles. A host keeps the
+tenant's name, languages, default language and primary domain for up to 5 minutes
+(`CachedTenantLookup`); the tool says so.
+
+**Known gaps.**
+- **A swap in one file**, such as two schools trading names, is refused: names are kept unique at
+  every step. Make it in two updates.
+- **A retired place's rows stay**: a neighbourhood page or census figures for it are kept. A
+  family whose home neighbourhood was retired keeps it until they change it; nothing asks them
+  to.
+- **Removing a language** keeps the taxonomy's names in it; the site stops offering it.
+- **Not run against a real county.** The tests and a run of the command here used the test
+  database and the example file.
+
+Tests (`ProvisionTests`, on its own database built from `db/schema`):
+- an unchanged file changes nothing; a changed one (name, domains with a new primary, a language
+  added, a place's name and boundary, a new place, a district renamed by its NCES id, a school's
+  grades and neighbourhood) is planned as exactly fifteen changes, nothing written, then updated
+  with the same fifteen. The taxonomy gets names in the new language, the town is the union of
+  its three places, the audit row is written once, and a second run changes nothing;
+- left out, an unused place and school are removed, and a place and school someone lives in and
+  goes to are retired, with what refers to them said; the town's boundary no longer counts the
+  retired place; the full file again brings them back;
+- a district a retired school still names is refused, with nothing written; the time zone
+  changes while provisioning and is refused once active; another tenant's host and a slug that
+  isn't a tenant are refused.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

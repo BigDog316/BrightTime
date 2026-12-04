@@ -11,7 +11,7 @@ using Npgsql;
 namespace BrightTime.Provision;
 
 /// <summary>
-/// Brings a new tenant on from a tenant file (D172).
+/// Brings a new tenant on from a tenant file (D172), and keeps it in line with the file after (D174).
 /// </summary>
 /// <remarks>
 /// <code>
@@ -19,6 +19,8 @@ namespace BrightTime.Provision;
 /// BrightTime.Provision create   --tenant &lt;file&gt; --connection "…"
 /// BrightTime.Provision activate --slug &lt;slug&gt;   --connection "…"
 /// BrightTime.Provision invite   --slug &lt;slug&gt;   --connection "…"
+/// BrightTime.Provision plan     --tenant &lt;file&gt; --connection "…"
+/// BrightTime.Provision update   --tenant &lt;file&gt; --connection "…"
 /// </code>
 /// The connection may also come from BRIGHTTIME_PROVISION_CONNECTION, and must bypass row-level
 /// security. <c>activate</c> and <c>invite</c> send mail: <c>Email__*</c> as the hosts take it,
@@ -35,6 +37,8 @@ internal static class ProvisionCommand
           BrightTime.Provision create   --tenant <file> --connection <connection string>
           BrightTime.Provision activate --slug <slug>   --connection <connection string>
           BrightTime.Provision invite   --slug <slug>   --connection <connection string>
+          BrightTime.Provision plan     --tenant <file> --connection <connection string>
+          BrightTime.Provision update   --tenant <file> --connection <connection string>
         """;
 
     public static async Task<int> Main(string[] args)
@@ -51,7 +55,7 @@ internal static class ProvisionCommand
         bool usable = command switch
         {
             "check" => tenantFile is not null,
-            "create" => tenantFile is not null && !string.IsNullOrWhiteSpace(connection),
+            "create" or "plan" or "update" => tenantFile is not null && !string.IsNullOrWhiteSpace(connection),
             "activate" or "invite" => slug is not null && !string.IsNullOrWhiteSpace(connection),
             _ => false,
         };
@@ -90,6 +94,29 @@ internal static class ProvisionCommand
                         }
 
                         await Console.Out.WriteLineAsync($"Its site answers 503 until: BrightTime.Provision activate --slug {made.Slug}");
+                        return 0;
+                    }
+
+                case "plan" or "update":
+                    {
+                        await using NpgsqlDataSource source = NpgsqlDataSource.Create(connection!);
+                        bool write = command == "update";
+                        TenantUpdate update = await new TenantUpdater(source).UpdateAsync(await ReadAsync(tenantFile!, cts.Token), write, cts.Token);
+                        string count = update.Changes.Count.ToString(CultureInfo.InvariantCulture);
+                        await Console.Out.WriteLineAsync(
+                            update.Changes.Count == 0 ? $"{update.Slug} already matches the file; nothing to change."
+                            : write ? $"Updated {update.Slug}. Changes made: {count}."
+                            : $"{update.Slug}: changes to make: {count}. Nothing has been written; update makes them.");
+                        foreach (string line in update.Changes.Concat(update.Notes))
+                        {
+                            await Console.Out.WriteLineAsync($"  {line}");
+                        }
+
+                        if (update.Written)
+                        {
+                            await Console.Out.WriteLineAsync("A host may answer with the old domains, languages and settings for up to 5 minutes.");
+                        }
+
                         return 0;
                     }
 

@@ -21,7 +21,7 @@ namespace BrightTime.IntegrationTests;
 /// and left behind to inspect. Each test's tenant has a slug and hosts of its own.
 /// </remarks>
 [Collection(nameof(DatabaseCollection))]
-public sealed class ProvisionTests(DatabaseFixture database)
+public sealed partial class ProvisionTests(DatabaseFixture database)
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static string? _built;

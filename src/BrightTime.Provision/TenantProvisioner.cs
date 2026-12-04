@@ -102,7 +102,7 @@ internal sealed class TenantProvisioner(NpgsqlDataSource dataSource)
         }
     }
 
-    private static async Task<string?> BoundaryProblemAsync(NpgsqlConnection connection, JsonElement boundary, CancellationToken ct)
+    internal static async Task<string?> BoundaryProblemAsync(NpgsqlConnection connection, JsonElement boundary, CancellationToken ct)
     {
         await using NpgsqlCommand command = new(
             """
@@ -334,9 +334,11 @@ internal sealed class TenantProvisioner(NpgsqlDataSource dataSource)
     private static IReadOnlyList<string> DistinctOrganisers(TenantFile file) =>
         [.. file.Organisers.Select(e => e.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    private static async Task RunAsync(NpgsqlConnection connection, NpgsqlTransaction tx, IReadOnlyList<NpgsqlBatchCommand> rows, CancellationToken ct)
+    /// <summary>Runs the rows in batches of 500, and says how many rows they changed.</summary>
+    internal static async Task<int> RunAsync(NpgsqlConnection connection, NpgsqlTransaction tx, IReadOnlyList<NpgsqlBatchCommand> rows, CancellationToken ct)
     {
         const int chunk = 500;
+        int changed = 0;
         for (int offset = 0; offset < rows.Count; offset += chunk)
         {
             await using NpgsqlBatch batch = new(connection, tx);
@@ -345,11 +347,13 @@ internal sealed class TenantProvisioner(NpgsqlDataSource dataSource)
                 batch.BatchCommands.Add(row);
             }
 
-            await batch.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            changed += await batch.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
+
+        return changed;
     }
 
-    private static NpgsqlBatchCommand Row(string sql, params object?[] values)
+    internal static NpgsqlBatchCommand Row(string sql, params object?[] values)
     {
         NpgsqlBatchCommand command = new(sql);
         foreach (object? value in values)

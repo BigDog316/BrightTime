@@ -8349,6 +8349,64 @@ Tests:
 - `MigrationTests` holds the migration to `db/schema`; `TenantIsolationMatrixTests` checks the
   policy rows. The whole suite, 1762 tests, passed here.
 
+### D177 — Retention for posts and messages: whole threads and conversations, held while reported (**proposed**)
+
+D176 gave every tenant its periods but deleted none of what people wrote. Posts and messages are
+2 years (`community_post`, `message`). Sam chose on 2026-12-04:
+- **posts and messages first**, of the record classes: the most sensitive things young people
+  write, and their rules stay inside the Community module;
+- **held while reported**: something an open, triaged or escalated report is about (a grooming
+  concern passed to a mandated reporter, say) is kept until every such report is actioned or
+  dismissed, then goes on the next night's sweep;
+- **whole threads and conversations**, not each item on its own date.
+
+**Posts** (`PostPruner`). Replies are one level deep, and deleting a post deletes its replies
+(`on delete cascade`), so a thread goes at once: a top-level post and every reply to it, once the
+newest of them was written, published or edited before the period began. A report on the post or
+on any reply holds the thread.
+
+**Conversations** (`MessagePruner`). A conversation goes with its messages and participants once
+its last message was sent or edited before the period began, or, with no messages, once it was
+started before then. A report on any of its messages holds it.
+
+**With them:**
+- their screening results (labels and the offsets of personal information found in the text);
+- their pictures, each removed with its bytes unless something else uses it, audited
+  `media.removed` with the job as the actor;
+- a mute that names a message as its cause keeps the mute and loses the link
+  (`on delete set null`).
+
+**Kept:** reports about them, closed ones too, with the reporter's words, and moderation actions:
+the moderation record. Neither holds the content once the report is closed.
+
+Each batch is 5,000 threads or conversations in one transaction, the rows locked `skip locked` so a
+moderator working on one isn't blocked. The sweep audits the posts and messages deleted as counts
+(`retention.pruned`).
+
+**Found on the way:** `MediaLibrary.RemoveIfUnusedAsync` treated only `foreign_key_violation`
+as "still in use". The links from posts and messages to their pictures are `on delete restrict`,
+which refuses with `restrict_violation` instead, so the call threw rather than keeping the
+picture. That broke account deletion (D164) too: deleting someone whose picture is on a post a
+moderator removed failed the job each time it ran. It now treats both as in use.
+
+**Known gaps.**
+- **A conversation still in use keeps its old messages**: one message this month keeps the
+  whole conversation, years of it, as chosen. The other rule (each message on its own date) is
+  simple for messages, which have no replies, if long-running conversations turn out to matter.
+- **An empty conversation isn't counted** in the audited counts, which count messages.
+- **Group spaces stay** when their posts go, and so do challenge submissions, feedback and
+  showcase items, which aren't in a retention class yet.
+- **Attendance, applications, media in general, surveys and the audit log** still have periods
+  and no pruner.
+
+Tests (`RetentionApiTests`): a thread 800 and 790 days old goes with its screening result and the
+picture only it used, while a picture a recent post also shows stays, removed by the job; a
+thread with a reply from 10 days ago, a thread with a triaged report on its reply, and a recent
+post stay; a conversation with messages 790 and 780 days old goes, as does an empty one started
+800 days ago, while one with a message from 5 days ago and one with an escalated report on its
+message stay. Once the report is dismissed the next sweep takes that thread, and the report stays.
+The whole suite, 1763 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

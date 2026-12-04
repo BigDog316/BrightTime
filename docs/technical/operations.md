@@ -179,7 +179,10 @@ where tenant_id = '…' and data_class = 'attendance';
 
 At half past three each night in the county's time the worker's `platform.retention_sweep` deletes
 what's past its period, in batches of 5,000, for the kinds a module can prune: so far the search
-log and notification deliveries. It audits the counts (`retention.pruned`). Once a day it also
+log, notification deliveries, posts (a thread at a time, once its newest post is past) and
+conversations (whole, once their last message is past). A thread or conversation an open,
+triaged or escalated report is about waits until the report is closed (D177). It audits the
+counts (`retention.pruned`). Once a day it also
 forgets dispatched outbox messages and finished jobs past `Retention:OutboxDays` and
 `Retention:JobDays` (30 each), and ledger records past `Privacy:ErasureLedgerDays`. Messages never
 dispatched and dead jobs are kept: they're what someone has to look at.
@@ -523,9 +526,9 @@ the inbox and push only.
 
 ## Not yet in place
 
-- Retention (Q4) for people's records: attendance, applications, messages, posts, media,
-  surveys and the audit log have their periods in each tenant's policy, but nothing deletes them
-  yet (D176). Deletion versus audit (Q5) is answered and built (D164), and so is erasing again
+- Retention (Q4) for people's records: attendance, applications, media, surveys and the audit
+  log have their periods in each tenant's policy, but nothing deletes them yet (D176). Posts and
+  messages are deleted on time (D177). Deletion versus audit (Q5) is answered and built (D164), and so is erasing again
   after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.

@@ -162,6 +162,9 @@ public static class JobsComposition
         BrightTime.Modules.Platform.Retention.RetentionJobs.AddRetentionJobs(services);
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Opportunities.Retention.SearchLogPruner>(services);
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Notifications.Retention.DeliveryPruner>(services);
+        // Posts a thread at a time and conversations whole, past their two years, unless reported (D177).
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Community.Retention.PostPruner>(services);
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Community.Retention.MessagePruner>(services);
         BrightTime.Infrastructure.Retention.PlatformRetentionRegistration.AddPlatformRetention(services, configuration);
         services.AddBrightTimeDbContext<BrightTime.Modules.Community.Persistence.CommunityDbContext>(connection,
             BrightTime.Modules.Community.Persistence.CommunityDbContext.SchemaName, BrightTime.Modules.Community.Persistence.CommunityDbContext.MigrationsHistoryTable);

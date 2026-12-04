@@ -1,12 +1,19 @@
+using BrightTime.Abstractions.Security;
+using BrightTime.Abstractions.Storage;
 using BrightTime.Infrastructure.Auditing;
+using BrightTime.Infrastructure.Media;
 using BrightTime.Infrastructure.Persistence;
 using BrightTime.Infrastructure.Privacy;
 using BrightTime.Infrastructure.Retention;
 using BrightTime.Infrastructure.Tenancy;
+using BrightTime.Modules.Community.Persistence;
+using BrightTime.Modules.Community.Retention;
 using BrightTime.Modules.Notifications.Persistence;
 using BrightTime.Modules.Notifications.Retention;
 using BrightTime.Modules.Opportunities.Persistence;
 using BrightTime.Modules.Opportunities.Retention;
+using BrightTime.Modules.Platform.Contracts;
+using BrightTime.Modules.Platform.Media;
 using BrightTime.Modules.Platform.Persistence;
 using BrightTime.Modules.Platform.Retention;
 using BrightTime.SharedKernel.Ids;
@@ -146,6 +153,117 @@ public sealed class RetentionApiTests(ApiFixture api)
         FolderErasureLedger.Read(folder).Single().CompletedAt.ShouldBe(now.AddDays(-43), TimeSpan.FromSeconds(1));
     }
 
+    [Fact]
+    public async Task Threads_and_conversations_go_whole_once_their_newest_is_past_two_years_unless_a_report_is_open()
+    {
+        RequireDatabase();
+        Guid t = api.Data.TenantId;
+        Guid org = await api.ScalarAsync<Guid>("select id from directory.organisation where tenant_id = @t order by id limit 1", ("t", t));
+        Guid user = await api.ScalarAsync<Guid>("select id from identity.app_user where tenant_id = @t order by id limit 1", ("t", t));
+        Guid space = Guid.CreateVersion7();
+        await api.ExecuteAsync(
+            "insert into community.space (id, tenant_id, org_id, space_kind, name, created_at) values (@s, @t, @o, 'interest_club', 'Retention club', now() - interval '900 days')",
+            ("s", space), ("t", t), ("o", org));
+
+        async Task<Guid> PostAsync(int daysAgo, Guid? replyTo = null)
+        {
+            Guid id = Guid.CreateVersion7();
+            await api.ExecuteAsync(
+                """
+                insert into community.post (id, tenant_id, space_id, author_user_id, author_is_minor, body, state, published_at, created_at, reply_to_id)
+                values (@i, @t, @s, @u, false, 'A post', 'published', now() - make_interval(days => @d), now() - make_interval(days => @d), @r)
+                """, ("i", id), ("t", t), ("s", space), ("u", user), ("d", daysAgo), ("r", replyTo is { } r ? r : DBNull.Value));
+            return id;
+        }
+
+        async Task<Guid> ConversationAsync(params int[] messagesDaysAgo)
+        {
+            Guid id = Guid.CreateVersion7();
+            await api.ExecuteAsync(
+                "insert into community.conversation (id, tenant_id, org_id, conversation_kind, created_at) values (@i, @t, @o, 'staff_internal', now() - interval '800 days')",
+                ("i", id), ("t", t), ("o", org));
+            foreach (int days in messagesDaysAgo)
+            {
+                await api.ExecuteAsync(
+                    """
+                    insert into community.message (id, tenant_id, conversation_id, sender_user_id, body, state, sent_at)
+                    values (gen_random_uuid(), @t, @c, @u, 'A message', 'sent', now() - make_interval(days => @d))
+                    """, ("t", t), ("c", id), ("u", user), ("d", days));
+            }
+
+            return id;
+        }
+
+        async Task<Guid> PictureAsync()
+        {
+            Guid id = Guid.CreateVersion7();
+            await api.ExecuteAsync(
+                "insert into platform.media_object (id, tenant_id, object_key, content_type, byte_size, sha256) values (@i, @t, @k, 'image/png', 1, '\\x00')",
+                ("i", id), ("t", t), ("k", "retention/" + id.ToString("N")));
+            return id;
+        }
+
+        Task ReportAsync(string kind, Guid target, string state) => api.ExecuteAsync(
+            """
+            insert into community.report (id, tenant_id, target_kind, target_id, reason_code, state, resolved_at)
+            values (gen_random_uuid(), @t, @k, @g, 'harassment', @s, case when @s in ('actioned', 'dismissed') then now() end)
+            """, ("t", t), ("k", kind), ("g", target), ("s", state));
+
+        // A thread wholly past its two years goes, with its picture and screening; one with a newer
+        // reply, one reported, and a recent one stay. A picture a recent post uses stays.
+        Guid old = await PostAsync(800);
+        Guid oldReply = await PostAsync(790, old);
+        Guid revived = await PostAsync(800);
+        await PostAsync(10, revived);
+        Guid reported = await PostAsync(800);
+        Guid reportedReply = await PostAsync(790, reported);
+        await ReportAsync("post", reportedReply, "triaged");
+        Guid recent = await PostAsync(5);
+        Guid alone = await PictureAsync();
+        Guid shared = await PictureAsync();
+        await api.ExecuteAsync(
+            "insert into community.post_media (post_id, media_id, alt_text) values (@a, @p, 'A drawing'), (@b, @q, 'A photo'), (@c, @q, 'A photo')",
+            ("a", old), ("p", alone), ("b", oldReply), ("q", shared), ("c", recent));
+        await api.ExecuteAsync(
+            "insert into community.screening_result (id, tenant_id, target_kind, target_id, provider, decision) values (gen_random_uuid(), @t, 'post', @p, 'local', 'pass')",
+            ("t", t), ("p", old));
+
+        Guid quiet = await ConversationAsync(790, 780);
+        Guid active = await ConversationAsync(790, 5);
+        Guid escalated = await ConversationAsync(790);
+        Guid empty = await ConversationAsync();
+        await ReportAsync("message", await api.ScalarAsync<Guid>("select id from community.message where conversation_id = @c", ("c", escalated)), "escalated");
+
+        IReadOnlyDictionary<string, long> swept = await SweepAsync(t);
+        swept[DataClass.CommunityPost].ShouldBe(2);
+        swept[DataClass.Message].ShouldBe(2);
+        (await PostsAsync(space)).ShouldBe(5, "the revived and reported threads, two posts each, and the recent one stay");
+        (await api.ScalarAsync<long>("select count(*) from community.post where id in (@a, @b)", ("a", old), ("b", oldReply))).ShouldBe(0);
+        (await api.ScalarAsync<long>("select count(*) from community.screening_result where target_id = @p", ("p", old))).ShouldBe(0);
+        (await api.ScalarAsync<long>("select count(*) from platform.media_object where id = @a", ("a", alone))).ShouldBe(0, "its only post went");
+        (await api.ScalarAsync<long>("select count(*) from platform.media_object where id = @a", ("a", shared))).ShouldBe(1, "a recent post still shows it");
+        (await api.ScalarAsync<string>("select actor_kind from platform.audit_event where action = 'media.removed' and @a = any(subject_ids)", ("a", alone)))
+            .ShouldBe("job");
+        (await ConversationsAsync(quiet, active, escalated, empty)).ShouldBe([active, escalated]);
+        (await api.ScalarAsync<long>("select count(*) from community.message where conversation_id = @c", ("c", quiet))).ShouldBe(0);
+
+        // The report closed, the next night's sweep takes the thread.
+        await api.ExecuteAsync("update community.report set state = 'dismissed', resolved_at = now() where target_id = @r", ("r", reportedReply));
+        (await SweepAsync(t))[DataClass.CommunityPost].ShouldBe(2);
+        (await PostsAsync(space)).ShouldBe(3);
+        (await api.ScalarAsync<long>("select count(*) from community.report where target_id = @r", ("r", reportedReply))).ShouldBe(1, "the report stays as the record");
+    }
+
+    private Task<long> PostsAsync(Guid space) =>
+        api.ScalarAsync<long>("select count(*) from community.post where space_id = @s", ("s", space));
+
+    private async Task<Guid[]> ConversationsAsync(params Guid[] ids)
+    {
+        string left = await api.ScalarAsync<string>(
+            "select coalesce(string_agg(id::text, ','), '') from community.conversation where id = any(@i)", ("i", ids));
+        return [.. ids.Where(i => left.Contains(i.ToString(), StringComparison.Ordinal))];
+    }
+
     private async Task<Guid> NewTenantAsync()
     {
         Guid id = UuidV7.NewId();
@@ -191,11 +309,19 @@ public sealed class RetentionApiTests(ApiFixture api)
         services.AddScoped<IAuditWriter>(sp => sp.GetRequiredService<AuditTrail>());
         services.AddRetentionPruner<SearchLogPruner>();
         services.AddRetentionPruner<DeliveryPruner>();
+        services.AddBrightTimeDbContext<CommunityDbContext>(jobs, CommunityDbContext.SchemaName, CommunityDbContext.MigrationsHistoryTable);
+        services.AddSingleton<IVirusScanner, TestPatternScanner>();
+        services.AddScoped<IObjectStore, DatabaseObjectStore>();
+        services.AddScoped<IMediaLibrary, MediaLibrary>();
+        services.AddRetentionPruner<PostPruner>();
+        services.AddRetentionPruner<MessagePruner>();
         services.AddScoped<RetentionSweepHandler>();
 
         await using ServiceProvider worker = services.BuildServiceProvider();
         await using AsyncServiceScope scope = worker.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(new TenantId(tenant), TimeZoneInfo.Utc, Locale.English);
+        TenantContext context = scope.ServiceProvider.GetRequiredService<TenantContext>();
+        context.SetTenant(new TenantId(tenant), TimeZoneInfo.Utc, Locale.English);
+        context.SetActor(UserId.None, ActorKind.Job);
         return await scope.ServiceProvider.GetRequiredService<RetentionSweepHandler>().SweepAsync(bookNext: true, Ct);
     }
 }

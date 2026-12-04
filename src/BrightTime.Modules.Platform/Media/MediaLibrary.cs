@@ -348,13 +348,18 @@ public sealed partial class MediaLibrary(
         {
             return await RemoveAsync(mediaId, actor, cancellationToken).ConfigureAwait(false);
         }
-        catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.ForeignKeyViolation })
+        catch (DbUpdateException e) when (StillInUse(e))
         {
             // Still in use: forget the removal, or the next save on this context would try it again.
+            // A link declared ON DELETE RESTRICT (a post's or message's pictures) refuses with
+            // restrict_violation, not foreign_key_violation (D177).
             db.ChangeTracker.Clear();
             return false;
         }
     }
+
+    private static bool StillInUse(DbUpdateException e) =>
+        e.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.ForeignKeyViolation or Npgsql.PostgresErrorCodes.RestrictViolation };
 
     public Task<bool> RemoveAsync(Guid mediaId, UserId actor, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync(async ct =>
@@ -378,7 +383,8 @@ public sealed partial class MediaLibrary(
             await audit.RecordInTransactionAsync(db, new AuditAccess
             {
                 Action = "media.removed",
-                ActorId = actor,
+                // No one (a retention sweep, D177): the job is the actor, as the context says.
+                ActorId = actor.IsNone ? null : actor,
                 SubjectKind = "media",
                 SubjectIds = [mediaId],
             }, ct).ConfigureAwait(false);

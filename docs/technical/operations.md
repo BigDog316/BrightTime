@@ -192,7 +192,10 @@ points at is emptied of its answers, eligibility, score and note rather than del
 counts (`retention.pruned`). Once a day it also
 forgets dispatched outbox messages and finished jobs past `Retention:OutboxDays` and
 `Retention:JobDays` (30 each), and ledger records past `Privacy:ErasureLedgerDays`. Messages never
-dispatched and dead jobs are kept: they're what someone has to look at.
+dispatched and dead jobs are kept: they're what someone has to look at. The audit log isn't in
+the nightly sweep: its months are every tenant's, so the daily partition upkeep drops a month once
+it's past every tenant's audit period, and logs each one it drops (event 5104, D182). A tenant set
+to keep its audit, or with no audit period, keeps every month for everyone.
 
 ## Keys
 
@@ -533,9 +536,9 @@ the inbox and push only.
 
 ## Not yet in place
 
-- Retention (Q4) for people's records: the audit log has its period in each tenant's policy,
-  but nothing deletes it yet (D176). Posts and messages (D177), attendance (D178), applications
-  (D179), survey responses (D180) and media (D181) are deleted on time. Households aren't in a
+- Retention (Q4) for people's records: posts and messages (D177), attendance (D178),
+  applications (D179), survey responses (D180), media (D181) and the audit log (D182) are
+  deleted on time. Households aren't in a
   retention class. Deletion versus audit (Q5) is answered and built (D164), and so is erasing again
   after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports

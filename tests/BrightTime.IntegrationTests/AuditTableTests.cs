@@ -132,7 +132,7 @@ public sealed class AuditTableTests(DatabaseFixture database)
         await using NpgsqlDataSource source = NpgsqlDataSource.Create(Cs);
         using AuditPartitionMaintenance maintenance = new(source, NullLogger<AuditPartitionMaintenance>.Instance);
 
-        (await maintenance.RunOnceAsync(Ct)).ShouldBe(0);
+        (await maintenance.RunOnceAsync(Ct)).StrayRows.ShouldBe(0);
 
         await using NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct);
         string last = "audit_event_" + DateTime.UtcNow.AddMonths(AuditPartitionMaintenance.MonthsAhead - 1)
@@ -140,6 +140,82 @@ public sealed class AuditTableTests(DatabaseFixture database)
         (await Sql.ScalarAsync<long>(connection, null,
             "select count(*) from pg_class where relname = @n and relnamespace = 'platform'::regnamespace", [("n", last)]))
             .ShouldBe(1, $"{last} exists a quarter ahead");
+    }
+
+    [Fact]
+    public async Task A_month_is_dropped_whole_once_past_every_tenants_audit_period()
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        Guid tenant = await TenantAsync("audit-expiry");
+        await using NpgsqlConnection owner = await Sql.OpenAsync(Cs, Ct);
+        string[] months = ["201801", "202001"];
+        try
+        {
+            // Two old months, made and sealed as the upkeep makes them, a row in each.
+            foreach (string month in months)
+            {
+                DateTime from = DateTime.ParseExact(month, "yyyyMM", System.Globalization.CultureInfo.InvariantCulture);
+                await Sql.ExecAsync(owner, null,
+                    $"""
+                     create table platform.audit_event_{month} partition of platform.audit_event
+                       for values from ('{from:yyyy-MM-dd}') to ('{from.AddMonths(1):yyyy-MM-dd}');
+                     alter table platform.audit_event_{month} enable row level security;
+                     alter table platform.audit_event_{month} force row level security;
+                     select platform.seal_audit_partition('audit_event_{month}');
+                     """, []);
+                await Sql.ExecAsync(owner, null,
+                    "insert into platform.audit_event (id, tenant_id, occurred_at, actor_kind, action) values (@id, @t, @at, 'job', 'test.expiry')",
+                    [("id", Guid.CreateVersion7()), ("t", tenant), ("at", new DateTimeOffset(from.AddDays(14), TimeSpan.Zero))]);
+            }
+
+            // As a role, in a transaction the helper rolls back: what it dropped.
+            Task<string[]> ExpireAsync(string role) => Sql.AsRoleAsync(Cs, role, tenant, null, async (c, t) =>
+            {
+                List<string> dropped = [];
+                await using NpgsqlCommand command = new("select platform.drop_expired_audit_partitions()", c, t);
+                await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(Ct);
+                while (await reader.ReadAsync(Ct))
+                {
+                    dropped.Add(reader.GetString(0));
+                }
+
+                return dropped.ToArray();
+            }, Ct);
+            async Task SetAsync(string action, int days) => await Sql.ExecAsync(owner, null,
+                "update platform.retention_policy set action = @a, retain_days = @d where tenant_id = @t and data_class = 'audit'",
+                [("a", action), ("d", days), ("t", tenant)]);
+            async Task<long> MonthsLeftAsync() => await Sql.ScalarAsync<long>(owner, null,
+                "select count(*) from pg_class where relnamespace = 'platform'::regnamespace and relname = any(@n)",
+                [("n", months.Select(m => "audit_event_" + m).ToArray())]);
+
+            (await Should.ThrowAsync<PostgresException>(() => ExpireAsync("brighttime_app"))).SqlState.ShouldBe("42501");
+
+            // One county keeping its audit another way keeps every month; so does one keeping it longer.
+            await SetAsync("archive", 2557);
+            (await ExpireAsync("brighttime_jobs")).ShouldBeEmpty();
+            await SetAsync("delete", 3650);
+            (await ExpireAsync("brighttime_jobs")).ShouldBeEmpty();
+            (await MonthsLeftAsync()).ShouldBe(2);
+
+            // Every county at seven years: January 2018 is past it, January 2020 isn't yet. The
+            // worker's login may drop it; the daily upkeep does.
+            await SetAsync("delete", 2557);
+            (await ExpireAsync("brighttime_jobs")).ShouldBe(["audit_event_201801"]);
+            await using NpgsqlDataSource source = NpgsqlDataSource.Create(Cs);
+            using AuditPartitionMaintenance maintenance = new(source, NullLogger<AuditPartitionMaintenance>.Instance);
+            (await maintenance.RunOnceAsync(Ct)).Dropped.ShouldBe(["audit_event_201801"]);
+            (await MonthsLeftAsync()).ShouldBe(1);
+            (await Sql.ScalarAsync<long>(owner, null, "select count(*) from platform.audit_event where tenant_id = @t", [("t", tenant)]))
+                .ShouldBe(1, "January 2020's row stays");
+            (await maintenance.RunOnceAsync(Ct)).Dropped.ShouldBeEmpty("nothing else is past it");
+        }
+        finally
+        {
+            foreach (string month in months)
+            {
+                await Sql.ExecAsync(owner, null, $"drop table if exists platform.audit_event_{month}", []);
+            }
+        }
     }
 
     [Fact]

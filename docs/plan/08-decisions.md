@@ -8587,6 +8587,49 @@ post lets go of them, they wait from that night. Another county's sweep touches 
 second test checks every column pointing at media has an index. The whole suite, 1768 tests,
 passed here.
 
+### D182 — Retention for the audit log: whole months, once past every tenant's period (**proposed**)
+
+The audit log is 7 years (`audit`, 2,557 days), the last data class with a period and nothing
+deleting it. It is one table, `platform.audit_event`, in monthly partitions every tenant shares,
+append-only by trigger and by grant, each partition sealed as it's made. Sam chose on
+2026-12-04:
+- **whole months**: a month's partition goes once it's past every tenant's audit period. The
+  longest period wins, and a tenant with no audit period, or one set to anonymise or archive,
+  keeps every month. No row is ever updated or deleted, so the log stays append-only;
+- **dropped**, not detached for later: gone, as Q4 intends, and the operator's backups hold it
+  for `Privacy:BackupRetentionDays` (14) as they hold everything else.
+
+**The function** (`platform.drop_expired_audit_partitions()`, migration
+`0004-audit-partition-expiry`). It reads every tenant's audit policy, takes the latest moment
+all of them allow, and drops each partition whose range ends by then, oldest first, reading the
+range from the partition's own bound rather than its name. The default partition has no month
+and is never dropped. It's a security definer like the other partition functions, so it reads
+every tenant's policy and drops what the owner made, and only the jobs role may call it.
+Dropping a partition locks the whole log for a moment, so it gives up after 5 seconds' wait
+(`lock_timeout`) rather than hold every write up behind a long read, and tries again the next
+day.
+
+**The worker** calls it in the daily partition upkeep (`AuditPartitionMaintenance`), after making
+the months ahead. It logs each partition dropped as a warning (event 5104), and returns them
+with the stray-row count (`AuditUpkeep`). The per-tenant nightly sweep has no audit pruner: the
+months aren't any one tenant's.
+
+**Known gaps.**
+- **A county with a shorter period keeps the longest one any county has**, and a county that
+  keeps its audit keeps everyone's, as chosen.
+- **A month goes when its last day is past the period**, so a row is kept up to a month longer.
+- **Rows in the default partition never go.** They're already an alarm (a month arrived before
+  its partition) for someone to move.
+- **Dropping a month isn't itself in the audit log**: an entry needs a tenant, and the months
+  are everyone's. The worker's log says so instead.
+- **A long read on the log** can make the drop wait a day, then another.
+
+Tests (`AuditTableTests`): two old months made and sealed as the upkeep makes them, with a row
+each. The app's login can't call the function; with one county keeping its audit another way,
+or one keeping it 10 years, nothing goes; with every county at 7 years, the worker's login
+would drop January 2018 and the daily upkeep does, keeping January 2020 and its row, and a
+second run drops nothing. The whole suite, 1769 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

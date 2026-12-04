@@ -325,7 +325,10 @@ result: an honest caller should be told why.
   where required, and detail.
 - It is partitioned by month. The worker creates partitions months ahead
   (`AuditPartitionMaintenance`), and each is sealed as it is created
-  (`platform.seal_audit_partition`), so nothing can update or delete a row.
+  (`platform.seal_audit_partition`), so nothing can update or delete a row. A month goes whole,
+  its partition dropped, once it's past every tenant's audit period
+  (`platform.drop_expired_audit_partitions`, D182); a tenant that keeps its audit keeps every
+  month.
 - One way through (Q5, D164): when an account is deleted, the worker's
   `platform.pseudonymise_audit(person)` (security definer, `brighttime_jobs` only) replaces the
   person's id, as actor, subject or in the detail, with one new random id kept nowhere, in the
@@ -383,7 +386,8 @@ result: an honest caller should be told why.
   change, held while open or enrolled; one a signed waiver points at loses its answers,
   eligibility, score and note instead), and survey responses (D180: a survey's together, with
   their answers and barriers, once it's over), and media (D181: with its bytes, two years
-  after nothing pointed at it). The audit log has its period but no pruning yet. Deletion on request is built (D164), with the
+  after nothing pointed at it), and the audit log (D182: a whole month, once past every
+  tenant's period). Deletion on request is built (D164), with the
   audit log kept and the person's id pseudonymised (Q5).
 - **Barrier reports** (D169) keep an email address left for a reply until the report is
   closed. A request about one's data (D163) works by account, so it doesn't find one.

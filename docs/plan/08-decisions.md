@@ -7917,7 +7917,7 @@ Tests:
     without tags, `$1`, nested comments; unclosed quotes, bodies and comments, and
     `begin atomic`, refused.
 
-### D172 — Tenant provisioning: a tool that makes a county from one file and invites its first organisers (**proposed**)
+### D172 — Tenant provisioning: a tool that makes a county from one file and invites its first organisers (**accepted 2026-12-03**)
 
 Bringing a county on meant writing its rows by hand, as `SeedWriter` writes Kettle's
 (runbooks.md §4): the tenant, its domains and languages, its geography, the taxonomy, every role

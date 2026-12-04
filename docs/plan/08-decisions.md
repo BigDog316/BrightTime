@@ -8259,7 +8259,7 @@ returns that value after three reads; one that runs out says "Waited 0.2 s for m
 the last read was 7.", and `SomethingAsync`'s message ends "for a name; the last read was null.".
 The whole suite passed here.
 
-### D176 — Retention: Q4's periods for every tenant, and the nightly sweep that keeps to them (**proposed**)
+### D176 — Retention: Q4's periods for every tenant, and the nightly sweep that keeps to them (**accepted 2026-12-04**)
 
 Q4 asked for retention periods. `platform.retention_policy` had been in the schema since the start,
 but nothing wrote it or read it, and nothing was ever deleted for age: the outbox and the job

@@ -8349,7 +8349,7 @@ Tests:
 - `MigrationTests` holds the migration to `db/schema`; `TenantIsolationMatrixTests` checks the
   policy rows. The whole suite, 1762 tests, passed here.
 
-### D177 — Retention for posts and messages: whole threads and conversations, held while reported (**proposed**)
+### D177 — Retention for posts and messages: whole threads and conversations, held while reported (**accepted 2026-12-04**)
 
 D176 gave every tenant its periods but deleted none of what people wrote. Posts and messages are
 2 years (`community_post`, `message`). Sam chose on 2026-12-04:

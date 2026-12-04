@@ -1,16 +1,19 @@
 using System.Text.Json;
+using BrightTime.Abstractions.Geocoding;
 using BrightTime.Hosting.Tenancy;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Directory.Contracts;
 using BrightTime.Modules.Enrollment.Eligibility;
 using BrightTime.Modules.Enrollment.Forms;
 using BrightTime.Modules.Opportunities.Contracts;
+using BrightTime.Modules.Opportunities.Search;
 using BrightTime.Modules.Platform.Clients;
 using BrightTime.Modules.Platform.Contracts;
 using BrightTime.Modules.Platform.Tenancy;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Paging;
 using BrightTime.SharedKernel.Primitives;
+using BrightTime.SharedKernel.Text;
 using Microsoft.Net.Http.Headers;
 
 namespace BrightTime.Api.Public;
@@ -67,7 +70,7 @@ public static class PublicEndpoints
 
     private static async Task<IResult> SearchAsync(
         HttpRequest request, ITenantContext tenant, IListingFinder finder, IGeographyQueries geography,
-        IOrganisationProfiles organisations, CancellationToken ct)
+        IOrganisationProfiles organisations, IGeocoder geocoder, CancellationToken ct)
     {
         Dictionary<string, string[]> values = request.Query.ToDictionary(q => q.Key, q => q.Value.Where(v => v is not null).Select(v => v!).ToArray(), StringComparer.Ordinal);
 
@@ -84,9 +87,28 @@ public static class PublicEndpoints
             return ApiProblems.Validation(parsed.Errors);
         }
 
-        FinderPage page = await finder.SearchAsync(parsed.Query, ct).ConfigureAwait(false);
+        // Geocoded here and forgotten with the request (D8, D183): only the point goes on.
+        SearchQuery query = parsed.Query;
+        List<Phrase> notices = [.. parsed.Notices];
+        NearAddressResult near = await NearAddress.ResolveAsync(parsed.NearAddress, geocoder, geography, ct).ConfigureAwait(false);
+        switch (near.Outcome)
+        {
+            case NearAddressOutcome.Found:
+                query = query with { Origin = near.Origin, Radius = parsed.Radius };
+                break;
+            case NearAddressOutcome.NotFound:
+                return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+                {
+                    [NearAddress.Key] = ["Not found in the county closely enough: give a street, and its number if it has one."],
+                });
+            case NearAddressOutcome.Unavailable:
+                notices.Add(Phrase.Of("finder.notice.address_unavailable"));
+                break;
+        }
+
+        FinderPage page = await finder.SearchAsync(query, ct).ConfigureAwait(false);
         IReadOnlyList<ListingSummaryResponse> items = await SummariesAsync(page.Items, organisations, ct).ConfigureAwait(false);
-        return Results.Ok(new PageResponse<ListingSummaryResponse>(items, page.NextCursor, [.. parsed.Notices.Select(PhraseResponse.From)]));
+        return Results.Ok(new PageResponse<ListingSummaryResponse>(items, page.NextCursor, [.. notices.Select(PhraseResponse.From)]));
     }
 
     /// <summary>The form a published listing's registration asks for (D45), in the request's language.</summary>

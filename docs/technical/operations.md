@@ -16,6 +16,7 @@ how to bring a new tenant on are in [runbooks.md](runbooks.md).
 - [Push notifications](#push-notifications)
 - [Mail](#mail)
 - [Badges](#badges)
+- [Geocoding](#geocoding)
 - [Not yet in place](#not-yet-in-place)
 
 ## The local stack
@@ -33,7 +34,7 @@ docker compose -f deploy/compose.yml up --build
 | `web`, `api`, `jobs` | The three hosts, in Development | through nginx |
 | `nginx` | Routes `/api/` to the API and the rest to Web, with the security headers | `http://kettle.localhost:8000` |
 | `mailpit` | Catches all mail | `http://localhost:8025` |
-| `nominatim` | Self-hosted geocoding, behind the `geocoding` profile and not started by default (Q7) | `127.0.0.1:8080` |
+| `nominatim` | Self-hosted geocoding (D183), behind the `geocoding` profile and not started by default; see [Geocoding](#geocoding) | `127.0.0.1:8080` |
 
 - Browse `http://kettle.localhost:8000`. Plain `localhost` is a 404, because the tenant comes from
   the host name.
@@ -534,6 +535,30 @@ the inbox and push only.
   exported CLR through its CLR 2.0 validator, and the OB 2.0 hosted assertions through an OB 2.0
   validator. This can't run in CI.
 
+## Geocoding
+
+Sites are found on the map, and families search near an address, through the county's own
+Nominatim (Q7, D183). A family's typed address must not reach a third party (D8), so don't point
+this at a hosted geocoder.
+1. Run Nominatim with the state's extract. Locally that's the `nominatim` service, behind the
+   `geocoding` profile: its first import is long and needs a lot of disk. Kettle County is
+   fictional, so its addresses aren't found; a real county's are.
+2. Set `Geocoding:Nominatim:BaseUrl` in Web, the Api and the worker (compose passes
+   `BRIGHTTIME_GEOCODER_URL` through, for example `http://nominatim:8080`).
+   `Geocoding:Nominatim:Timeout` bounds each call (3 seconds unless set): a family's search waits
+   on it.
+3. Restart the worker. On start it books a placement for every site still at its neighbourhood's
+   centre. After that, saving a site books its own.
+4. Don't turn on Nominatim's query log (`NOMINATIM_LOG_DB` or `NOMINATIM_LOG_FILE`): it would
+   keep the addresses families type. A proxy in front of the hosts must log no query strings,
+   as `deploy/nginx/dev.conf` does.
+
+Without a base address, sites stay at their neighbourhoods' centres and the finder says address
+search isn't available. A site whose address isn't found, or is found outside the neighbourhood
+its organisation chose (event 4352, a warning), stays at that neighbourhood's centre, and the
+organisation's sites list says so. A geocoder that can't answer fails the placement job, which
+retries with backoff.
+
 ## Not yet in place
 
 - Retention (Q4) for people's records: posts and messages (D177), attendance (D178),
@@ -543,7 +568,8 @@ the inbox and push only.
   after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.
-- Geocoding (Q7): new sites sit at their neighbourhood's centre.
+- Searching near a school (`nearSchool`), and the app's own address field and geocode proxy
+  (D183): the app searches near a neighbourhood.
 - SMS (Q9).
 - A permission a release adds for existing tenants' roles, such as `incident.manage` (D165),
   goes in a data migration (D171); none is needed until a tenant exists outside development. A

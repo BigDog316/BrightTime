@@ -1,5 +1,6 @@
 using BrightTime.Modules.Platform.Contracts;
 using BrightTime.Modules.Platform.Domain;
+using BrightTime.SharedKernel.Geo;
 using Microsoft.EntityFrameworkCore;
 
 namespace BrightTime.Modules.Platform.Persistence;
@@ -142,6 +143,24 @@ public sealed class PlatformQueries(PlatformDbContext db) : ITaxonomyQueries, IG
                 .ToListAsync(ct).ConfigureAwait(false);
             return found.Count == 0 ? null : found[0];
         }, cancellationToken);
+
+    public Task<GeoBox?> GetExtentAsync(CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<GeoBox?>(async ct =>
+        {
+            // Every current area of any kind, the county's own outline among them when it has one.
+            List<Extent> found = await db.Database.SqlQuery<Extent>(
+                    $"""
+                     select st_xmin(e) as "West", st_ymin(e) as "South", st_xmax(e) as "East", st_ymax(e) as "North"
+                       from (select st_extent(n.boundary::geometry)::geometry as e
+                               from platform.neighbourhood n
+                              where n.boundary is not null and (n.effective_to is null or n.effective_to >= current_date)) x
+                      where e is not null
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false);
+            return found is [{ } box] ? new GeoBox(box.West, box.South, box.East, box.North) : null;
+        }, cancellationToken);
+
+    internal sealed record Extent(double West, double South, double East, double North);
 
     public Task<IReadOnlyList<SchoolDistrictEntry>> GetSchoolDistrictsAsync(CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<IReadOnlyList<SchoolDistrictEntry>>(async ct =>

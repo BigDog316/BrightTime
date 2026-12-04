@@ -11,18 +11,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BrightTime.Modules.Directory.Provider;
 
-/// <summary>A site in an organisation's list.</summary>
-public sealed record SiteRow(Guid Id, string Name, string? AddressLine1, string? Locality, Guid? NeighbourhoodId, bool IsAddressPublic, bool IsActive);
+/// <summary>A site in an organisation's list. <c>AtNeighbourhoodCentre</c>: its address isn't found yet, or couldn't be (D183).</summary>
+public sealed record SiteRow(
+    Guid Id, string Name, string? AddressLine1, string? Locality, Guid? NeighbourhoodId, bool IsAddressPublic, bool IsActive, bool AtNeighbourhoodCentre);
 
 /// <summary>
 /// An organisation's sites, edited by its own staff. Every change is audited in its own
 /// transaction (D19).
 /// </summary>
 /// <remarks>
-/// A site is placed at its neighbourhood's centre with <c>locality</c> accuracy until a geocoder
-/// exists (Q7). Deactivating keeps the row, so listings and history still name it. An edit or a
-/// change of open state publishes <see cref="SiteChanged"/> in the same transaction, so the
-/// listings at the site are re-projected with its new place, or without it.
+/// A new site, or one whose address or neighbourhood changed, is placed at its neighbourhood's
+/// centre with <c>locality</c> accuracy, and <see cref="SitePlacement"/> is booked to find its
+/// address (D183); an edit that leaves the address alone keeps the place it has. Deactivating
+/// keeps the row, so listings and history still name it. An edit or a change of open state
+/// publishes <see cref="SiteChanged"/> in the same transaction, so the listings at the site are
+/// re-projected with its new place, or without it.
 /// </remarks>
 public sealed class SiteEditor(DirectoryDbContext db, ITenantContext tenant, IClock clock, IAuditWriter audit)
 {
@@ -31,7 +34,8 @@ public sealed class SiteEditor(DirectoryDbContext db, ITenantContext tenant, ICl
             await db.Sites.AsNoTracking()
                 .Where(s => s.OrgId == organisation)
                 .OrderByDescending(s => s.IsActive).ThenBy(s => s.Name)
-                .Select(s => new SiteRow(s.Id, s.Name, s.AddressLine1, s.Locality, s.NeighbourhoodId, s.IsAddressPublic, s.IsActive))
+                .Select(s => new SiteRow(s.Id, s.Name, s.AddressLine1, s.Locality, s.NeighbourhoodId, s.IsAddressPublic, s.IsActive,
+                    s.GeocodeAccuracy == GeocodeAccuracyValues.Locality))
                 .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
 
     /// <summary>The site as a form, or null when it is not this organisation's.</summary>
@@ -88,7 +92,13 @@ public sealed class SiteEditor(DirectoryDbContext db, ITenantContext tenant, ICl
                 }
 
                 entity = existing;
-                Apply(entity, form, location);
+                string before = AddressKey(entity);
+                Apply(entity, form);
+                if (entity.Location is null || AddressKey(entity) != before)
+                {
+                    Place(entity, location);
+                }
+
                 entity.UpdatedAt = clock.UtcNow;
                 await db.SiteHours.Where(h => h.SiteId == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             }
@@ -108,6 +118,8 @@ public sealed class SiteEditor(DirectoryDbContext db, ITenantContext tenant, ICl
             {
                 await PublishChangedAsync(entity, ct).ConfigureAwait(false);
             }
+
+            await SitePlacement.BookIfNeededAsync(db, entity, ct).ConfigureAwait(false);
 
             await audit.RecordInTransactionAsync(db, new AuditAccess
             {
@@ -157,11 +169,24 @@ public sealed class SiteEditor(DirectoryDbContext db, ITenantContext tenant, ICl
     internal static Site NewSite(Guid organisation, Guid tenantId, SiteForm form, Coordinate location)
     {
         Site site = new() { Id = UuidV7.NewId(), TenantId = tenantId, OrgId = organisation, Name = form.Name.Trim() };
-        Apply(site, form, location);
+        Apply(site, form);
+        Place(site, location);
         return site;
     }
 
-    private static void Apply(Site s, SiteForm f, Coordinate location)
+    /// <summary>What finding the site depends on: its street, town, ZIP and neighbourhood, in any case and spacing.</summary>
+    internal static string AddressKey(Site s) =>
+        string.Join('|', new[] { s.AddressLine1, s.Locality, s.PostalCode, s.NeighbourhoodId?.ToString("N") }
+            .Select(p => string.Join(' ', (p ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToUpperInvariant()));
+
+    /// <summary>At its neighbourhood's centre, until its address is found.</summary>
+    private static void Place(Site s, Coordinate location)
+    {
+        s.Location = OrganisationApplications.PointAt(location);
+        s.GeocodeAccuracy = GeocodeAccuracyValues.Locality;
+    }
+
+    private static void Apply(Site s, SiteForm f)
     {
         s.Name = f.Name.Trim();
         s.AddressLine1 = ProviderForms.Blank(f.AddressLine1);
@@ -178,7 +203,5 @@ public sealed class SiteEditor(DirectoryDbContext db, ITenantContext tenant, ICl
         s.HasAccessibleRestroom = ProviderForms.TriState(f.Restroom);
         s.HasElevator = ProviderForms.TriState(f.Elevator);
         s.HasQuietSpace = ProviderForms.TriState(f.QuietSpace);
-        s.Location = OrganisationApplications.PointAt(location);
-        s.GeocodeAccuracy = GeocodeAccuracyValues.Locality;
     }
 }

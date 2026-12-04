@@ -141,6 +141,11 @@ public static class JobsComposition
         services.AddBrightTimeEmail(configuration);
         services.AddJobHandler<ClearanceMailHandler>();
 
+        // A site's address found by the county's own geocoder (Q7, D183), off the organisation's form;
+        // without Geocoding:Nominatim:BaseUrl the sites stay at their neighbourhoods' centres.
+        BrightTime.Modules.Platform.Geocoding.GeocodingServices.AddGeocoding(services, configuration);
+        BrightTime.Modules.Directory.Provider.SitePlacementJobs.AddSitePlacementJobs(services);
+
         // An organiser's decision on a listing (D102), emailed to whoever sent it in and the
         // organisation's owners and admins; the title and note are read when it's sent.
         services.AddScoped<IListingDecisions, ListingDecisions>();

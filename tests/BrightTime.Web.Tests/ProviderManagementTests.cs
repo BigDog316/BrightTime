@@ -303,6 +303,48 @@ public sealed partial class ProviderManagementTests(ConsoleFixture db)
         (await db.ScalarAsync<bool>(
             "select st_dwithin(s.location, n.centroid, 1) from directory.site s join platform.neighbourhood n on n.id = s.neighbourhood_id where s.id = @s",
             ("s", site))).ShouldBeTrue();
+
+        // Its address is looked up off the form (D183), and the list says it's at the centre until then.
+        (await db.ScalarAsync<long>("select count(*) from platform.job where unique_key = @k and state = 'ready'",
+            ("k", Modules.Directory.Provider.SitePlacement.KeyFor(site)))).ShouldBe(1);
+        await owner.GetAsync($"/provider/orgs/{org.Id}/sites");
+        owner.Html.ShouldContain("at its neighbourhood&#x27;s centre on the map");
+    }
+
+    [Fact]
+    public async Task Editing_a_site_keeps_its_place_unless_its_address_changes()
+    {
+        RequireDatabase();
+        SeedOrganisation org = Org("hollis-bend-teen-farm");
+        SeedSite seeded = db.Data.Sites.First(s => s.OrgId == org.Id);
+        string path = $"/provider/orgs/{org.Id}/sites/{seeded.Id}";
+        string key = Modules.Directory.Provider.SitePlacement.KeyFor(seeded.Id);
+        using Browser owner = db.NewBrowser();
+        await owner.SignInAsync(Admin(org));
+        (string, string)[] Form(string street, string parking) =>
+        [
+            ("Name", seeded.Name), ("AddressLine1", street), ("Locality", seeded.Locality), ("PostalCode", seeded.PostalCode),
+            ("NeighbourhoodId", seeded.NeighbourhoodId.ToString()), ("IsAddressPublic", seeded.IsAddressPublic ? "true" : "false"),
+            ("ParkingNote", parking),
+        ];
+        Task<string> PlaceAsync() => db.ScalarAsync<string>(
+            "select geocode_accuracy || ' ' || st_astext(location) from directory.site where id = @s", ("s", seeded.Id));
+        Task<long> BookedAsync() => db.ScalarAsync<long>("select count(*) from platform.job where unique_key = @k and state = 'ready'", ("k", key));
+        string before = await PlaceAsync();
+        before.ShouldStartWith("manual ");
+
+        // The same address, spaced and cased differently, with a parking note: the place stays.
+        await owner.GetAsync(path);
+        (await owner.PostAsync(path, "site", Form("  " + seeded.AddressLine1.ToUpperInvariant() + " ", "Behind the gym"))).StatusCode
+            .ShouldBe(HttpStatusCode.Redirect, owner.Html);
+        (await PlaceAsync()).ShouldBe(before);
+        (await BookedAsync()).ShouldBe(0);
+
+        // A new street: back to the neighbourhood's centre until the new address is found.
+        await owner.GetAsync(path);
+        (await owner.PostAsync(path, "site", Form("1 Moved Street", "Behind the gym"))).StatusCode.ShouldBe(HttpStatusCode.Redirect, owner.Html);
+        (await PlaceAsync()).ShouldStartWith("locality ");
+        (await BookedAsync()).ShouldBe(1);
     }
 
     [Fact]

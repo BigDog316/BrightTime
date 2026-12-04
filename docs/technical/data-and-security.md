@@ -110,7 +110,11 @@ them:
   - Attendance corrections supersede the old record rather than replace it.
 - **The last seat goes to exactly one applicant.** Seats are taken under a `FOR UPDATE` lock on the
   seat pool (D48).
-- **No youth home address or coordinates** anywhere in the schema.
+- **No youth home address or coordinates** anywhere in the schema. An address a family types to
+  search near is geocoded inside the request, by the county's own Nominatim, and only the point
+  goes on, as the search's origin (D8, D183). The geocoder's HTTP client has no loggers, its
+  errors never carry the address, calendar feeds refuse one, and the deployment's nginx logs no
+  query strings.
 - **Clearances are status and expiry only**, never a background-check report.
 - **No cardholder data.** Payment rows hold the gateway's ids and statuses.
 - **Keys follow the module order.** A cross-schema foreign key goes to one of plan/01's nine shared

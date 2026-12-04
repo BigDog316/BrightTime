@@ -105,6 +105,8 @@ public static class ApiComposition
         services.AddScoped<PlatformQueries>();
         services.AddScoped<ITaxonomyQueries>(sp => sp.GetRequiredService<PlatformQueries>());
         services.AddScoped<IGeographyQueries>(sp => sp.GetRequiredService<PlatformQueries>());
+        // nearAddress (D183): geocoded in the request by the county's own geocoder, or not at all.
+        BrightTime.Modules.Platform.Geocoding.GeocodingServices.AddGeocoding(services, configuration);
         services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<PlatformQueries>());
 
         // The county's clearance rules (D99), which the gate on organisation-scoped checks asks.

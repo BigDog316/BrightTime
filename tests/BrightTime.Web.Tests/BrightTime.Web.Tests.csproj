@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="../BrightTime.SharedKernel.Tests/TestImages.cs" Link="TestImages.cs" />
+    <Compile Include="../BrightTime.Api.Tests/FakeGeocoder.cs" Link="FakeGeocoder.cs" />
   </ItemGroup>
 
 </Project>

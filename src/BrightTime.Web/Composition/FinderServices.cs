@@ -51,6 +51,10 @@ public static class FinderServices
             };
         });
 
+        // "Near an address" (D183): the county's own geocoder, or none, in which case the finder says
+        // address search isn't available and searches without it.
+        BrightTime.Modules.Platform.Geocoding.GeocodingServices.AddGeocoding(services, configuration);
+
         // The database exists only in SQL mode, so sample mode never opens a connection.
         FinderOptions bound = configuration.GetSection(FinderOptions.SectionName).Get<FinderOptions>() ?? new();
         if (bound.Mode == FinderMode.Sql)

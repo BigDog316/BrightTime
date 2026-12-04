@@ -46,6 +46,9 @@ public sealed class ApiFixture : IAsyncLifetime
     internal SeedData Data { get; private set; } = default!;
 
     /// <summary>The worker's login (a member of brighttime_jobs), for running a job as the jobs host would.</summary>
+    /// <summary>The API's geocoder (D183): it finds only what a test tells it to.</summary>
+    public BrightTime.TestDoubles.FakeGeocoder Geocoder { get; } = new();
+
     public string JobsConnection => new NpgsqlConnectionStringBuilder(Connection) { Username = "bt_api_jobs_login", Password = Password }.ConnectionString;
 
     public WebApplicationFactory<Program> Factory => _factory ?? throw new InvalidOperationException("No database.");
@@ -84,7 +87,11 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseSetting($"Auth:External:{SchoolKey}:Authority", SchoolIssuer);
             b.UseSetting($"Auth:External:{SchoolKey}:ClientId", "brighttime-test");
             b.UseSetting($"Auth:External:{SchoolKey}:School", "true");
-            b.ConfigureTestServices(s => s.AddSingleton<IEmailSender>(Mail));
+            b.ConfigureTestServices(s =>
+            {
+                s.AddSingleton<IEmailSender>(Mail);
+                s.AddSingleton<BrightTime.Abstractions.Geocoding.IGeocoder>(Geocoder);
+            });
         });
     }
 

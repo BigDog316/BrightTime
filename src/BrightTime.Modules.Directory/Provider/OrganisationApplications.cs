@@ -70,7 +70,8 @@ public sealed class OrganisationApplications(DirectoryDbContext db, ITenantConte
             // goes first, by itself, before the rows that reference it.
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
-            db.Sites.Add(SiteEditor.NewSite(orgId, tenant.TenantId.Value, site, siteLocation));
+            Site first = SiteEditor.NewSite(orgId, tenant.TenantId.Value, site, siteLocation);
+            db.Sites.Add(first);
 
             db.Memberships.Add(new OrgMembership
             {
@@ -95,6 +96,7 @@ public sealed class OrganisationApplications(DirectoryDbContext db, ITenantConte
             });
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await SitePlacement.BookIfNeededAsync(db, first, ct).ConfigureAwait(false);
 
             // Who typed the form is not known: the applicant's address may be anyone's. The row
             // names the organisation, and the account it was sent to only as a subject.

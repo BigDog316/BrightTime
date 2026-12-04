@@ -21,6 +21,10 @@ name: brighttime
 x-shared-keys: &shared-keys
   Security__Keys__development-data-key-1: bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtZGF0YS1rZXk=
   Security__Keys__data-protection: bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtcHJvdGVjdCE=
+  # The geocoder (Q7, D183), from BRIGHTTIME_GEOCODER_URL. While it's empty, sites stay at their
+  # neighbourhoods' centres and "near an address" says it isn't available. With the nominatim
+  # service below imported and running, set it to http://nominatim:8080.
+  Geocoding__Nominatim__BaseUrl: ${BRIGHTTIME_GEOCODER_URL:-}
 
 services:
   postgres:
@@ -101,8 +105,11 @@ services:
     volumes:
       - nominatim-data:/var/lib/postgresql/16/main
     shm_size: 1gb
-    # Not started by a plain `up`, and the initial import is long. Start it explicitly:
+    # Not started by a plain `up`, and the initial import is long. Start it explicitly, and point
+    # the hosts at it once the import is done:
     #   docker compose -f deploy/compose.yml --profile geocoding up nominatim
+    #   BRIGHTTIME_GEOCODER_URL=http://nominatim:8080 docker compose -f deploy/compose.yml --profile geocoding up -d
+    # Kettle County is fictional, so its own addresses aren't found; a real county's are.
     profiles: ["geocoding"]
 
   # No object storage: media bytes live in the database, in platform.media_blob (D103), so they

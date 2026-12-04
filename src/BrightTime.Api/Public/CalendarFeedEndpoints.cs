@@ -4,6 +4,7 @@ using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Localisation;
 using BrightTime.Modules.Opportunities.Contracts;
 using BrightTime.Modules.Opportunities.Details;
+using BrightTime.Modules.Opportunities.Search;
 using BrightTime.Modules.Platform.Clients;
 using BrightTime.Modules.Platform.Contracts;
 using BrightTime.SharedKernel.Time;
@@ -42,6 +43,15 @@ public static class CalendarFeedEndpoints
         if (parsed.Query is null)
         {
             return ApiProblems.Validation(parsed.Errors);
+        }
+
+        // A feed's address is fetched, again and again, by calendar services that keep what they fetch.
+        if (parsed.NearAddress is not null)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                [NearAddress.Key] = ["Not taken by a feed: calendar services keep the addresses they fetch (D183)."],
+            });
         }
 
         string name = text.Format("feed.name.search", ("site", SiteName(site, http)));

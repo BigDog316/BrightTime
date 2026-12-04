@@ -8630,6 +8630,76 @@ or one keeping it 10 years, nothing goes; with every county at 7 years, the work
 would drop January 2018 and the daily upkeep does, keeping January 2020 and its row, and a
 second run drops nothing. The whole suite, 1769 tests, passed here.
 
+### D183 — Geocoding: the county's own Nominatim, for sites and for "near an address" (**proposed**)
+
+Q7 left geocoding open, so a site made in the console sat at its neighbourhood's centre with
+`locality` accuracy, which distance search skips, and the finder had no "near an address".
+`IGeocoder` existed with no implementation; compose had a Nominatim service behind a profile.
+Sam chose on 2026-12-04:
+- **self-hosted Nominatim**, so no family's typed address reaches a third party (D8). The county
+  runs it, with a New York extract;
+- **sites and address search together**: a saved site is found by a background job, and the
+  finder and the public API take an address, geocoded in the request and kept nowhere.
+
+**The geocoder** (`NominatimGeocoder`, Platform). One `/search` per call, the best match only,
+inside the county's box (`IGeographyQueries.GetExtentAsync`, the extent of every current area).
+Accuracy comes from Nominatim's rank: 30 is an address or building (a building is `rooftop`, a
+house number on an interpolation line `interpolated`, anything else `parcel`), 26 and 27 a
+street, anything coarser a place, which distance never uses. `Geocoding:Nominatim:BaseUrl` turns
+it on and `Geocoding:Nominatim:Timeout` bounds each call (3 seconds). Its HTTP client has no
+loggers, because the default ones write each request's URL, and the URL holds the address. A
+failure says only that the geocoder couldn't answer (`GeocoderUnavailableException`), never the
+query, and is told apart from "not found". Without a base address the hosts get `NoGeocoder`.
+
+**Sites** (`SitePlacement`, Directory, job `directory.place_site`). Saving a new site, or one
+whose street, town, ZIP or neighbourhood changed, puts it at its neighbourhood's centre and books
+the job in the same transaction; an edit that leaves the address alone now keeps the place the
+site has (before, every edit moved it back to the centre, a seeded site's exact place included).
+The job sends street, town, state and ZIP, never the second line. A street or better moves the
+site, publishes `SiteChanged` so its listings are re-projected, and is audited as `site.placed`
+with the accuracy. A match outside the neighbourhood the organisation chose leaves the site at
+that neighbourhood's centre, since one of the two is wrong (event 4352). A geocoder that can't
+answer fails the job, which the runner retries; with none set up the job does nothing. When the
+worker starts with a geocoder, `SitePlacementScheduler` books every site still waiting, so the
+sites made before a geocoder existed, and any whose retries ran out, are found. The sites list
+says which are still at their neighbourhood's centre.
+
+**"Near an address"** (`NearAddress`, Opportunities). The website's search has an address field
+and a radius (1, 2, 5, 10 or 25 km, as each result's distance is given in km), and the public
+API takes `nearAddress` and `radiusM` (100 to 80,000 metres) on `/public/listings`. The address
+is geocoded in the request and only the point goes on, as the search's origin, as a signed-in
+person's neighbourhood centre does (D33). An address and a neighbourhood are one or the other,
+and a radius needs an address. Not found, or found only as a town, is a field error. A geocoder
+that can't answer leaves the search without the address and says so in a notice. Nothing keeps
+the address: there's no column, the finder logs no searches, the nginx config in `deploy/`
+already logs no query strings (a production proxy must do the same), ASP.NET's own request lines
+are below the hosts' log level, and the referrer policy sends other sites only the origin. A calendar feed refuses an address, and the website's feed link leaves it out, because
+calendar services fetch and keep feed addresses. Choosing a neighbourhood on the map drops the
+address. The address does stay in the family's own browser history, since the form is a plain
+GET so that it works without JavaScript and pages on.
+
+**Known gaps.**
+- **The county runs Nominatim**: a long first import for New York, a lot of disk, and
+  updates. Compose's service is behind the `geocoding` profile; `BRIGHTTIME_GEOCODER_URL` points
+  the hosts at it. Kettle County is fictional, so its addresses aren't found.
+- **The app** (`Ui.Shared`) has no address field yet, and the plan's `/api/v1/geocode` proxy
+  isn't built; the app searches near a neighbourhood as before.
+- **`nearSchool`** isn't built.
+- **Distances are in kilometres**, on the radius and on each result, in a county that thinks in
+  miles.
+- **A site at a county edge** whose point falls outside every neighbourhood's boundary stays at
+  its centre.
+- **No caching**: each search with an address is one call to Nominatim, which is the county's own.
+
+Tests: `NominatimGeocoderTests` (the request, accuracy from rank, matches outside the county,
+errors and timeouts that never carry the address, and no log line with it, which fails without
+the guard); `SitePlacementTests` (found in its neighbourhood, moved, told and audited; found
+elsewhere, as a town, or not at all, kept at the centre; a geocoder down fails for a retry; the
+worker books every waiting site once); `AddressSearchApiTests` and `AddressSearchPagesTests`
+(narrowed to the radius nearest first; not found; with a neighbourhood; a bad radius; a geocoder
+down; kept out of feeds); `ProviderManagementTests` (a new site booked and shown at its centre;
+an edit keeps its place unless its address changes). The whole suite, 1804 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming
@@ -8702,6 +8772,8 @@ Confirm, since it changes the deployment footprint.
 neighbourhood's centre with `geocode_accuracy = 'locality'`. It appears in neighbourhood and
 map results, but distance search skips it: locality accuracy is not used for distance, and
 the finder now enforces that. Seeded sites keep their exact places.
+*Answered 2026-12-04: self-hosted Nominatim. D183 builds it: sites are found by a background job,
+and the finder and the public API search near an address geocoded in the request and kept nowhere.*
 
 **Q8 — Content screening provider.** "Automated screening for personal
 information and abuse before posting" needs an implementation.

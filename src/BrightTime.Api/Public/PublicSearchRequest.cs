@@ -1,17 +1,27 @@
 using System.Globalization;
 using BrightTime.Modules.Opportunities.Contracts;
 using BrightTime.Modules.Opportunities.Search;
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Paging;
 using BrightTime.SharedKernel.Primitives;
 using BrightTime.SharedKernel.Text;
 
 namespace BrightTime.Api.Public;
 
-/// <summary>A search to run, or what is wrong with the request, keyed by parameter.</summary>
+/// <summary>
+/// A search to run, or what is wrong with the request, keyed by parameter. A search near an
+/// address carries the address and its radius here, for the endpoint to geocode (D183); the
+/// query has no origin until it has.
+/// </summary>
 public sealed record PublicSearchParse(
     SearchQuery? Query,
     IReadOnlyDictionary<string, string[]> Errors,
-    IReadOnlyList<Phrase> Notices);
+    IReadOnlyList<Phrase> Notices)
+{
+    public string? NearAddress { get; init; }
+
+    public Distance? Radius { get; init; }
+}
 
 /// <summary>
 /// Reads <c>GET /api/v1/public/listings</c>: the canonical filter vocabulary of docs/plan/05.
@@ -19,14 +29,16 @@ public sealed record PublicSearchParse(
 /// <remarks>
 /// <para>
 /// Supported: <c>q, kind[], category[], accommodation[], age, grade, from, to, free, maxCost,
-/// mealsProvided, transportProvided, dropIn, nearNeighbourhood, orgId, sort, cursor, limit</c>.
+/// mealsProvided, transportProvided, dropIn, nearNeighbourhood, nearAddress, radiusM, orgId, sort,
+/// cursor, limit</c>.
 /// Repeated values of <c>category</c> match any of them; repeated <c>accommodation</c> values
 /// must all be met. <c>maxCost</c> is whole dollars, as on the web.
 /// </para>
 /// <para>
 /// Not yet: <c>interest, language, dayOfWeek, modality</c> (the query has one any-of list,
-/// which <c>category</c> uses) and <c>nearAddress, nearSchool, radiusM</c> (geocoding is open
-/// question Q7). Unknown parameters are ignored, as the plan's additive versioning expects.
+/// which <c>category</c> uses) and <c>nearSchool</c>. Unknown parameters are ignored, as the plan's
+/// additive versioning expects. <c>nearAddress</c> and <c>nearNeighbourhood</c> are one or the
+/// other, and <c>radiusM</c> needs <c>nearAddress</c> (D183).
 /// </para>
 /// <para>
 /// Strict about values: a malformed number or date is an error, never coerced. Lenient about
@@ -120,6 +132,28 @@ public static partial class PublicSearchRequest
             }
         }
 
+        string? nearAddress = First(values, NearAddress.Key)?.Trim();
+        if (string.IsNullOrEmpty(nearAddress))
+        {
+            nearAddress = null;
+        }
+        else if (nearAddress.Length > NearAddress.MaxLength)
+        {
+            errors[NearAddress.Key] = [$"At most {NearAddress.MaxLength} characters."];
+        }
+        else if (values.ContainsKey("nearNeighbourhood"))
+        {
+            errors[NearAddress.Key] = ["Near an address or a neighbourhood, not both."];
+        }
+
+        Distance? radius = Whole(values, NearAddress.RadiusKey, Distance.MinSearchRadiusMetres, Distance.MaxSearchRadiusMetres, errors) is { } metres
+            ? new Distance(metres)
+            : null;
+        if (radius is not null && nearAddress is null)
+        {
+            errors[NearAddress.RadiusKey] = ["Needs nearAddress."];
+        }
+
         Guid? organisation = null;
         if (First(values, "orgId") is { Length: > 0 } orgText)
         {
@@ -192,7 +226,11 @@ public static partial class PublicSearchRequest
                 PageSize = new PageSize(limit),
             },
             errors,
-            notices);
+            notices)
+        {
+            NearAddress = nearAddress,
+            Radius = radius,
+        };
     }
 
     private static string? First(IReadOnlyDictionary<string, string[]> values, string key) =>

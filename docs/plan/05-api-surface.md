@@ -78,6 +78,13 @@ the logged query string.
   The rest of the list above waits on Q7 and on combining several any-of filters.
 - **Paging:** results come as `{ items, nextCursor, notices }`.
 
+*Added (2026-12-04, D183):* `nearAddress` and `radiusM` (100 to 80,000 metres), geocoded in the
+request by the county's own Nominatim and used only as the search's origin. `nearAddress` and
+`nearNeighbourhood` are one or the other, and `radiusM` needs `nearAddress`. An address not found
+in the county is a validation problem; a geocoder that can't answer leaves the search without it,
+with the notice `finder.notice.address_unavailable`. `listings.ics` refuses `nearAddress`.
+`nearSchool` is still to come.
+
 ---
 
 ## Identity & consent
@@ -663,6 +670,7 @@ person searched for or where they are.
 - **Settings and inbox:** `GET` and `PUT /me/notification-preferences` (choices by kind and
   channel, and one quiet window); `GET /me/notifications`; `POST /me/notifications/{id}/read`.
 - **Waiting:** sync and the tile and geocode proxies wait on offline attendance (M3) and Q7.
+  *Q7 is answered (D183): Nominatim, the county's own. The geocode proxy isn't built yet.*
 
 *Changed (2026-10-20, D35):* the inbox comes back in words (`title`, `body`), in the
 request's language, worded as the push was. The web serves `/.well-known/apple-app-site-association`

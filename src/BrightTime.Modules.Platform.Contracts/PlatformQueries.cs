@@ -1,3 +1,5 @@
+using BrightTime.SharedKernel.Geo;
+
 namespace BrightTime.Modules.Platform.Contracts;
 
 /// <summary>A taxonomy term as other modules see it: its vocabulary, its stable code, and a display name.</summary>
@@ -81,6 +83,9 @@ public interface IGeographyQueries
 
     /// <summary>The county's active schools, by name (D160).</summary>
     Task<IReadOnlyList<SchoolEntry>> GetSchoolsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The box around every current area the county has, or null with none: where an address may be found (D183).</summary>
+    Task<GeoBox?> GetExtentAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Sample data has no map: no neighbourhood shapes, no names beyond the listings' own.</summary>
@@ -106,6 +111,9 @@ public sealed class NoGeography : IGeographyQueries
 
     public Task<IReadOnlyList<SchoolEntry>> GetSchoolsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SchoolEntry>>([]);
+
+    public Task<GeoBox?> GetExtentAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<GeoBox?>(null);
 }
 
 /// <summary>Per-tenant switches (<c>platform.feature_flag</c>). An absent flag is off.</summary>

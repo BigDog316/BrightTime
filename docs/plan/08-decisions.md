@@ -8043,6 +8043,78 @@ Tests (`ProvisionTests`, on a database of their own built from `db/schema`):
   refused send is reported and audited as not sent;
 - a role that obeys row-level security is refused.
 
+### D173 — Re-erasing after a restore: a ledger of deletions kept off the host, and a command that books them again (**proposed**)
+
+Restoring a backup (D154) rolls the database back to a moment, and with it every deletion
+completed since (D164): the person is back, signed-in sessions aside. Runbooks §3 said to find
+those deletions with a query on `identity.subject_request`, but that table is rolled back too, so
+the query finds none of them. Sam chose on 2026-12-03:
+- **re-erasing after a restore**, built now rather than left to the runbook;
+- the record kept in **files beside the WAL archive**: a folder of append-only files that goes
+  off the host as the archive does;
+- the command **books the worker's job**: it puts each deletion back in progress and books the
+  existing erase job for now, so the second erasure is the first one's code.
+
+**The ledger** (`IErasureLedger`, Infrastructure/Privacy). A folder, `Privacy:ErasureLedger`, with
+one JSON file per completed deletion, named `<completed, UTC>-<request id>.json`:
+- It holds ids and a time, no names: the tenant, the request, the person, who asked, when it was
+  completed. A version number, 1.
+- The worker writes it after every module has erased its part and the audit log no longer names
+  the person, and **before** it marks the request completed. If writing fails, the job fails and
+  is tried again, so a request the database calls completed is always in the ledger. A deletion
+  already in the folder isn't written again.
+- Each file is written to a hidden `.…tmp` file opened write-through, flushed, then renamed, so a
+  reader never sees half of one. Nothing rewrites or removes a file.
+- Required outside Development: the worker refuses to start without it. In Development, with no
+  backups to restore, a deletion is logged as not kept (`NoErasureLedger`).
+- Keep it as the WAL archive is kept: synced off the database host, at least as often, for at
+  least as long as the oldest backup kept. A deletion is only as safe as the last copy of the
+  folder taken off the host.
+
+**After a restore**, before the web and API hosts start:
+
+```sh
+BrightTime.Jobs replay-erasures [--ledger <folder>] [--since <ISO 8601 time>]
+```
+
+It starts as the worker does, with its configuration and its database login (so row-level
+security applies, in each record's tenant), reads the whole ledger, and for each record:
+- **no account** with that id here (made after the backup, or another database's): skipped;
+- the request **completed** here: skipped. This is why it's safe to run at any time, and twice;
+- the request **missing** here (asked for after the backup): written again, `in_progress`, as
+  asked by the requester if the account exists, else by the person;
+- otherwise (waiting for its day, held, withdrawn): set `in_progress`, its holds and note
+  cleared. The ledger says it was carried out, so holds aren't asked again.
+
+Then the erase job is booked for now; a job already booked for later is moved to now. Each
+booking is audited, `identity.subject_request.replayed`, with the state it found. The command
+lists what it booked and exits: 0 done, 1 the ledger can't be read (a missing folder, or a file
+that isn't a record; nothing is changed), 2 usage. `--since` looks only at records completed
+after a time, for a long ledger; without it every record is checked, which is always safe. Then
+the worker starts and erases them as it did the first time: every module's part, the tombstone,
+the audit log, the ledger (already there, so not written again).
+
+**Known gaps.**
+- **An email the first erasure sent is sent again**: the outbox was rolled back with everything
+  else, so a guardian is told again that a child profile was deleted.
+- **Nothing prunes the ledger.** Entries older than the oldest backup kept could go; how long
+  backups are kept is Q4.
+- **Not part of the restore drill.** The drill (`deploy/backup/drill.sh`) restores a database but
+  doesn't replay a ledger. The tests simulate a restore on one database; the command was run here
+  against the test database, with an unknown person and with a missing folder.
+- **Between the hosts starting and the worker's run** someone restored could sign in. Hence the
+  order: the command, then the worker, then the web and API hosts.
+
+Tests:
+- `ErasureLedgerTests`: a record is one file named by its time, read back oldest first; a
+  deletion already recorded isn't written again; a hidden or half-written file is ignored, a
+  broken record or a missing folder stops the read; the worker needs a ledger outside
+  Development.
+- `SubjectErasureApiTests`: a completed deletion is written to the ledger once; after a
+  simulated restore, a deletion missing from the database and one back to waiting for its day
+  are booked, due now, audited, and erased by the worker; one still erased and an unknown person
+  are skipped; a second replay books nothing.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

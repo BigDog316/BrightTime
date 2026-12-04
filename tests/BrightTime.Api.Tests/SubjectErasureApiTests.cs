@@ -47,6 +47,9 @@ public sealed class SubjectErasureApiTests(ApiFixture api)
 {
     private const string Organiser = "organiser@kettle.example.org";
 
+    /// <summary>The worker's erasure ledger (D173), one for the run.</summary>
+    private static readonly string LedgerFolder = System.IO.Directory.CreateTempSubdirectory("brighttime-ledger-").FullName;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private void RequireDatabase() =>
@@ -296,6 +299,82 @@ public sealed class SubjectErasureApiTests(ApiFixture api)
         scope.ServiceProvider.GetServices<ISubjectData>().Count().ShouldBe(modules.Count);
     }
 
+    [Fact]
+    public async Task A_completed_deletion_is_written_to_the_ledger_and_after_a_restore_is_erased_again()
+    {
+        RequireDatabase();
+
+        // A deletion carried out is written down once, outside the database.
+        (HttpClient first, _, Guid firstId) = await SignedInAsync(await api.NewAdultAsync("ledger"));
+        Guid done;
+        using (first)
+        {
+            done = (await JsonAsync(await first.PostAsJsonAsync("api/v1/me/subject-requests", new { kind = "delete" }, Ct), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        }
+
+        await DueNowAsync(done);
+        await EraseAsync(done);
+        await EraseAsync(done);
+        ErasureRecord written = FolderErasureLedger.Read(LedgerFolder).Single(r => r.RequestId == done);
+        written.ShouldBe(new ErasureRecord(api.Data.TenantId, done, firstId, firstId, written.CompletedAt));
+        written.CompletedAt.ShouldBeInRange(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow);
+        System.IO.Directory.GetFiles(LedgerFolder, $"*-{done:N}.json").Length.ShouldBe(1);
+
+        // As a restore leaves things: one person whose deletion the database has no record of,
+        // one whose deletion is back to waiting for its day, one still erased, one never here.
+        (HttpClient missing, _, Guid missingId) = await SignedInAsync(await api.NewAdultAsync("ledger-missing"));
+        (HttpClient waiting, _, Guid waitingId) = await SignedInAsync(await api.NewAdultAsync("ledger-waiting"));
+        Guid waitingRequest;
+        using (missing)
+        using (waiting)
+        {
+            waitingRequest = (await JsonAsync(await waiting.PostAsJsonAsync("api/v1/me/subject-requests", new { kind = "delete" }, Ct), HttpStatusCode.Created))
+                .GetProperty("id").GetGuid();
+        }
+
+        Guid missingRequest = Guid.CreateVersion7();
+        DateTimeOffset at = DateTimeOffset.UtcNow.AddDays(-1);
+        ErasureRecord[] ledger =
+        [
+            written,
+            new(api.Data.TenantId, missingRequest, missingId, Guid.NewGuid(), at),
+            new(api.Data.TenantId, waitingRequest, waitingId, waitingId, at),
+            new(api.Data.TenantId, Guid.CreateVersion7(), Guid.NewGuid(), Guid.NewGuid(), at),
+        ];
+
+        ErasureReplayResult replayed = await WorkerAsync(sp => ErasureReplay.ReplayAsync(sp.GetRequiredService<IServiceScopeFactory>(), ledger, Ct));
+        replayed.Records.Select(r => r.Outcome).ShouldBe([ReplayedDeletion.AlreadyErased, ReplayedDeletion.Booked, ReplayedDeletion.Booked, ReplayedDeletion.NoAccount]);
+        foreach ((Guid request, Guid person) in new[] { (missingRequest, missingId), (waitingRequest, waitingId) })
+        {
+            (await api.ScalarAsync<string>("select state from identity.subject_request where id = @i", ("i", request))).ShouldBe("in_progress");
+            (await api.ScalarAsync<Guid>("select requested_by_user_id from identity.subject_request where id = @i", ("i", request))).ShouldBe(person,
+                "a requester the database doesn't know is the person themselves");
+            (await api.ScalarAsync<bool>(
+                "select bool_and(run_after <= now()) and count(*) = 1 from platform.job where unique_key = @k and state = 'ready'",
+                ("k", $"identity.subject_erase:{request:N}"))).ShouldBeTrue("one job, due now");
+            (await CountAsync("select count(*) from platform.audit_event where action = @a and @p = any(subject_ids)", ("a", SubjectRequests.Replayed), ("p", person)))
+                .ShouldBe(1);
+        }
+
+        // The worker then erases them as it did the first time, and a second replay finds nothing to do.
+        await EraseAsync(missingRequest);
+        await EraseAsync(waitingRequest);
+        await TombstoneAsync(missingId);
+        await TombstoneAsync(waitingId);
+        (await AuditNamingAsync(missingId)).ShouldBe(0);
+        (await AuditNamingAsync(waitingId)).ShouldBe(0);
+        List<Guid> now = [.. FolderErasureLedger.Read(LedgerFolder).Select(r => r.RequestId)];
+        now.ShouldContain(missingRequest);
+        now.ShouldContain(waitingRequest);
+        now.Count(r => r == done).ShouldBe(1);
+
+        ErasureReplayResult again = await WorkerAsync(sp => ErasureReplay.ReplayAsync(sp.GetRequiredService<IServiceScopeFactory>(), ledger, Ct));
+        again.Records.Select(r => r.Outcome).ShouldBe([ReplayedDeletion.AlreadyErased, ReplayedDeletion.AlreadyErased, ReplayedDeletion.AlreadyErased, ReplayedDeletion.NoAccount]);
+    }
+
+    private Task DueNowAsync(Guid requestId) =>
+        api.ExecuteAsync("update identity.subject_request set verified_at = now() - interval '15 days', due_at = now() - interval '1 second' where id = @i", ("i", requestId));
+
     private async Task TombstoneAsync(Guid person)
     {
         (await api.ScalarAsync<string>("select status from identity.app_user where id = @u", ("u", person))).ShouldBe("deleted");
@@ -364,6 +443,7 @@ public sealed class SubjectErasureApiTests(ApiFixture api)
         services.AddScoped<IObjectStore, DatabaseObjectStore>();
         services.AddScoped<IMediaLibrary, MediaLibrary>();
         services.AddSubjectRequestJobs();
+        services.AddSingleton<IErasureLedger>(new FolderErasureLedger(LedgerFolder));
         foreach (Type erasure in erasures)
         {
             services.AddScoped(typeof(ISubjectErasure), erasure);

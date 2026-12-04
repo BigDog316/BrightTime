@@ -153,15 +153,16 @@ someone.
 3. If they can't, record the request and its date outside the system, and do it by hand within
    the same 30 days.
 
-**After restoring a backup:** the restored database holds again everyone deleted since the backup
-was taken. Before letting anyone use it, find the deletions completed after the backup's time:
+**After restoring a backup** (D173): the restored database holds again everyone deleted since
+the moment it was restored to, and its own record of those deletions is rolled back too. The
+erasure ledger, kept off the host, still has them. Before anyone can use the restored database:
+1. Restore the ledger folder's latest copy to where the worker reads it.
+2. Run `BrightTime.Jobs replay-erasures` with the worker's configuration. It books each deletion
+   the database doesn't have as completed, and says how many.
+3. Start the worker. It erases them as it did the first time.
+4. Then start the web and API hosts.
 
-```sql
-select id, subject_user_id, closed_at from identity.subject_request
- where kind = 'delete' and state = 'completed' and closed_at > '<backup time>';
-```
-
-Erase each of them again. There's no command for this yet ([Not yet in place](operations.md#not-yet-in-place)).
+See [operations.md → Backups and restores](operations.md#backups-and-restores).
 
 ## 4. Bringing a new tenant on
 

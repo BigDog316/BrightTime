@@ -152,6 +152,9 @@ public static class JobsComposition
         // when its 14 days are (D164): every module erases its part, Community's too, so the worker
         // has Community's context for this alone.
         BrightTime.Modules.Identity.Rights.SubjectRequestModule.AddSubjectRequestJobs(services);
+        // Each completed deletion is written down outside the database (D173), so a restore can't
+        // quietly bring the person back: Privacy:ErasureLedger, required outside Development.
+        BrightTime.Infrastructure.Privacy.ErasureLedgerRegistration.AddErasureLedger(services, configuration, environment.IsDevelopment());
         services.AddBrightTimeDbContext<BrightTime.Modules.Community.Persistence.CommunityDbContext>(connection,
             BrightTime.Modules.Community.Persistence.CommunityDbContext.SchemaName, BrightTime.Modules.Community.Persistence.CommunityDbContext.MigrationsHistoryTable);
         services.AddScoped<BrightTime.Infrastructure.Privacy.ISubjectErasure, BrightTime.Modules.Directory.Privacy.DirectorySubjectErasure>();

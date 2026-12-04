@@ -67,6 +67,7 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
     public const string Held = "identity.subject_request.held";
     public const string Erasing = "identity.subject_request.erasing";
     public const string AccountErased = "identity.subject_request.erased";
+    public const string Replayed = "identity.subject_request.replayed";
 
     /// <summary>The notification kind (<c>ck_notification_kind</c>).</summary>
     public const string NotificationKind = "subject_request";
@@ -416,6 +417,66 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// After a restore (D173): a deletion the erasure ledger says was carried out, which this
+    /// database doesn't have as completed, is put back in progress (or written again, if the
+    /// backup is older than the request) and its job booked for now. In progress, it's erased
+    /// without asking about holds again: it was erased once already.
+    /// </summary>
+    public Task<ReplayedDeletion> ReplayDeletionAsync(Guid requestId, UserId subject, UserId requester, CancellationToken cancellationToken = default)
+    {
+        Guid tenantId = tenant.TenantId.Value;
+        Guid s = subject.Value;
+        DateTimeOffset now = clock.StoredNow();
+        return db.InTransactionAsync(async ct =>
+        {
+            bool account = await db.Database.SqlQuery<bool>(
+                $"""select exists (select 1 from identity.app_user where id = {s}) as "Value" """).SingleAsync(ct).ConfigureAwait(false);
+            if (!account)
+            {
+                // Made after the backup was taken, or another tenant's: there's nothing here to erase.
+                return ReplayedDeletion.NoAccount;
+            }
+
+            string? state = await db.Database.SqlQuery<string?>(
+                $"""select state as "Value" from identity.subject_request where id = {requestId} and kind = 'delete' """).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+            if (state == "completed")
+            {
+                return ReplayedDeletion.AlreadyErased;
+            }
+
+            if (state is null)
+            {
+                // Asked for after the backup was taken: written again, as it was being erased.
+                Guid r = await db.Database.SqlQuery<bool>(
+                    $"""select exists (select 1 from identity.app_user where id = {requester.Value}) as "Value" """).SingleAsync(ct).ConfigureAwait(false)
+                    ? requester.Value
+                    : s;
+                await db.Database.ExecuteSqlAsync(
+                    $"""
+                     insert into identity.subject_request (id, tenant_id, subject_user_id, requested_by_user_id, kind, state, verified_at, due_at, created_at)
+                     values ({requestId}, {tenantId}, {s}, {r}, 'delete', 'in_progress', {now.AddSeconds(-1)}, {now}, {now})
+                     """, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await db.Database.ExecuteSqlAsync(
+                    $"""
+                     update identity.subject_request set state = 'in_progress', held_for = null, closed_at = null, note = null
+                      where id = {requestId}
+                     """, ct).ConfigureAwait(false);
+            }
+
+            // A job already booked for later (the request's own day, in the restored database) is moved to now.
+            EraseSubject job = new(requestId);
+            await db.Database.ExecuteSqlAsync(
+                $"update platform.job set run_after = {now} where unique_key = {job.UniqueKey} and state = 'ready'", ct).ConfigureAwait(false);
+            await BookErasureAsync(requestId, now, ct).ConfigureAwait(false);
+            await AuditAsync(Replayed, requestId, subject, ct, ("was", state ?? "missing")).ConfigureAwait(false);
+            return ReplayedDeletion.Booked;
+        }, cancellationToken);
+    }
+
     private Task<bool> BookErasureAsync(Guid requestId, DateTimeOffset at, CancellationToken ct)
     {
         EraseSubject job = new(requestId);
@@ -590,6 +651,19 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
     private sealed record CopyRow(Guid SubjectId, byte[] Bytes, DateTimeOffset CreatedAt);
 }
 
+/// <summary>What replaying a ledgered deletion did (D173).</summary>
+public enum ReplayedDeletion
+{
+    /// <summary>Put back in progress and its erase job booked for now.</summary>
+    Booked,
+
+    /// <summary>This database has it completed already: the backup is newer than the deletion.</summary>
+    AlreadyErased,
+
+    /// <summary>The account isn't in this database: made after the backup, so nothing to erase.</summary>
+    NoAccount,
+}
+
 /// <summary>A deletion the worker may carry on with (D164).</summary>
 public sealed record DeletionDue(Guid Id, Guid SubjectId, Guid RequesterId, string State);
 
@@ -605,9 +679,11 @@ public sealed record EraseSubject(Guid RequestId)
 /// Carries out a deletion when its day comes (D164). If anything holds it, it's put off a day.
 /// Otherwise every module erases the person's records, the account last, and the audit log's
 /// entries about them are pseudonymised (Q5). Each step leaves the same result run twice, so a
-/// failure part-way is finished on the job's next try.
+/// failure part-way is finished on the job's next try. The deletion is written in the erasure
+/// ledger (D173) before the request is closed: one the database calls completed is in the ledger.
 /// </summary>
-public sealed class EraseSubjectHandler(SubjectRequests requests, IEnumerable<ISubjectErasure> erasures, IdentityDbContext db) : IJobHandler
+public sealed class EraseSubjectHandler(
+    SubjectRequests requests, IEnumerable<ISubjectErasure> erasures, IdentityDbContext db, IErasureLedger ledger, IClock clock) : IJobHandler
 {
     public static string JobType => EraseSubject.JobType;
 
@@ -648,6 +724,8 @@ public sealed class EraseSubjectHandler(SubjectRequests requests, IEnumerable<IS
         }
 
         await AuditPseudonyms.PseudonymiseAsync(db, person, cancellationToken).ConfigureAwait(false);
+        TenantId tenant = context.TenantId ?? throw new InvalidOperationException("An erase job runs in a tenant.");
+        await ledger.RecordAsync(new ErasureRecord(tenant.Value, due.Id, due.SubjectId, due.RequesterId, clock.UtcNow), cancellationToken).ConfigureAwait(false);
         await requests.FinishErasingAsync(due, cancellationToken).ConfigureAwait(false);
     }
 }

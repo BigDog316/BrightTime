@@ -279,6 +279,10 @@ taking; the drill's checks still apply to what it restores.
   (`pg_verifybackup`). Copy the directory off the host too.
 - Keep base backups, and the WAL since the oldest one kept, for as long as you want to be able to
   go back. How long is open question Q4 (retention); until it's answered, keep 14 days.
+- The erasure ledger (D173): the folder `Privacy:ErasureLedger`, where the worker writes one
+  file for each deletion it completes. A restore rolls deletions back; this is how they're found
+  again. Sync it off the host as the WAL archive is, at least as often, and keep it at least as
+  long as the oldest base backup. Files are only ever added.
 
 **Restoring.**
 1. Stop whatever writes to the old server, if it's still up.
@@ -293,6 +297,11 @@ taking; the drill's checks still apply to what it restores.
    encrypted in the database under the data keys, and the data-protection ring under
    `Security:Keys:data-protection`. Without the key vault's keys, a restore can't be read. Back up
    the vault apart from the database, and never in the same place.
+6. Before the web and API hosts start, put the erasure ledger's latest copy where the worker
+   reads it and run `BrightTime.Jobs replay-erasures` (`--ledger <folder>` to name another). It
+   books for erasure every deletion the restored database lost, and skips any it has as
+   completed, so it's safe to run twice. Then start the worker, which erases them, and then the
+   hosts (runbooks §3).
 
 **The drill** (`deploy/backup/drill.sh`, a CI job on every push) does all of it with Docker: a
 seeded source archiving its WAL, a base backup, writes before and after a target moment, the
@@ -493,9 +502,8 @@ the inbox and push only.
 
 ## Not yet in place
 
-- Retention periods (Q4), for backups as for data. Deletion versus audit (Q5) is answered and
-  built (D164); a restored backup from before a deletion holds the person again, so a restore
-  must be followed by running the deletions completed since the backup was taken.
+- Retention periods (Q4), for backups as for data, and so for the erasure ledger. Deletion
+  versus audit (Q5) is answered and built (D164), and so is erasing again after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.
@@ -504,5 +512,4 @@ the inbox and push only.
   (`BrightTime.Provision` only makes new ones, D172). A permission a release adds for existing
   tenants' roles, such as `incident.manage` (D165), goes in a data migration (D171); none is
   needed until a tenant exists outside development.
-- A command to erase again, after a restore, the deletions completed since the backup.
 - Signed images and an attested SBOM, which wait for a registry and a release pipeline.

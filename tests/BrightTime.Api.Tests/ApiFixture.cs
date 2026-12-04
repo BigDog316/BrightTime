@@ -129,14 +129,17 @@ public sealed class ApiFixture : IAsyncLifetime
         string email = $"{prefix}-{Guid.NewGuid():N}@example.org";
         using HttpClient client = Client();
         (await client.PostAsJsonAsync("api/v1/auth/register", new { email }, ct)).EnsureSuccessStatusCode();
-        for (int i = 0; i < 100 && await ScalarAsync<long>("select count(*) from identity.app_user where normalized_email = upper(@e)", ("e", email)) == 0; i++)
-        {
-            await Task.Delay(50, ct);
-        }
+        await RegisteredIdAsync(email);
 
         await ExecuteAsync("update identity.app_user set email_confirmed = true where normalized_email = upper(@e)", ("e", email));
         return email;
     }
+
+    /// <summary>The id of the account a registration makes after its response, waited for.</summary>
+    public Task<Guid> RegisteredIdAsync(string email) =>
+        Eventually.UntilAsync(
+            () => ScalarAsync<Guid>("select coalesce((select id from identity.app_user where normalized_email = upper(@e)), '00000000-0000-0000-0000-000000000000'::uuid)", ("e", email)),
+            id => id != Guid.Empty, $"the account registered for {email}");
 
     public async Task<TokenPair> SignInAsync(string email, string password, string host = Host)
     {
@@ -237,21 +240,9 @@ public sealed partial class CapturedMail : IEmailSender
         [.. _sent.Where(m => string.Equals(m.To, address, StringComparison.OrdinalIgnoreCase))];
 
     /// <summary>The newest message to an address once there are more than <paramref name="alreadySeen"/>, waiting briefly: mail is sent after the response.</summary>
-    public async Task<EmailMessage> WaitForAsync(string address, int alreadySeen = 0)
-    {
-        for (int i = 0; i < 100; i++)
-        {
-            IReadOnlyList<EmailMessage> messages = To(address);
-            if (messages.Count > alreadySeen)
-            {
-                return messages[^1];
-            }
-
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
-
-        throw new ShouldAssertException($"No email number {alreadySeen + 1} reached {address}.");
-    }
+    public Task<EmailMessage> WaitForAsync(string address, int alreadySeen = 0) =>
+        Eventually.SomethingAsync(() => To(address) is { } messages && messages.Count > alreadySeen ? messages[^1] : null,
+            $"email number {alreadySeen + 1} to {address}");
 
     /// <summary>The guardian link and token a consent email's link carries.</summary>
     public static (Guid Link, string Token) ConsentLink(EmailMessage message)

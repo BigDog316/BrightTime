@@ -53,10 +53,9 @@ public sealed class RegistrationTests(ApiFixture api)
         notice.TextBody.ShouldContain("/account/reset?token=");
 
         Guid id = await api.ScalarAsync<Guid>("select id from identity.app_user where normalized_email = upper(@e)", ("e", fresh));
-        for (int i = 0; i < 100 && await api.ScalarAsync<long>("select count(*) from platform.audit_event where action = @a and subject_ids = array[@u]", ("a", AuthAudit.RegistrationRequested), ("u", id)) == 0; i++)
-        {
-            await Task.Delay(50, Ct);
-        }
+        await Eventually.UntilAsync(
+            () => api.ScalarAsync<long>("select count(*) from platform.audit_event where action = @a and subject_ids = array[@u]", ("a", AuthAudit.RegistrationRequested), ("u", id)),
+            n => n > 0, "the registration's audit row");
 
         (await api.ScalarAsync<string>("select detail->>'created' from platform.audit_event where action = @a and subject_ids = array[@u]", ("a", AuthAudit.RegistrationRequested), ("u", id)))
             .ShouldBe("true");

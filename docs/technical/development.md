@@ -64,8 +64,12 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
 - Install the E2E browsers once per machine, after a build:
   `pwsh artifacts/bin/BrightTime.E2E.Tests/debug/playwright.ps1 install chromium webkit`.
   A failure leaves a trace in `artifacts/e2e-traces/`.
+- **Waiting for something after a response** (an account registration makes, an email, an
+  audit row the dispatcher writes): use `Eventually.UntilAsync` or `Eventually.SomethingAsync`
+  (`tests/Shared`, in every test project). It reads every 50 ms for up to 30 seconds and then
+  throws, naming what it waited for and the last value it read (D175).
 
-The full suite is 1755 tests (at D174), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1757 tests (at D175), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 
 **Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
 native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a
@@ -110,6 +114,10 @@ fails on one without them. Every action not from `actions/` is pinned to a commi
 
 The build job sets no `BRIGHTTIME_TEST_CONNECTION`: there the integration suite runs on
 Testcontainers and the database suites skip, because their own jobs run them.
+
+Every job has a `timeout-minutes`, a few times its usual length, so a stuck step fails instead
+of running for six hours. The accessibility job's browser install, which fetches system packages
+from the runner's apt mirror, stops at 10 minutes and tries once more (D175).
 
 **Line endings.** On Windows, a CRLF checkout fails `dotnet format --verify-no-changes` on every
 file. Check formatting as CI does, in a clone made with `core.autocrlf=false`.

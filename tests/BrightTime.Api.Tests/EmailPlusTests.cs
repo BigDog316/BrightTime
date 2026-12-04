@@ -49,23 +49,12 @@ public sealed class EmailPlusTests(ApiFixture api)
     private static async Task<string?> ProblemTypeAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("type").GetString();
 
-    private async Task<long> AuditedAsync(string action, Guid child)
-    {
-        // Audited by the dispatcher after the send, so give it a moment.
-        for (int i = 0; i < 100; i++)
-        {
-            long rows = await api.ScalarAsync<long>(
-                "select count(*) from platform.audit_event where action = @a and subject_ids = array[@c] and detail->>'email_sent' = 'true'", ("a", action), ("c", child));
-            if (rows > 0)
-            {
-                return rows;
-            }
-
-            await Task.Delay(50, Ct);
-        }
-
-        return 0;
-    }
+    /// <summary>Audited by the dispatcher after the send, so it's waited for.</summary>
+    private Task<long> AuditedAsync(string action, Guid child) =>
+        Eventually.UntilAsync(
+            () => api.ScalarAsync<long>(
+                "select count(*) from platform.audit_event where action = @a and subject_ids = array[@c] and detail->>'email_sent' = 'true'", ("a", action), ("c", child)),
+            n => n > 0, $"a sent {action} audit row");
 
     [Fact]
     public async Task The_guardian_consents_by_email_and_is_sent_a_confirmation()

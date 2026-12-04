@@ -225,21 +225,11 @@ public sealed class CapturedMail : IEmailSender
     public IReadOnlyList<EmailMessage> To(string address) =>
         [.. _sent.Where(m => string.Equals(m.To, address, StringComparison.OrdinalIgnoreCase))];
 
-    /// <summary>The newest message to an address, waiting briefly: mail is sent after the response.</summary>
+    /// <summary>The newest message to an address, waiting: mail is sent after the response.</summary>
     public async Task<EmailMessage?> WaitForAsync(string address, int alreadySeen = 0)
     {
-        for (int i = 0; i < 100; i++)
-        {
-            IReadOnlyList<EmailMessage> messages = To(address);
-            if (messages.Count > alreadySeen)
-            {
-                return messages[^1];
-            }
-
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
-
-        return null;
+        return await Eventually.SomethingAsync(() => To(address) is { } messages && messages.Count > alreadySeen ? messages[^1] : null,
+            $"email number {alreadySeen + 1} to {address}");
     }
 }
 

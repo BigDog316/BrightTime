@@ -20,6 +20,7 @@ jobs:
   build:
     name: build and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -51,6 +52,7 @@ jobs:
   mobile:
     name: Android app builds
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -80,6 +82,7 @@ jobs:
   schema:
     name: schema applies and matches the EF model
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgis/postgis:18-3.6
@@ -143,6 +146,7 @@ jobs:
   explain:
     name: finder query plans
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: schema
     # The M1 gate: the finder's own SQL, run as brighttime_finder over 50,000 synthetic
     # listings, must use an index on the search table and estimate its rows within ten
@@ -191,6 +195,7 @@ jobs:
   e2e:
     name: accessibility and the finder without JavaScript
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: schema
     # The M1 gate: axe-core finds no WCAG 2.2 A or AA violation on any public route in
     # Chromium or WebKit, and a family can search, filter, page, save and change language
@@ -224,8 +229,19 @@ jobs:
 
       - run: dotnet build tests/BrightTime.E2E.Tests -c Release
 
+      # The system packages come from the runner's apt mirror, which once crawled at 50 KB/s and
+      # took this step 53 minutes (D175). Normally it takes under a minute: stop at 10, try once more.
       - name: Browsers
-        run: pwsh artifacts/bin/BrightTime.E2E.Tests/release/playwright.ps1 install --with-deps chromium webkit
+        run: |
+          for attempt in 1 2; do
+            if timeout --kill-after=30s 10m pwsh artifacts/bin/BrightTime.E2E.Tests/release/playwright.ps1 install --with-deps chromium webkit; then
+              exit 0
+            fi
+            echo "::warning::Installing the browsers didn't finish on attempt $attempt."
+            # A kill mid-unpack leaves dpkg wanting this before apt runs again.
+            sudo dpkg --configure -a || true
+          done
+          exit 1
 
       - name: Gate
         env:
@@ -245,6 +261,7 @@ jobs:
   database-suites:
     name: web and API suites against PostGIS
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: schema
     # The Web and Api suites run whole hosts in process against a real database, and skip
     # without BRIGHTTIME_TEST_CONNECTION, which the build job doesn't set. They run here, as
@@ -313,6 +330,7 @@ jobs:
   restore-drill:
     name: backup and point-in-time restore
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: schema
     # M8's acceptance: a base backup and the WAL archive bring the database back, into a clean
     # server, exactly as it stood at a chosen moment (deploy/backup/drill.sh, D154).

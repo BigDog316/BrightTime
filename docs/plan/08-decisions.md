@@ -8202,6 +8202,63 @@ Tests (`ProvisionTests`, on its own database built from `db/schema`):
   changes while provisioning and is refused once active; another tenant's host and a slug that
   isn't a tenant are refused.
 
+### D175 — Test reliability: job time limits, a retried browser install, and waits that say what they waited for (**proposed**)
+
+Two things made CI less trustworthy than the suite here:
+- **The accessibility job's browser install once took 53 minutes** (the D171 run), against under
+  a minute normally. Playwright's `install --with-deps` fetched 152 MB of system packages from the
+  runner's apt mirror at about 50 KB/s. No job had a time limit, so a stuck step would have run
+  for GitHub's six hours.
+- **Tests that wait for what happens after a response gave up quietly.** Registration makes the
+  account, the outbox sends the email and the dispatcher writes the audit row after the response
+  returns, and eight places in the API and web suites polled for these about 5 seconds (100 × 50
+  ms). Most then carried on as if the wait had worked: `NewAdultAsync` went on with no account, an
+  audit wait returned 0. On a slow runner the test then failed further on, on something that
+  wasn't the problem. A run of `SubjectErasureApiTests` here once failed this way with its output
+  lost, and didn't fail again in about 18 runs.
+
+Sam chose on 2026-12-04 to **fix the tests' reliability** next, and for the install, **time limits
+and one retry** rather than a cached or prebuilt image.
+
+**CI time limits** (`timeout-minutes`), a few times each job's usual length: build 25, Android 25,
+schema 15, finder plans 20, accessibility 40, web and API suites 25, restore drill 20; in
+supply-chain, each image 30 and the Dockerfiles 10.
+
+**The browser install** stops at 10 minutes (`timeout --kill-after=30s 10m`) and tries once more,
+with a warning annotation saying the first didn't finish. A kill in the middle of unpacking leaves
+dpkg needing `dpkg --configure -a` before apt runs again, so that runs between the two.
+
+**`Eventually`** (`tests/Shared/Eventually.cs`, compiled into every test project through
+`tests/Directory.Build.props`, namespace `BrightTime.Testing`):
+- `UntilAsync(read, done, waitingFor)` reads every 50 ms until `done`, for up to 30 seconds by
+  default (`Eventually.Patience`), and returns the value;
+- `SomethingAsync(read, waitingFor)` waits for a non-null value;
+- running out throws a `TimeoutException` naming what it waited for and the last value read,
+  such as "Waited 30 s for email number 2 to someone@example.test; the last read was null."
+
+All eight waits use it: `ApiFixture.NewAdultAsync` and a new `ApiFixture.RegisteredIdAsync(email)`
+(replacing the same loop copied into the messaging, showcase and spaces tests), the fixture's
+`Mail.WaitForAsync`, `YouthAccountTests`, the audit waits in `RegistrationTests` and
+`EmailPlusTests`, and the web suite's `ConsoleFixture.WaitForAsync` and `AuditTests`. Nothing
+waits silently any more. A wait that's met returns as soon as it is, as before, so the suite takes
+no longer.
+
+The D164 failure in CI was not one of these: it was a real wording mismatch, fixed in D165.
+
+**Known gaps.**
+- **The retry may meet the same mirror.** If it's slow for 20 minutes the job fails at the
+  second attempt, sooner than before but still failed. A runner image with the browsers in it
+  would avoid apt altogether; it wasn't chosen.
+- **A wait that's never met takes 30 seconds to fail**, where it took about 5. A test that checks
+  something doesn't happen shouldn't be written as a wait; none is.
+- **The erasure failure wasn't reproduced**, so it can't be shown fixed. If it was a wait running
+  out, the next one names what it waited for.
+
+Tests (`EventuallyTests`, in the shared-kernel tests, no database): a wait met on the third read
+returns that value after three reads; one that runs out says "Waited 0.2 s for more than seven;
+the last read was 7.", and `SomethingAsync`'s message ends "for a name; the last read was null.".
+The whole suite passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

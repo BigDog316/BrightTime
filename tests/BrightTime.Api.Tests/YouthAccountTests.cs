@@ -43,18 +43,9 @@ public sealed partial class YouthAccountTests(ApiFixture api)
         await api.ScalarAsync<long>("select count(*) from platform.job where unique_key = @k",
             ("k", $"identity.recompute_capabilities:{user:N}:{reason}"));
 
-    /// <summary>Polls briefly: the account is made after the response.</summary>
-    private static async Task<T> EventuallyAsync<T>(Func<Task<T>> read, Func<T, bool> done)
-    {
-        T value = await read();
-        for (int i = 0; i < 100 && !done(value); i++)
-        {
-            await Task.Delay(50, Ct);
-            value = await read();
-        }
-
-        return value;
-    }
+    /// <summary>Polls: the account is made after the response.</summary>
+    private static Task<T> EventuallyAsync<T>(Func<Task<T>> read, Func<T, bool> done) =>
+        Eventually.UntilAsync(read, done, "what the registration does after its response");
 
     [Fact]
     public async Task A_young_person_registers_by_birth_month_and_under_13_is_turned_away_with_nothing_kept()

@@ -233,21 +233,8 @@ public sealed partial class AuditTests(ConsoleFixture db) : IAsyncDisposable
             ("a", action), ("o", outcome), ("u", user));
 
     /// <summary>The reset-requested row is written by the background dispatcher, after the mail.</summary>
-    private async Task<long> WaitForCountAsync(string action, Guid user)
-    {
-        for (int i = 0; i < 50; i++)
-        {
-            long n = await CountAsync(action, user, "allow");
-            if (n > 0)
-            {
-                return n;
-            }
-
-            await Task.Delay(100, TestContext.Current.CancellationToken);
-        }
-
-        return 0;
-    }
+    private Task<long> WaitForCountAsync(string action, Guid user) =>
+        Eventually.UntilAsync(() => CountAsync(action, user, "allow"), n => n > 0, $"an allowed {action} audit row");
 
     private async Task<(byte[] Ip, byte[] Ua)> HashesAsync(Guid user)
     {

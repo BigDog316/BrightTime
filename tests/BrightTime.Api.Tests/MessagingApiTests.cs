@@ -68,17 +68,7 @@ public sealed class MessagingApiTests(ApiFixture api)
         using HttpClient client = api.Client();
         string birthMonth = DateTime.UtcNow.AddYears(-15).AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
         (await client.PostAsJsonAsync("api/v1/auth/register", new { email, birthMonth }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        Guid id = Guid.Empty;
-        for (int i = 0; i < 100 && id == Guid.Empty; i++)
-        {
-            id = await api.ScalarAsync<long>("select count(*) from identity.app_user where normalized_email = upper(@e)", ("e", email)) > 0
-                ? await api.ScalarAsync<Guid>("select id from identity.app_user where normalized_email = upper(@e)", ("e", email))
-                : Guid.Empty;
-            if (id == Guid.Empty)
-            {
-                await Task.Delay(50, Ct);
-            }
-        }
+        Guid id = await api.RegisteredIdAsync(email);
 
         await api.ExecuteAsync("update identity.app_user set email_confirmed = true where id = @u", ("u", id));
         return (email, id);

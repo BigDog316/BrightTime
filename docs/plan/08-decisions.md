@@ -7681,7 +7681,7 @@ Tests:
   - a provider's admin refused the queue.
 - E2E: `/accessibility` joins the public routes.
 
-### D170 — OneRoster files over SFTP: the district's newest export, from a server whose key is pinned (**proposed**)
+### D170 — OneRoster files over SFTP: the district's newest export, from a server whose key is pinned (**accepted 2026-12-03**)
 
 M8 names the roster connectors; D160 and D166 built OneRoster's and Ed-Fi's APIs. Many districts
 can only send files, so D158 already had a connection kind for files over SFTP, which read

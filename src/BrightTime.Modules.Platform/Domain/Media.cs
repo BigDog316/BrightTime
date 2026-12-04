@@ -40,6 +40,9 @@ public sealed class MediaObject
     /// <summary>When it was virus-scanned (D123): as it's added, or by the jobs worker for one kept before.</summary>
     public DateTimeOffset? ScannedAt { get; set; }
 
+    /// <summary>Since when nothing has pointed at it, as the nightly retention sweep found (D181); null while something does.</summary>
+    public DateTimeOffset? UnownedSince { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 }
 

@@ -33,13 +33,14 @@ using Npgsql;
 namespace BrightTime.Api.Tests;
 
 /// <summary>
-/// Retention (Q4, D176 to D180): every tenant starts with Q4's periods; each night a tenant's search log
+/// Retention (Q4, D176 to D181): every tenant starts with Q4's periods; each night a tenant's search log
 /// and deliveries past theirs are deleted on the jobs login, its own rows only, audited as counts,
 /// and the next night booked; once a day the worker forgets dispatched messages, finished jobs and
 /// old ledger records, keeping what failed; threads and conversations go whole unless reported;
 /// an enrolment's attendance goes whole, its participation kept; and applications go from their
 /// last change, held while open or enrolled, a signed one emptied instead; and a survey's
-/// responses go together once it's over.
+/// responses go together once it's over; and media goes, with its bytes, two years after nothing
+/// pointed at it.
 /// </summary>
 [Collection(ApiDatabase.Name)]
 public sealed class RetentionApiTests(ApiFixture api)
@@ -468,6 +469,100 @@ public sealed class RetentionApiTests(ApiFixture api)
         (await SweepAsync(t))[DataClass.SurveyResponse].ShouldBe(0);
     }
 
+    [Fact]
+    public async Task Media_goes_with_its_bytes_two_years_after_nothing_pointed_at_it()
+    {
+        RequireDatabase();
+        Guid t = api.Data.TenantId;
+        Guid org = await api.ScalarAsync<Guid>("select id from directory.organisation where tenant_id = @t order by id limit 1", ("t", t));
+        Guid user = await api.ScalarAsync<Guid>("select id from identity.app_user where tenant_id = @t order by id limit 1", ("t", t));
+        Guid space = Guid.CreateVersion7();
+        Guid post = Guid.CreateVersion7();
+        await api.ExecuteAsync(
+            """
+            insert into community.space (id, tenant_id, org_id, space_kind, name) values (@s, @t, @o, 'interest_club', 'Media club');
+            insert into community.post (id, tenant_id, space_id, author_user_id, author_is_minor, body, state, published_at)
+            values (@p, @t, @s, @u, false, 'A post', 'published', now());
+            """, ("s", space), ("t", t), ("o", org), ("p", post), ("u", user));
+
+        // A picture with its bytes and a smaller copy's, unowned since the day given.
+        async Task<Guid> PictureAsync(int? unownedDaysAgo)
+        {
+            Guid id = Guid.CreateVersion7();
+            string key = "retention/" + id.ToString("N");
+            await api.ExecuteAsync(
+                """
+                insert into platform.media_object (id, tenant_id, object_key, content_type, byte_size, sha256, unowned_since)
+                values (@i, @t, @k, 'image/png', 1, '\x00', now() - make_interval(days => @d));
+                insert into platform.media_blob (tenant_id, object_key, content_type, bytes, sha256) values (@t, @k, 'image/png', '\x01', '\x00');
+                insert into platform.media_variant (tenant_id, media_id, size, object_key, content_type, byte_size, sha256, width, height)
+                values (@t, @i, 480, @k || '-480', 'image/webp', 1, '\x00', 480, 480);
+                insert into platform.media_blob (tenant_id, object_key, content_type, bytes, sha256) values (@t, @k || '-480', 'image/webp', '\x01', '\x00');
+                """, ("i", id), ("t", t), ("k", key), ("d", unownedDaysAgo is { } d ? d : DBNull.Value));
+            return id;
+        }
+
+        // Unowned 800 days; unowned 100 days; stamped 800 days ago but on a post again; on the post
+        // and never stamped; and unowned but never stamped.
+        Guid gone = await PictureAsync(800);
+        Guid waiting = await PictureAsync(100);
+        Guid reused = await PictureAsync(800);
+        Guid used = await PictureAsync(null);
+        Guid fresh = await PictureAsync(null);
+        await api.ExecuteAsync(
+            "insert into community.post_media (post_id, media_id, alt_text) values (@p, @a, 'A drawing'), (@p, @b, 'A photo')",
+            ("p", post), ("a", reused), ("b", used));
+
+        (await SweepAsync(await NewTenantAsync()))[DataClass.Media].ShouldBe(0);
+        (await MediaAsync(gone)).ShouldBe("1:2:old", "another county's sweep doesn't touch Kettle's");
+
+        (await SweepAsync(t))[DataClass.Media].ShouldBe(1);
+        (await MediaAsync(gone)).ShouldBe("0:0:", "the picture, its copy and both blobs go");
+        (await MediaAsync(waiting)).ShouldBe("1:2:recent");
+        (await MediaAsync(reused)).ShouldBe("1:2:", "on a post again, it no longer waits");
+        (await MediaAsync(used)).ShouldBe("1:2:");
+        (await MediaAsync(fresh)).ShouldBe("1:2:recent", "unowned from tonight");
+        (await api.ScalarAsync<string>("select actor_kind from platform.audit_event where action = 'media.removed' and @a = any(subject_ids)", ("a", gone)))
+            .ShouldBe("job");
+
+        // The post gone some other way, its pictures wait from then, not from when they were stamped before.
+        await api.ExecuteAsync("delete from community.post_media where post_id = @p", ("p", post));
+        (await SweepAsync(t))[DataClass.Media].ShouldBe(0);
+        (await MediaAsync(reused)).ShouldBe("1:2:recent");
+    }
+
+    [Fact]
+    public async Task Every_column_that_points_at_media_has_an_index_of_its_own()
+    {
+        RequireDatabase();
+        const string Owners =
+            """
+            from pg_constraint k
+            join pg_class c on c.oid = k.conrelid
+            cross join lateral unnest(k.conkey) as u(col)
+            join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.col
+            where k.contype = 'f' and k.confrelid = 'platform.media_object'::regclass
+              and k.conrelid <> 'platform.media_variant'::regclass and not c.relispartition
+            """;
+        (await api.ScalarAsync<long>("select count(*) " + Owners)).ShouldBeGreaterThan(20);
+        (await api.ScalarAsync<string>(
+            "select coalesce(string_agg(c.relname || '.' || a.attname, ', '), '') " + Owners
+            + " and not exists (select 1 from pg_index i where i.indrelid = k.conrelid and i.indkey[0] = u.col)"))
+            .ShouldBeEmpty("the media sweep (D181), and the key's own check when a picture is deleted, look a picture up in each");
+    }
+
+    /// <summary>
+    /// A picture's object and blob rows (its own and its copies') and how long it's waited: old (past
+    /// two years), recent, or nothing.
+    /// </summary>
+    private Task<string> MediaAsync(Guid media) => api.ScalarAsync<string>(
+        """
+        select (select count(*) from platform.media_object where id = @m) || ':'
+            || (select count(*) from platform.media_blob where object_key like 'retention/' || replace(@m::text, '-', '') || '%') || ':'
+            || coalesce((select case when unowned_since < now() - interval '731 days' then 'old' when unowned_since is not null then 'recent' end
+                           from platform.media_object where id = @m), '')
+        """, ("m", media));
+
     /// <summary>A survey's responses, answers and reported barriers, as counts.</summary>
     private Task<string> ResponsesAsync(Guid survey) => api.ScalarAsync<string>(
         """
@@ -580,6 +675,7 @@ public sealed class RetentionApiTests(ApiFixture api)
         services.AddRetentionPruner<ApplicationPruner>();
         services.AddBrightTimeDbContext<LandscapeDbContext>(jobs, LandscapeDbContext.SchemaName, LandscapeDbContext.MigrationsHistoryTable);
         services.AddRetentionPruner<SurveyResponsePruner>();
+        services.AddRetentionPruner<MediaPruner>();
         services.AddScoped<RetentionSweepHandler>();
 
         await using ServiceProvider worker = services.BuildServiceProvider();

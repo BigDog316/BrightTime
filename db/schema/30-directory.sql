@@ -41,6 +41,7 @@ create table organisation (
     check (status <> 'suspended' or (suspended_at is not null and suspension_reason is not null)),
   constraint ck_organisation_url check (website_url is null or website_url ~* '^https?://')
 );
+create index ix_organisation_logo_media_id on organisation (logo_media_id) where logo_media_id is not null;
 create index ix_organisation_tenant_status on organisation (tenant_id, status);
 create index ix_organisation_review_queue on organisation (tenant_id, submitted_at)
   where status in ('applied','under_review','changes_requested');
@@ -79,6 +80,7 @@ create table organisation_document (
     ('insurance_certificate','irs_determination','licence','dpa','w9','safety_policy','other')),
   constraint ck_org_document_dates check (expires_on is null or issued_on is null or expires_on > issued_on)
 );
+create index ix_organisation_document_media_id on organisation_document (media_id);
 create index ix_org_document_expiry on organisation_document (tenant_id, expires_on)
   where expires_on is not null;
 

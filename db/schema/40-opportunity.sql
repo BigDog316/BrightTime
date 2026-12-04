@@ -120,6 +120,7 @@ create table listing (
   constraint ck_listing_job_is_paid check (kind <> 'job' or cost_model in ('stipend_paid','free')),
   constraint ck_listing_resource_dropin check (kind <> 'resource' or registration_mode = 'none')
 );
+create index ix_listing_hero_media_id on listing (hero_media_id) where hero_media_id is not null;
 create index ix_listing_org_status on listing (org_id, status);
 create index ix_listing_review_queue on listing (tenant_id, submitted_at)
   where status in ('pending_review','changes_requested');
@@ -229,6 +230,7 @@ create table listing_media (
   constraint ck_listing_media_alt check (length(btrim(alt_text)) > 0),
   constraint ck_listing_media_state check (state in ('live','waiting'))
 );
+create index ix_listing_media_media_id on listing_media (media_id);
 
 comment on column listing_media.alt_text is
   'NOT NULL and non-empty: WCAG 2.2 AA 1.1.1 is enforced by the schema, not by reviewer diligence.';
@@ -323,6 +325,7 @@ create table collection (
   constraint ck_collection_dates check (ends_on is null or starts_on is null or ends_on >= starts_on),
   constraint ck_collection_hero_alt check (hero_media_id is null or length(btrim(hero_alt)) > 0)
 );
+create index ix_collection_hero_media_id on collection (hero_media_id) where hero_media_id is not null;
 create index ix_collection_featured on collection (tenant_id, sort_order)
   where status = 'published' and is_featured;
 
@@ -359,6 +362,7 @@ create table neighbourhood_page (
   constraint ck_neighbourhood_page_hero_alt check (jsonb_typeof(hero_alt) = 'object'
     and (hero_media_id is null or length(btrim(hero_alt->>'en')) > 0))
 );
+create index ix_neighbourhood_page_hero_media_id on neighbourhood_page (hero_media_id) where hero_media_id is not null;
 
 create table neighbourhood_page_block (
   id       uuid primary key,

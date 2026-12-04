@@ -194,7 +194,10 @@ create table taxonomy_term_name (
 -- ---------------------------------------------------------------------
 -- Media. Bytes live in S3-compatible storage; this is the metadata and
 -- the safety gate. Nothing is servable until scan_state='clean' and,
--- for anything with a camera origin, exif_stripped_at is set.
+-- for anything with a camera origin, exif_stripped_at is set. Every
+-- column with a foreign key to media_object has an index of its own
+-- (D181): the retention sweep looks each picture up in all of them, and
+-- so does the key's own check when a picture is deleted.
 -- ---------------------------------------------------------------------
 create table media_object (
   id            uuid primary key,
@@ -216,6 +219,9 @@ create table media_object (
   sized_at      timestamptz,
   -- When it was virus-scanned (D123): as it was added, or by the jobs worker for one kept before.
   scanned_at    timestamptz,
+  -- Since when nothing has pointed at it, as the nightly retention sweep found (D181); null while
+  -- something does. Once that's past the tenant's media period, it goes with its bytes.
+  unowned_since timestamptz,
   created_at    timestamptz not null default now(),
   constraint ux_media_object_key unique (tenant_id, object_key),
   constraint ck_media_size check (byte_size > 0 and byte_size <= 536870912),
@@ -228,6 +234,7 @@ create table media_object (
 );
 create index ix_media_object_scan on media_object (scan_state) where scan_state <> 'clean';
 create index ix_media_object_sha on media_object (tenant_id, sha256);
+create index ix_media_object_unowned on media_object (tenant_id, unowned_since) where unowned_since is not null;
 
 -- The bytes behind an object key, kept in the database (D103): in the same transaction and under
 -- the same tenant policy as the metadata, and in the same backups. IObjectStore hides where they

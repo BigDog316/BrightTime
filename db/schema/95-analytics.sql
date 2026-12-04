@@ -237,6 +237,7 @@ create table research_export (
                                          or (approved_by is not null and dua_reference is not null)),
   constraint ck_research_purpose check (length(btrim(purpose)) >= 40)
 );
+create index ix_research_export_media_id on research_export (media_id) where media_id is not null;
 create index ix_research_export_state on research_export (tenant_id, state);
 
 comment on constraint ck_research_purpose on research_export is
@@ -260,4 +261,5 @@ create table report_run (
   constraint ck_report_run_format check (format in ('pdf','xlsx','csv','json')),
   constraint ck_report_run_state check (state in ('queued','running','available','failed','expired'))
 );
+create index ix_report_run_media_id on report_run (media_id) where media_id is not null;
 create index ix_report_run_tenant on report_run (tenant_id, report_key, completed_at desc);

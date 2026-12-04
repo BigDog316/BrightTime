@@ -34,6 +34,7 @@ create table mentor_profile (
   constraint ck_mentor_text check ((display_name is null or length(btrim(display_name)) between 1 and 80)
     and (headline is null or length(headline) <= 120) and (bio is null or length(bio) <= 2000))
 );
+create index ix_mentor_profile_avatar_media_id on mentor_profile (avatar_media_id) where avatar_media_id is not null;
 create index ix_mentor_skills on mentor_profile using gin (skill_term_ids) where is_searchable;
 create index ix_mentor_hood on mentor_profile (tenant_id, home_neighbourhood_id) where is_searchable;
 
@@ -94,6 +95,7 @@ create table course_unit (
   constraint ck_course_unit_link check (external_url is null or external_url ~ '^https://'),
   constraint ck_course_unit_minutes check (minutes is null or minutes between 1 and 600)
 );
+create index ix_course_unit_media_id on course_unit (media_id) where media_id is not null;
 
 create table course_enrollment (
   id          uuid primary key,
@@ -114,6 +116,7 @@ create table course_enrollment (
   constraint ck_course_score check (score is null or score between 0 and 100),
   constraint ck_course_expiry check (expires_on is null or completed_at is not null)
 );
+create index ix_course_enrollment_certificate_media_id on course_enrollment (certificate_media_id) where certificate_media_id is not null;
 create index ix_course_enrollment_user on course_enrollment (user_id);
 create index ix_course_enrollment_expiry on course_enrollment (tenant_id, expires_on)
   where completed_at is not null and expires_on is not null;
@@ -221,6 +224,7 @@ create table curriculum_resource (
   constraint ck_curriculum_resource_label check (length(btrim(label)) between 1 and 120),
   constraint ck_curriculum_resource_kind check (resource_kind in ('handout','slides','video','worksheet','other'))
 );
+create index ix_curriculum_resource_media_id on curriculum_resource (media_id) where media_id is not null;
 
 -- An organisation using a vetted curriculum, for one of its listings or in general (D134).
 create table curriculum_adoption (

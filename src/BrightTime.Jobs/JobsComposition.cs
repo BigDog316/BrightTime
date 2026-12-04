@@ -173,6 +173,8 @@ public static class JobsComposition
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Enrollment.Retention.ApplicationPruner>(services);
         // Survey responses, a whole survey at a time once it's over, barriers with them (D180).
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Landscape.Retention.SurveyResponsePruner>(services);
+        // Media, once nothing has pointed at it for the period, with its bytes (D181).
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Platform.Retention.MediaPruner>(services);
         BrightTime.Infrastructure.Retention.PlatformRetentionRegistration.AddPlatformRetention(services, configuration);
         services.AddBrightTimeDbContext<BrightTime.Modules.Community.Persistence.CommunityDbContext>(connection,
             BrightTime.Modules.Community.Persistence.CommunityDbContext.SchemaName, BrightTime.Modules.Community.Persistence.CommunityDbContext.MigrationsHistoryTable);

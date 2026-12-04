@@ -183,7 +183,8 @@ log, notification deliveries, posts (a thread at a time, once its newest post is
 conversations (whole, once their last message is past), and attendance (an enrolment's records
 together, once its last meeting is past, with devices' sync batches by arrival), and
 applications (from their last change; an open one, or one whose enrolment is active, waits), and
-survey responses (a survey's together, once it's over and its newest is past). A thread or
+survey responses (a survey's together, once it's over and its newest is past), and media (with
+its bytes, once `unowned_since`, stamped the first night nothing points at it, is past). A thread or
 conversation an open, triaged or escalated report is about waits until the report is closed
 (D177). A pruned enrolment leaves a row in `attendance.pruned_enrollment` with only how many
 records went, so the learner's portfolio keeps its hours (D178). An application a signed waiver
@@ -532,9 +533,9 @@ the inbox and push only.
 
 ## Not yet in place
 
-- Retention (Q4) for people's records: media and the audit log have their periods in each
-  tenant's policy, but nothing deletes them yet (D176). Posts and messages (D177), attendance
-  (D178), applications (D179) and survey responses (D180) are deleted on time. Households aren't in a
+- Retention (Q4) for people's records: the audit log has its period in each tenant's policy,
+  but nothing deletes it yet (D176). Posts and messages (D177), attendance (D178), applications
+  (D179), survey responses (D180) and media (D181) are deleted on time. Households aren't in a
   retention class. Deletion versus audit (Q5) is answered and built (D164), and so is erasing again
   after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports

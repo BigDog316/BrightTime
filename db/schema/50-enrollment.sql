@@ -371,6 +371,7 @@ create table waiver_signature (
   constraint ck_waiver_signature_role check (signer_role in ('guardian','youth_18_plus','staff_witness')),
   constraint ck_waiver_signature_name check (length(btrim(typed_name)) > 1)
 );
+create index ix_waiver_signature_signature_media_id on waiver_signature (signature_media_id) where signature_media_id is not null;
 create index ix_waiver_signature_member on waiver_signature (family_member_id);
 create unique index ux_waiver_signature_once
   on waiver_signature (waiver_id, family_member_id, body_hash_signed);

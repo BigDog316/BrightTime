@@ -382,8 +382,8 @@ result: an honest caller should be told why.
   count, with the learner's portfolio hours kept), and applications (D179: from their last
   change, held while open or enrolled; one a signed waiver points at loses its answers,
   eligibility, score and note instead), and survey responses (D180: a survey's together, with
-  their answers and barriers, once it's over). Media and the audit log have periods but no
-  pruning yet. Deletion on request is built (D164), with the
+  their answers and barriers, once it's over), and media (D181: with its bytes, two years
+  after nothing pointed at it). The audit log has its period but no pruning yet. Deletion on request is built (D164), with the
   audit log kept and the person's id pseudonymised (Q5).
 - **Barrier reports** (D169) keep an email address left for a reply until the report is
   closed. A request about one's data (D163) works by account, so it doesn't find one.

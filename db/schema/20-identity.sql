@@ -275,6 +275,7 @@ create table parental_consent (
     ('email_plus','payment_card_verification','government_id_match','signed_form_review','video_call_review')),
   constraint ck_parental_consent_expiry check (expires_at is null or expires_at > granted_at)
 );
+create index ix_parental_consent_evidence_media_id on parental_consent (evidence_media_id) where evidence_media_id is not null;
 create unique index ux_parental_consent_active
   on parental_consent (child_user_id, scope)
   where revoked_at is null;

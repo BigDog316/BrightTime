@@ -147,6 +147,7 @@ create table post_media (
   constraint pk_post_media primary key (post_id, media_id),
   constraint ck_post_media_alt check (length(btrim(alt_text)) > 0)
 );
+create index ix_post_media_media_id on post_media (media_id);
 
 create table challenge (
   id          uuid primary key,
@@ -373,6 +374,7 @@ create table message_media (
   media_id   uuid not null references platform.media_object(id) on delete restrict,
   constraint pk_message_media primary key (message_id, media_id)
 );
+create index ix_message_media_media_id on message_media (media_id);
 
 -- ---------------------------------------------------------------------
 -- Screening, reporting, moderation

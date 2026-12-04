@@ -25,6 +25,7 @@ create table learner_profile (
   constraint ck_learner_public_slug
     check (visibility not in ('link_only','public') or public_slug is not null)
 );
+create index ix_learner_profile_avatar_media_id on learner_profile (avatar_media_id) where avatar_media_id is not null;
 create trigger learner_profile_touch before update on learner_profile
   for each row execute function platform.touch_updated_at();
 
@@ -131,6 +132,7 @@ create table project_media (
   constraint pk_project_media primary key (project_id, media_id),
   constraint ck_project_media_alt check (length(btrim(alt_text)) > 0)
 );
+create index ix_project_media_media_id on project_media (media_id);
 
 -- ---------------------------------------------------------------------
 -- Open Badges 3.0 (W3C Verifiable Credentials 2.0 data model).
@@ -152,6 +154,7 @@ create table issuer_profile (
   constraint ck_issuer_did check (did ~ '^did:(web|key):'),
   constraint ck_issuer_status check (status in ('active','suspended','retired'))
 );
+create index ix_issuer_profile_image_media_id on issuer_profile (image_media_id) where image_media_id is not null;
 
 create table issuer_key (
   id            uuid primary key,
@@ -197,6 +200,7 @@ create table badge_class (
   constraint ck_badge_class_criteria check (length(btrim(criteria_md)) > 20),
   constraint ck_badge_alignment check (jsonb_typeof(alignment) = 'array')
 );
+create index ix_badge_class_image_media_id on badge_class (image_media_id) where image_media_id is not null;
 
 create table badge_assertion (
   id                uuid primary key,
@@ -264,6 +268,7 @@ create table playlist (
   constraint ck_playlist_status check (status in ('draft','published','archived')),
   constraint ck_playlist_ages check (age_min is null or age_max is null or age_min <= age_max)
 );
+create index ix_playlist_hero_media_id on playlist (hero_media_id) where hero_media_id is not null;
 
 create table playlist_step (
   id          uuid primary key,
@@ -349,3 +354,4 @@ create table portfolio_export (
   expires_at  timestamptz,
   constraint ck_portfolio_export_format check (format in ('pdf','json_ob3','zip','clr2'))
 );
+create index ix_portfolio_export_media_id on portfolio_export (media_id) where media_id is not null;

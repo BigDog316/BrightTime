@@ -89,6 +89,7 @@ create table asset_photo (
   constraint ck_asset_photo_reviewed check ((review_state = 'pending') = (reviewed_at is null)),
   constraint ux_asset_photo unique (asset_id, media_id)
 );
+create index ix_asset_photo_media_id on asset_photo (media_id);
 create index ix_asset_photo_review on asset_photo (review_state) where review_state = 'pending';
 
 comment on table asset_photo is
@@ -195,6 +196,7 @@ create table field_observation (
   constraint ck_field_obs_review check (review_state in ('pending','accepted','rejected','needs_followup')),
   constraint ck_field_obs_accuracy check (accuracy_m is null or accuracy_m >= 0)
 );
+create index ix_field_observation_photo_media_id on field_observation (photo_media_id) where photo_media_id is not null;
 create unique index ux_field_obs_client_record
   on field_observation (device_id, client_record_id)
   where client_record_id is not null;

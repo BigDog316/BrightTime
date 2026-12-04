@@ -8540,6 +8540,53 @@ survey; a closed survey with a response from 100 days ago keeps its 1,900-day-ol
 open survey with no end keeps its old response. Another county's sweep touches none of them, and
 a second sweep finds nothing. The whole suite, 1766 tests, passed here.
 
+### D181 — Retention for media: two years after nothing pointed at it (**proposed**)
+
+Media is 2 years "after the record that owns it" (D176), but nothing recorded when a picture
+lost its owner, and 25 columns in 10 modules can own one: a listing's pictures, an
+organisation's logo, a signature, a consent's evidence, a badge's image, an export's file, and
+more. Pictures on posts and messages already go with them (D177). Sam chose on 2026-12-04:
+- **mark when it lost its owner**: a new `platform.media_object.unowned_since`. Each night the
+  sweep stamps it on the tenant's media nothing points at, clears it on any that something points
+  at again, and deletes what was stamped before the period began. An upload never used counts
+  from the first night after it was added;
+- **owners read from the catalogue**: every foreign key to `platform.media_object`, found at run
+  time, but the picture's own smaller copies (`media_variant`), which go with it. A column a
+  module adds later is an owner without a change to the pruner, and the delete is still refused
+  by the key if something the check missed points at the picture.
+
+**The pruner** (`MediaPruner`, in Platform). It clears, then stamps, then deletes, each in
+batches of 5,000 in their own transactions, the rows taken `skip locked`. A deleted picture's
+bytes and its copies' bytes go with it, through the object store, in the same transaction, and
+each batch is audited `media.removed` with the job as the actor and the pictures' ids. The sweep
+audits how many went (`retention.pruned`).
+
+Migration `0003-media-unowned-since` adds the column. Existing media starts unstamped, so nothing
+is deleted until a full period after the first sweep.
+
+**Found on the way:** none of the 25 owning columns had an index that leads with it. So every
+picture deleted, by retention, by `RemoveIfUnusedAsync` or by account deletion, made the
+foreign keys' own checks scan each of those tables whole, and the sweep's check would have done
+the same for every picture. Each now has one (partial where the column can be null), in the
+schema and in the migration. A test fails if a column added later points at media without an
+index.
+
+**Known gaps.**
+- **A media id kept outside a foreign key isn't an owner.** None is today but the search
+  index's copy of a listing's main picture, which the listing itself owns.
+- **The stamp is a night late at most**, and a picture used again and dropped again starts
+  waiting from scratch, as chosen.
+- **Quarantined and infected files** wait like any other unowned picture rather than going
+  sooner.
+- **The audit log** still has its period and no pruner.
+
+Tests (`RetentionApiTests`): a picture unowned for 800 days goes with its copy and both blobs,
+audited as the job; one unowned for 100 days, and one never stamped, wait; one stamped 800 days
+ago but on a post again has its stamp cleared, and one on the post is never stamped. Once the
+post lets go of them, they wait from that night. Another county's sweep touches none of them. A
+second test checks every column pointing at media has an index. The whole suite, 1768 tests,
+passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

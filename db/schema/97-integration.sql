@@ -154,6 +154,7 @@ create table import_run (
   constraint ck_import_state check (state in
     ('uploaded','validating','validated','applying','applied','failed','cancelled'))
 );
+create index ix_import_run_source_media_id on import_run (source_media_id) where source_media_id is not null;
 create index ix_import_run_org on import_run (org_id, created_count);
 
 create table import_row_error (

@@ -8506,6 +8506,40 @@ Another county's sweep touches none of them. The attendance test (D178) now make
 household too: it had relied on enrolments other tests left behind, and failed run alone.
 The whole suite, 1765 tests, passed here.
 
+### D180 — Retention for surveys: a survey's responses together, once it's over (**proposed**)
+
+Survey responses are 5 years (`survey_response`). A survey's results (D140) are counted live
+from its responses, so deleting some of them changes what the survey says. Sam chose on
+2026-12-04:
+- **a whole survey once it's over**: all of a survey's responses go together once it's no longer
+  open and its newest response is past the period, so its results are all there or not at all;
+- **barriers go with the response**: the barriers a response reported (kind, neighbourhood, age
+  band, no respondent) are deleted with it, as the schema already cascades, so the county's need
+  maps cover the period at most.
+
+**The pruner** (`SurveyResponsePruner`, in Landscape). "Over" is what
+`landscape.submit_survey_response` refuses: not open, or open with its window closed. A
+response's date is when it was submitted, or started if it never was. It takes up to 5,000
+surveys at a time and locks them (`skip locked`) while their responses go, so a survey can't be
+reopened in between. Answers and reported barriers go with their responses (`on delete
+cascade`). The survey, its questions and its settings stay, with no responses. Analytics keeps
+no copy of survey counts, only the small-cell threshold.
+
+The sweep audits the responses deleted as counts (`retention.pruned`).
+
+**Known gaps.**
+- **A survey that never ends keeps every response**: an open survey with no closing date, or one
+  that still gets answers, keeps all of them, as chosen.
+- **The results don't say why they're empty**: a pruned survey shows no responses, the same as
+  one nobody answered.
+- **Media and the audit log** still have periods and no pruner.
+
+Tests (`RetentionApiTests`): a closed survey with responses 1,900 and 1,850 days old, and an open
+one whose window shut 1,840 days ago, lose their responses, answers and barriers and keep the
+survey; a closed survey with a response from 100 days ago keeps its 1,900-day-old one too; an
+open survey with no end keeps its old response. Another county's sweep touches none of them, and
+a second sweep finds nothing. The whole suite, 1766 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

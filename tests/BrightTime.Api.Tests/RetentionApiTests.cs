@@ -12,6 +12,8 @@ using BrightTime.Modules.Community.Persistence;
 using BrightTime.Modules.Community.Retention;
 using BrightTime.Modules.Enrollment.Persistence;
 using BrightTime.Modules.Enrollment.Retention;
+using BrightTime.Modules.Landscape.Persistence;
+using BrightTime.Modules.Landscape.Retention;
 using BrightTime.Modules.Learning.Portfolio;
 using BrightTime.Modules.Notifications.Persistence;
 using BrightTime.Modules.Notifications.Retention;
@@ -31,12 +33,13 @@ using Npgsql;
 namespace BrightTime.Api.Tests;
 
 /// <summary>
-/// Retention (Q4, D176 to D179): every tenant starts with Q4's periods; each night a tenant's search log
+/// Retention (Q4, D176 to D180): every tenant starts with Q4's periods; each night a tenant's search log
 /// and deliveries past theirs are deleted on the jobs login, its own rows only, audited as counts,
 /// and the next night booked; once a day the worker forgets dispatched messages, finished jobs and
 /// old ledger records, keeping what failed; threads and conversations go whole unless reported;
 /// an enrolment's attendance goes whole, its participation kept; and applications go from their
-/// last change, held while open or enrolled, a signed one emptied instead.
+/// last change, held while open or enrolled, a signed one emptied instead; and a survey's
+/// responses go together once it's over.
 /// </summary>
 [Collection(ApiDatabase.Name)]
 public sealed class RetentionApiTests(ApiFixture api)
@@ -417,6 +420,62 @@ public sealed class RetentionApiTests(ApiFixture api)
         (await SweepAsync(t))[DataClass.Application].ShouldBe(0);
     }
 
+    [Fact]
+    public async Task A_surveys_responses_go_together_once_it_is_over_and_the_newest_is_past_five_years()
+    {
+        RequireDatabase();
+        Guid t = api.Data.TenantId;
+
+        async Task<Guid> SurveyAsync(string status, int? closedDaysAgo, params int[] responsesDaysAgo)
+        {
+            Guid id = Guid.CreateVersion7();
+            await api.ExecuteAsync(
+                """
+                insert into landscape.survey (id, tenant_id, survey_kind, title, definition, status, opens_at, closes_at, created_at)
+                values (@i, @t, 'resident_needs', 'Retention survey', '{"questions": []}', @s, now() - interval '2000 days',
+                        now() - make_interval(days => @c), now() - interval '2000 days')
+                """, ("i", id), ("t", t), ("s", status), ("c", closedDaysAgo is { } c ? c : DBNull.Value));
+            foreach (int days in responsesDaysAgo)
+            {
+                Guid response = Guid.CreateVersion7();
+                await api.ExecuteAsync(
+                    """
+                    insert into landscape.survey_response (id, tenant_id, survey_id, age_band, answers, started_at, submitted_at)
+                    values (@r, @t, @s, 'adult', '{"q1": "yes"}', now() - make_interval(days => @d + 1), now() - make_interval(days => @d));
+                    insert into landscape.survey_answer (response_id, question_key, value_text) values (@r, 'q1', 'yes');
+                    insert into landscape.reported_barrier (id, tenant_id, response_id, barrier_kind, age_band, reported_at)
+                    values (gen_random_uuid(), @t, @r, 'transportation', 'adult', now() - make_interval(days => @d));
+                    """, ("r", response), ("t", t), ("s", id), ("d", days));
+            }
+
+            return id;
+        }
+
+        // Closed, its newest response over five years ago; open but its window long shut; closed
+        // with a response 100 days ago; and open with no end, its only response old.
+        Guid over = await SurveyAsync("closed", 1840, 1900, 1850);
+        Guid lapsed = await SurveyAsync("open", 1840, 1900);
+        Guid recent = await SurveyAsync("closed", 50, 1900, 100);
+        Guid running = await SurveyAsync("open", null, 1900);
+
+        (await SweepAsync(await NewTenantAsync()))[DataClass.SurveyResponse].ShouldBe(0);
+        (await SweepAsync(t))[DataClass.SurveyResponse].ShouldBe(3, "the closed survey's two and the lapsed one's");
+        (await ResponsesAsync(over)).ShouldBe("0:0:0");
+        (await ResponsesAsync(lapsed)).ShouldBe("0:0:0");
+        (await ResponsesAsync(recent)).ShouldBe("2:2:2", "its newest response is 100 days old, so its old one stays too");
+        (await ResponsesAsync(running)).ShouldBe("1:1:1", "it's still open");
+        (await api.ScalarAsync<long>("select count(*) from landscape.survey where id in (@a, @b)", ("a", over), ("b", lapsed))).ShouldBe(2, "the surveys stay");
+        (await SweepAsync(t))[DataClass.SurveyResponse].ShouldBe(0);
+    }
+
+    /// <summary>A survey's responses, answers and reported barriers, as counts.</summary>
+    private Task<string> ResponsesAsync(Guid survey) => api.ScalarAsync<string>(
+        """
+        select (select count(*) from landscape.survey_response where survey_id = @s) || ':'
+            || (select count(*) from landscape.survey_answer a join landscape.survey_response r on r.id = a.response_id where r.survey_id = @s) || ':'
+            || (select count(*) from landscape.reported_barrier b join landscape.survey_response r on r.id = b.response_id where r.survey_id = @s)
+        """, ("s", survey));
+
     private Task<long> AnswersAsync(Guid application) =>
         api.ScalarAsync<long>("select count(*) from enrollment.application_answer where application_id = @a", ("a", application));
 
@@ -519,6 +578,8 @@ public sealed class RetentionApiTests(ApiFixture api)
         services.AddRetentionPruner<AttendancePruner>();
         services.AddBrightTimeDbContext<EnrollmentDbContext>(jobs, EnrollmentDbContext.SchemaName, EnrollmentDbContext.MigrationsHistoryTable);
         services.AddRetentionPruner<ApplicationPruner>();
+        services.AddBrightTimeDbContext<LandscapeDbContext>(jobs, LandscapeDbContext.SchemaName, LandscapeDbContext.MigrationsHistoryTable);
+        services.AddRetentionPruner<SurveyResponsePruner>();
         services.AddScoped<RetentionSweepHandler>();
 
         await using ServiceProvider worker = services.BuildServiceProvider();

@@ -8540,7 +8540,7 @@ survey; a closed survey with a response from 100 days ago keeps its 1,900-day-ol
 open survey with no end keeps its old response. Another county's sweep touches none of them, and
 a second sweep finds nothing. The whole suite, 1766 tests, passed here.
 
-### D181 — Retention for media: two years after nothing pointed at it (**proposed**)
+### D181 — Retention for media: two years after nothing pointed at it (**accepted 2026-12-04**)
 
 Media is 2 years "after the record that owns it" (D176), but nothing recorded when a picture
 lost its owner, and 25 columns in 10 modules can own one: a listing's pictures, an

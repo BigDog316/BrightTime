@@ -8755,7 +8755,7 @@ an address and its radius, `PlaceChoice` keeping one place, the refused address 
 the search screen asking for the schools); `AddressSearchPagesTests` (the one-place wording).
 The whole suite, 1820 tests, passed here.
 
-### D185 — Miles or kilometres, per tenant, miles by default (**proposed**)
+### D185 — Miles or kilometres, per tenant, miles by default (**accepted 2026-12-04**)
 
 D183 and D184 gave every distance in kilometres: the radius choices, each result's "1.2 km away"
 and the "within 2 km of" headings, in a county that thinks in miles. Sam chose on 2026-12-04:

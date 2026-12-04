@@ -33,6 +33,7 @@
     <Project Path="src/BrightTime.Modules.Workforce/BrightTime.Modules.Workforce.csproj" />
     <Project Path="src/BrightTime.Modules.Landscape.Contracts/BrightTime.Modules.Landscape.Contracts.csproj" />
     <Project Path="src/BrightTime.Modules.Landscape/BrightTime.Modules.Landscape.csproj" />
+    <Project Path="src/BrightTime.Provision/BrightTime.Provision.csproj" />
     <Project Path="src/BrightTime.Reporting/BrightTime.Reporting.csproj" />
     <Project Path="src/BrightTime.Rollup/BrightTime.Rollup.csproj" />
     <Project Path="src/BrightTime.Seed/BrightTime.Seed.csproj" />

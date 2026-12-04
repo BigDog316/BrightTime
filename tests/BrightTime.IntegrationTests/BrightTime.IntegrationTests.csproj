@@ -24,6 +24,7 @@
     <ProjectReference Include="../../src/BrightTime.Modules.Learning/BrightTime.Modules.Learning.csproj" />
     <ProjectReference Include="../../src/BrightTime.Seed/BrightTime.Seed.csproj" />
     <ProjectReference Include="../../src/BrightTime.Migrate/BrightTime.Migrate.csproj" />
+    <ProjectReference Include="../../src/BrightTime.Provision/BrightTime.Provision.csproj" />
   </ItemGroup>
 
 </Project>

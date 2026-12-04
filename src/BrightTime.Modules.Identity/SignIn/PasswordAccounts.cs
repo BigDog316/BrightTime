@@ -51,6 +51,12 @@ public sealed partial class PasswordAccounts(NpgsqlDataSource authDataSource, IC
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan ResetLifetime = TimeSpan.FromMinutes(60);
 
+    /// <summary>
+    /// A new tenant's first organisers' set-password link (D172): sent by an operator, not asked
+    /// for, so it waits in an inbox. Asking for a reset replaces it with an hour-long one.
+    /// </summary>
+    public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(3);
+
     /// <summary>A second reset email within this window is silently not sent, so a form cannot be used to flood an inbox.</summary>
     public static readonly TimeSpan ResetResendInterval = TimeSpan.FromMinutes(1);
 
@@ -150,6 +156,27 @@ public sealed partial class PasswordAccounts(NpgsqlDataSource authDataSource, IC
         await using NpgsqlTransaction tx = await BeginAsync(connection, tenant, cancellationToken).ConfigureAwait(false);
 
         Account? account = await FindByEmailAsync(connection, tx, email, cancellationToken).ConfigureAwait(false);
+        return await IssueResetAsync(connection, tx, account, ResetLifetime, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A new tenant's organiser's set-password link (D172), lasting <see cref="InvitationLifetime"/>,
+    /// or null under the same rules as <see cref="CreateResetAsync"/>. By id, not email: the
+    /// provisioning tool connects as a role that bypasses row-level security, where an email
+    /// could match another tenant's account.
+    /// </summary>
+    public async Task<PasswordResetRequest?> CreateInvitationAsync(TenantId tenant, UserId user, CancellationToken cancellationToken = default)
+    {
+        await using NpgsqlConnection connection = await authDataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using NpgsqlTransaction tx = await BeginAsync(connection, tenant, cancellationToken).ConfigureAwait(false);
+
+        Account? account = await FindByIdAsync(connection, tx, user.Value, cancellationToken).ConfigureAwait(false);
+        return await IssueResetAsync(connection, tx, account, InvitationLifetime, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PasswordResetRequest?> IssueResetAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Account? account, TimeSpan lifetime, CancellationToken cancellationToken)
+    {
         if (account is null || !account.CanSignIn)
         {
             return null;
@@ -165,7 +192,7 @@ public sealed partial class PasswordAccounts(NpgsqlDataSource authDataSource, IC
         byte[] secret = RandomNumberGenerator.GetBytes(RandomBytes);
         string stored = string.Join('|',
             Convert.ToHexString(SHA256.HashData(secret)),
-            (now + ResetLifetime).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
+            (now + lifetime).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
             now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
 
         await ExecAsync(connection, tx,

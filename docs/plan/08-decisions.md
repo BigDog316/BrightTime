@@ -7917,6 +7917,132 @@ Tests:
     without tags, `$1`, nested comments; unclosed quotes, bodies and comments, and
     `begin atomic`, refused.
 
+### D172 — Tenant provisioning: a tool that makes a county from one file and invites its first organisers (**proposed**)
+
+Bringing a county on meant writing its rows by hand, as `SeedWriter` writes Kettle's
+(runbooks.md §4): the tenant, its domains and languages, its geography, the taxonomy, every role
+with its permissions, and the first organisers. M8 is launch readiness, so Sam chose on
+2026-12-03:
+- a **command-line tool working from a tenant file**, not a console screen: an operator runs it
+  once per county, and the file can be reviewed before anything is written;
+- the first organisers get **accounts and an email with a link to choose a password**.
+
+**`BrightTime.Provision`**, from `deploy/provision.Dockerfile` or `dotnet run`. Four commands:
+- `check --tenant <file> [--connection …]`: everything wrong with the file at once. With a
+  connection, also whether the slug and the domains are free and every boundary is a valid shape.
+- `create --tenant <file> --connection …`: writes the tenant in one transaction, `provisioning`,
+  so its site answers 503. It only makes new tenants: a slug or a domain in use is refused, and
+  nothing is written.
+- `activate --slug <slug> --connection …`: checks the tenant is ready, sets it `active`, then
+  sends the invitations.
+- `invite --slug <slug> --connection …`: sends a fresh link to each organiser who still has no
+  password. Run again, it sends nothing to those who have one.
+
+The connection must bypass row-level security, as the seed's and the migrator's do: a superuser,
+or a login with `Options=-c role=brighttime_migrator`. Anything else is refused. Exit codes: 0
+done, 1 refused or failed, 2 usage.
+
+**The tenant file** is JSON (comments and trailing commas allowed; a property the format doesn't
+have is refused, so a typo isn't dropped). `deploy/tenant-file.example.json` is a fictional one,
+and a test keeps it valid. It holds:
+- the tenant: slug, names, region kind, IANA time zone, default and offered languages, privacy
+  pack, smallest reported count, and the privacy contact and data location. Those two are
+  required: the privacy notice and the bill of rights show them (D168), and no console sets them;
+- its domains, the first primary;
+- its places: a code, a kind, a parent, a name in each language (the default's required) and a
+  GeoJSON Polygon or MultiPolygon in WGS 84. At least one neighbourhood needs a boundary;
+- school districts, each with the places it covers, and schools, each a point with grades, a
+  district and optionally a place;
+- the first network organisers: at least two different people.
+
+**What `create` writes:**
+- the tenant (`provisioning`), its domains and its languages, with each one's direction and
+  text-search configuration;
+- the places, parents first. A place with no boundary of its own is the union of its children's,
+  from the deepest up, so a county over towns over neighbourhoods fills in. Every place with a
+  boundary gets a centroid and an area, as the seed's do. Names in each language given;
+- each district's boundary, the union of its places; each school's neighbourhood, the one named
+  or else the smallest neighbourhood that covers it. A school no neighbourhood covers is kept
+  without one, and `create` lists it;
+- the standard categories, interests and accommodations (Kettle's, `KettleTaxonomy`), with ids of
+  the tenant's own and names in the tenant's languages only;
+- one role for each in `BrightTimeRoles` with its permissions, as the seed writes them;
+- the organisers' accounts: adult, active, no password, the address not yet confirmed, each a
+  network organiser;
+- an audit row, `tenant.provisioned`.
+
+Feature flags aren't written, so district connections and school sign-in start off. Census
+bands and the transit timetable are loaded later in the console (D141, D142).
+
+**Activating** checks, in the same transaction that opens the site:
+- the tenant is `provisioning` (a suspended or archived one is reopened deliberately, not by this
+  tool);
+- it has a primary domain, a privacy contact and data location, its default language among its
+  languages, a neighbourhood with a boundary, and every standard role;
+- at least two active network organisers.
+
+Anything missing is listed and nothing changes. Then `active`, and the audit row
+`tenant.activated`. The worker books each tenant's nightly jobs when it starts, so it must be
+restarted; the tool says so. A host that served the closed site keeps that answer for up to 5
+minutes (`CachedTenantLookup`).
+
+**The invitation** is the reset link, which sets the password and confirms the address:
+- It lasts **3 days** (`PasswordAccounts.InvitationLifetime`), not the reset's hour: an operator
+  sent it, nobody asked for it, and it may wait in an inbox. Asking for a reset replaces it with
+  an hour-long one.
+- It's issued **by account id** (`PasswordAccounts.CreateInvitationAsync`), not by email. The
+  tool's connection bypasses row-level security, and a lookup by email relies on it to stay in
+  the tenant: the same address could be an account in another county.
+- In the tenant's default language: the accounts have no language of their own yet. The new keys
+  `email.organiser_invite.*` are drafts in six languages (Q13).
+- The link is the tenant's primary domain with `Tenancy__PublicScheme` and `Tenancy__PublicPort`,
+  or `Auth__PublicBaseUrl`, as the hosts build it (D91). It must be https outside Development.
+- Mail goes through `Email__*`, as the hosts send it. `activate` refuses before changing
+  anything if mail isn't configured.
+- Each send is audited (`tenant.organiser_invited`, for that account), with whether the mail
+  server took it. A refused send is reported and the tool exits 1, but the activation stands:
+  `invite` tries again. Within a minute of the last link, an organiser gets none, and the tool
+  says so (the reset's resend interval).
+- Invitations wait for activation: a link to a closed site would show a 503.
+
+The account emails' shape (paragraphs, a button, a footer, the direction set) moved from
+`AccountMailDispatcher` into `LinkEmail`, so the invitation is built as every other account email.
+
+The tool's audit rows are the service's: there's no signed-in user. The database login that ran
+it is recorded in each row's detail.
+
+**Known gaps.**
+- **No undo, and no edits.** The tool makes new tenants only. A mistake found before activation
+  is fixed in SQL; a tenant's domains, places and schools change in SQL after that too. A tenant
+  can't simply be deleted: accounts refer to it with `on delete restrict`.
+- **The taxonomy's names outside English** were written for the seed, not by a translator. They
+  need a native speaker's review before a county relies on them (Q13).
+- **The organisers are told nothing else**: no welcome to the console, no checklist. The runbook
+  is the operator's checklist.
+- **Centroids and areas are as the seed's**: a centroid can fall outside a concave place, and the
+  area is the boundary's, water included.
+- **Not run against a real mail server.** The tests use a recording sender; the tool was run here
+  against the test database with mail written to a folder. The image is built and scanned in CI,
+  not run there.
+
+Tests (`ProvisionTests`, on a database of their own built from `db/schema`):
+- a file makes a whole tenant that waits to open: domains, languages, places with their unions,
+  centroids and areas, names, a district's boundary, schools placed by point and by name, one
+  listed as outside every neighbourhood, the taxonomy with new ids and only the tenant's
+  languages, every role and permission, the organisers without passwords, the audit row;
+- a slug or a domain in use is refused, and nothing is written;
+- every problem in a file is listed at once (twenty-three of them), and a property the format
+  doesn't have is refused; the example file is valid;
+- a boundary that crosses itself, one with latitude first, and one PostGIS can't read are each
+  refused before anything is written;
+- a tenant opens only when it has two active organisers, and only once;
+- each organiser is sent a link that lasts three days, sets their password and confirms their
+  address; a second run sends nothing to one who has a password and a fresh link to one who
+  hasn't; a third within the minute sends nothing and says why; nothing before activation;
+- an Arabic county's invitation is in Arabic, right to left, on a fixed base address, and a
+  refused send is reported and audited as not sent;
+- a role that obeys row-level security is refused.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

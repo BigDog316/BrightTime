@@ -22,6 +22,7 @@
     <InternalsVisibleTo Include="BrightTime.Web.Tests" />
     <InternalsVisibleTo Include="BrightTime.Api.Tests" />
     <InternalsVisibleTo Include="BrightTime.E2E.Tests" />
+    <InternalsVisibleTo Include="BrightTime.Provision" />
   </ItemGroup>
 
 </Project>

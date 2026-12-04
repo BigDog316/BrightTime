@@ -70,8 +70,8 @@ grant brighttime_jobs to bt_jobs_login;
 
 **Seeding.** `dotnet run --project src/BrightTime.Seed -- --connection "…"`, as a superuser or a
 member of `brighttime_migrator`. It is safe to re-run ([seed.md](../seed.md)). A real tenant
-needs its own tenant, domain, neighbourhood and taxonomy rows; there is no tenant-provisioning
-screen yet.
+is made with `BrightTime.Provision` from a tenant file (D172,
+[runbooks.md](runbooks.md#4-bringing-a-new-tenant-on)).
 
 **Building and upgrading a deployed one** (D171) is `BrightTime.Migrate`, from
 `deploy/migrate.Dockerfile`:
@@ -107,8 +107,9 @@ and the extensions in `00-extensions-roles.sql`. Compose also sets `shared_buffe
 
 There is no production deployment yet. What one needs, from what is built:
 
-- **Images:** `deploy/web.Dockerfile`, `api.Dockerfile`, `jobs.Dockerfile`, `seed.Dockerfile`
-  and `migrate.Dockerfile` (run before the hosts start, D171), built from the repository root.
+- **Images:** `deploy/web.Dockerfile`, `api.Dockerfile`, `jobs.Dockerfile`, `seed.Dockerfile`,
+  `migrate.Dockerfile` (run before the hosts start, D171) and `provision.Dockerfile` (an
+  operator's tool for a new tenant, D172), built from the repository root.
 - **A reverse proxy** in front of Web and Api, like `deploy/nginx/dev.conf`. It must:
   - route `/api/` (and `/hubs/`) to Api and everything else to Web;
   - pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`;
@@ -499,9 +500,9 @@ the inbox and push only.
   are made on request.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.
 - SMS (Q9).
-- A tenant-provisioning tool ([runbooks.md](runbooks.md#4-bringing-a-new-tenant-on) lists the
-  rows by hand). A permission a release adds for existing tenants' roles, such as
-  `incident.manage` (D165), now goes in a data migration (D171); none is needed until a tenant
-  exists outside development.
+- Changing a tenant after it's made: its domains, places and schools change in SQL
+  (`BrightTime.Provision` only makes new ones, D172). A permission a release adds for existing
+  tenants' roles, such as `incident.manage` (D165), goes in a data migration (D171); none is
+  needed until a tenant exists outside development.
 - A command to erase again, after a restore, the deletions completed since the backup.
 - Signed images and an attested SBOM, which wait for a registry and a release pipeline.

@@ -165,50 +165,64 @@ Erase each of them again. There's no command for this yet ([Not yet in place](op
 
 ## 4. Bringing a new tenant on
 
-There's no provisioning screen yet. A tenant is a set of rows, written as the seed writes Kettle's
-(`src/BrightTime.Seed`). An operator does this with `brighttime_migrator`.
+`BrightTime.Provision` does it from one file (D172). An operator runs it with a connection that
+bypasses row-level security: a superuser, or a login with `Options=-c role=brighttime_migrator`.
 
 1. **Hosts and keys** per [operations.md → Deploying](operations.md#deploying) and the
    [production checklist](configuration.md#a-production-checklist). Data keys are per tenant but
    derived from the master keys, so a new tenant needs no new key. The site's CLR signing key, if
    CLRs are used, is `clr-issuer-{tenantId:N}` (or `default`).
-2. **`platform.tenant`:**
-   - `status = 'provisioning'`;
-   - the IANA `timezone`;
-   - `default_locale`;
-   - `min_cell_size` (5 or more);
-   - `student_privacy_pack`: `ny-ed-law-2d` for a New York county. It sets the breach clock
+2. **Write the tenant file**, starting from `deploy/tenant-file.example.json`:
+   - the IANA `timezone`, the `defaultLocale` and the `locales` offered;
+   - `minCellSize` (5 or more);
+   - `studentPrivacyPack`: `ny-ed-law-2d` for a New York county. It sets the breach clock
      (above) and the consent copy, and gives the site the parents' bill of rights (D168);
-   - `privacy_contact_email` and `data_location` (for example `the United States`), which the
-     privacy notice and the bill of rights show (D168).
-3. **`platform.tenant_domain`**, one marked primary: the tenant's address in every link and
-   email. Also **`platform.tenant_locale`** for each language offered.
-4. **Geography and words:**
-   - neighbourhoods, school districts and schools;
-   - the taxonomy, as Kettle's (`KettleGeography`, `KettleTaxonomy`).
+   - `privacyContactEmail` and `dataLocation` (for example `the United States`), which the
+     privacy notice and the bill of rights show (D168);
+   - the `domains`, the first primary: the tenant's address in every link and email;
+   - the places, with GeoJSON boundaries in WGS 84, longitude first; school districts and
+     schools;
+   - at least **two** network `organisers`. Several things need a second person:
+     - switching a district connection on;
+     - approving a breach notice;
+     - approving a research export;
+     - answering a correction someone else asked for.
 
-   Census bands and the transit timetable are loaded later in the console (D141, D142).
-5. **Roles:** `identity.app_role` and `identity.app_role_claim`, one role for each in
-   `BrightTimeRoles`, with its permissions, as `SeedWriter` writes them. Permissions are read from
-   these rows. So when a release adds a permission, as D165 adds `incident.manage` and D169
-   `accessibility.respond`, every existing tenant's roles need the new claim. From D171 that's a
-   data migration in `db/migrations`.
-6. **The first organisers:** at least **two** network organisers. Several things need a second
-   person:
-   - switching a district connection on;
-   - approving a breach notice;
-   - approving a research export;
-   - answering a correction someone else asked for.
+   The taxonomy and the roles aren't in the file: every tenant starts with the standard ones.
+   Permissions are read from the role rows, so when a release adds one, as D165 adds
+   `incident.manage` and D169 `accessibility.respond`, every existing tenant's roles need the
+   new claim: a data migration in `db/migrations` (D171). Census bands and the transit timetable are loaded later in the console (D141, D142).
+3. **Check it**, then **create it**:
 
-   Make their accounts, then send each a password reset.
-7. **Switches** (`platform.feature_flag`) start off: district connections, school sign-in.
+   ```sh
+   docker run --rm -v "$PWD/county.json:/work/county.json:ro" brighttime-provision check --tenant /work/county.json --connection "…"
+   docker run --rm -v "$PWD/county.json:/work/county.json:ro" brighttime-provision create --tenant /work/county.json --connection "…"
+   ```
+
+   `check` lists every problem at once and writes nothing. `create` writes everything in one
+   transaction and leaves the tenant `provisioning`: its site answers 503. It lists any school
+   no neighbourhood covers. A mistake found now is fixed in SQL; there's no undo.
+4. **Switches** (`platform.feature_flag`) start off: district connections, school sign-in.
    Leave them off until there's a signed agreement and a privacy contact for each district.
-8. **Go live:**
-   - set `status = 'active'`;
-   - restart the worker. It books each tenant's nightly jobs at start: agreements, clearances,
+5. **Go live:**
+
+   ```sh
+   docker run --rm -e Email__Host=… -e Email__From=… -e Email__UserName=… -e Email__Password=… \
+     -e Tenancy__PublicScheme=https brighttime-provision activate --slug <slug> --connection "…"
+   ```
+
+   - It refuses, changing nothing, until the tenant has a primary domain, a privacy contact and
+     data location, a neighbourhood with a boundary, every standard role and two active
+     organisers, or if mail isn't configured.
+   - Then it sets `status = 'active'` and emails each organiser a link to choose a password. The
+     link lasts 3 days. If a send fails, or the link runs out, run `invite --slug <slug>`: it
+     sends a fresh one to each organiser still without a password.
+   - Restart the worker. It books each tenant's nightly jobs at start: agreements, clearances,
      the rollup, supply, re-encryption. A tenant counts once it has a domain.
-9. **Check:**
+   - A host that served the closed site keeps saying so for up to 5 minutes.
+6. **Check:**
    - the site answers on its domain;
-   - an organiser can sign in and reach `/organiser/incidents` and `/organiser/districts`;
+   - both organisers have chosen a password, can sign in, and reach `/organiser/incidents` and
+     `/organiser/districts`;
    - `/health/ready` is green;
    - the next morning, the worker's log shows the tenant's nightly jobs ran.

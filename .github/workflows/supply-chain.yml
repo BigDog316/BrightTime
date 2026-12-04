@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, web, jobs, seed, migrate]
+        image: [api, web, jobs, seed, migrate, provision]
     steps:
       - uses: actions/checkout@v4
 

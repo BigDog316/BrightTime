@@ -1,4 +1,3 @@
-using System.Net;
 using System.Threading.Channels;
 using BrightTime.Abstractions.Messaging;
 using BrightTime.Hosting.Auditing;
@@ -11,6 +10,7 @@ using BrightTime.Modules.Identity.Contracts;
 using BrightTime.Modules.Identity.SignIn;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
+using Paragraph = BrightTime.Hosting.Mail.LinkEmail.Paragraph;
 
 namespace BrightTime.Hosting.Mail;
 
@@ -80,8 +80,6 @@ public sealed partial class AccountMailDispatcher(
         ConsentConfirmation? Confirmation = null,
         (DateOnly Month, AgeBand Band)? Youth = null,
         ClaimAsk? Claim = null);
-
-    private readonly record struct Paragraph(string Text, Locale? Language = null);
 
     private readonly Channel<Request> _requests =
         Channel.CreateBounded<Request>(new BoundedChannelOptions(1_000) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
@@ -273,7 +271,7 @@ public sealed partial class AccountMailDispatcher(
         Text t = await TextAsync(services, request, reset.Locale, ct).ConfigureAwait(false);
         bool created = account.Value.Created;
         int minutes = (int)PasswordAccounts.ResetLifetime.TotalMinutes;
-        EmailMessage message = Compose(reset.Email, t["email.register.subject"], t,
+        EmailMessage message = LinkEmail.Compose(reset.Email, t["email.register.subject"], t,
             [
                 new(created ? t.Format("email.register.intro_new", ("email", reset.Email)) : t.Format("email.register.intro_existing", ("email", reset.Email))),
                 new(created ? t.Format("email.membership.set_password", ("minutes", minutes)) : t.Format("email.reset.use_link", ("minutes", minutes))),
@@ -304,7 +302,7 @@ public sealed partial class AccountMailDispatcher(
             // answer said nothing, and nothing changed.
             Text text = await TextAsync(services, request, issue.InUseLocale, ct).ConfigureAwait(false);
             await services.GetRequiredService<IEmailSender>().SendAsync(
-                Compose(request.Email, text["email.claim_in_use.subject"], text,
+                LinkEmail.Compose(request.Email, text["email.claim_in_use.subject"], text,
                     [new(text["email.claim_in_use.intro"]), new(text["email.claim_in_use.next"])],
                     request.SiteUrl.AbsoluteUri, text["email.claim_in_use.button"], text["email.claim_in_use.not_you"]),
                 ct).ConfigureAwait(false);
@@ -320,7 +318,7 @@ public sealed partial class AccountMailDispatcher(
         Text t = await TextAsync(services, request, link.Locale, ct).ConfigureAwait(false);
         int days = (int)PasswordAccounts.ClaimLifetime.TotalDays;
         DeliveryReceipt receipt = await services.GetRequiredService<IEmailSender>().SendAsync(
-            Compose(link.Email, t["email.claim.subject"], t,
+            LinkEmail.Compose(link.Email, t["email.claim.subject"], t,
                 [new(t["email.claim.intro"]), new(t.Format("email.claim.use_link", ("days", days)))],
                 ClaimLink(request.SiteUrl, link.Token).AbsoluteUri, t["email.claim.button"], t["email.claim.not_you"]),
             ct).ConfigureAwait(false);
@@ -356,7 +354,7 @@ public sealed partial class AccountMailDispatcher(
         string link = ResetLink(baseUrl, reset);
         int minutes = (int)PasswordAccounts.ResetLifetime.TotalMinutes;
 
-        return Compose(reset.Email, t["email.reset.subject"], t,
+        return LinkEmail.Compose(reset.Email, t["email.reset.subject"], t,
             [new(t.Format("email.reset.asked", ("email", reset.Email))), new(t.Format("email.reset.use_link", ("minutes", minutes)))],
             link, t["email.reset.button"], t["email.reset.not_you"]);
     }
@@ -374,7 +372,7 @@ public sealed partial class AccountMailDispatcher(
         string button = reset is not null ? t["email.membership.set_password_button"] : t["email.membership.sign_in_button"];
         string link = reset is not null ? ResetLink(request.SiteUrl, reset) : new Uri(request.SiteUrl, "/sign-in?returnUrl=%2Fprovider").AbsoluteUri;
 
-        return Compose(request.Email, subject, t, [new(intro), new(next)], link, button, footer);
+        return LinkEmail.Compose(request.Email, subject, t, [new(intro), new(next)], link, button, footer);
     }
 
     /// <summary>
@@ -387,7 +385,7 @@ public sealed partial class AccountMailDispatcher(
         (string, object) child = ("child", Text.Name(consent.ChildGivenName));
         int days = (int)Guardianship.EmailTokenLifetime.TotalDays;
 
-        return Compose(consent.GuardianEmail, t.Format("email.consent.request.subject", child), t,
+        return LinkEmail.Compose(consent.GuardianEmail, t.Format("email.consent.request.subject", child), t,
             [
                 new(t.Format("email.consent.request.intro", child)),
                 .. Disclosure(t),
@@ -404,7 +402,7 @@ public sealed partial class AccountMailDispatcher(
         ConsentConfirmation confirmed = request.Confirmation!;
         (string, object) child = ("child", Text.Name(confirmed.ChildGivenName));
 
-        return Compose(confirmed.GuardianEmail, t.Format("email.consent.confirmed.subject", child), t,
+        return LinkEmail.Compose(confirmed.GuardianEmail, t.Format("email.consent.confirmed.subject", child), t,
             [
                 new(t.Format("email.consent.confirmed.intro", child)),
                 .. Disclosure(t),
@@ -430,28 +428,6 @@ public sealed partial class AccountMailDispatcher(
 
     private static string ResetLink(Uri baseUrl, PasswordResetRequest reset) =>
         new Uri(baseUrl, $"/account/reset?token={Uri.EscapeDataString(reset.Token)}").AbsoluteUri;
-
-    private static EmailMessage Compose(string to, string subject, Text t, Paragraph[] paragraphs, string link, string button, string footer)
-    {
-        string text = string.Join("\n\n", [.. paragraphs.Select(p => p.Text), link, footer]);
-
-        // Every value encoded; the direction set for Arabic, since mail clients do not guess. A
-        // paragraph in another language than the email's says which.
-        Locale locale = t.Locale;
-        string html =
-            $"""
-             <div lang="{locale.Code}" dir="{locale.Direction}">
-             {string.Concat(paragraphs.Select(Html))}<p><a href="{WebUtility.HtmlEncode(link)}">{WebUtility.HtmlEncode(button)}</a></p>
-             <p>{WebUtility.HtmlEncode(footer)}</p>
-             </div>
-             """;
-
-        return new EmailMessage(to, subject, html, text, locale);
-
-        string Html(Paragraph p) => p.Language is { } language && language != locale
-            ? $"<p lang=\"{language.Code}\" dir=\"{language.Direction}\">{WebUtility.HtmlEncode(p.Text)}</p>\n"
-            : $"<p>{WebUtility.HtmlEncode(p.Text)}</p>\n";
-    }
 
     /// <summary>Text for the request's tenant, in <paramref name="ownLocale"/> when it is one, else the page's.</summary>
     private static async Task<Text> TextAsync(IServiceProvider services, Request request, string? ownLocale, CancellationToken ct)

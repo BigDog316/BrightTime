@@ -41,7 +41,7 @@ Tests are xUnit v3 on Microsoft.Testing.Platform (`global.json` selects the runn
 | `BrightTime.Infrastructure.Tests` | Key vault, field encryption, outbox, job runner, audit | a database for some |
 | `BrightTime.Modules.*.Tests` | Each module's rules | a database for most |
 | `BrightTime.Seed.Tests` | The seed | a database |
-| `BrightTime.IntegrationTests` | The schema, RLS, the tenant-isolation matrix, schema drift, migrations, the database rules (the conversation safety trigger and others) | a database, or Docker for Testcontainers |
+| `BrightTime.IntegrationTests` | The schema, RLS, the tenant-isolation matrix, schema drift, migrations, tenant provisioning, the database rules (the conversation safety trigger and others) | a database, or Docker for Testcontainers |
 | `BrightTime.Web.Tests` | Pages and consoles end to end in process, the console route matrix, the youth-record guard | `BRIGHTTIME_TEST_CONNECTION` |
 | `BrightTime.Api.Tests` | Every API area end to end in process, including D65 and D66 | `BRIGHTTIME_TEST_CONNECTION` |
 | `BrightTime.E2E.Tests` | Playwright in Chromium and WebKit: axe-core on every public route in six locales, keyboard-only use, the finder with JavaScript off | `BRIGHTTIME_TEST_CONNECTION` and installed browsers |
@@ -65,7 +65,7 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
   `pwsh artifacts/bin/BrightTime.E2E.Tests/debug/playwright.ps1 install chromium webkit`.
   A failure leaves a trace in `artifacts/e2e-traces/`.
 
-The full suite is 1736 tests (at D171), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1746 tests (at D172), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 
 **Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
 native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a

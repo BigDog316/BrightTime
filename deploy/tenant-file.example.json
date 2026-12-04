@@ -1,0 +1,52 @@
+// A tenant file for BrightTime.Provision (D172). Fictional: every name, address and shape is
+// made up. Copy it, replace everything, and run `check` before `create`.
+// Comments and trailing commas are allowed; a property the format doesn't have is refused.
+{
+  "slug": "example",
+  "displayName": "Example County Youth Programs",
+  "regionName": "Example County, New York",
+  "regionKind": "county",                  // city, county, region or state
+  "timezone": "America/New_York",          // IANA
+  "defaultLocale": "en",
+  "locales": ["en", "es"],                 // offered, in the order the site lists them
+  "studentPrivacyPack": "ny-ed-law-2d",    // us-ferpa-baseline, ny-ed-law-2d or ca-sopipa
+  "minCellSize": 10,                       // reports hide counts below this; 5 or more
+  "privacyContactEmail": "privacy@example.org",
+  "dataLocation": "the United States",
+
+  // The first is primary: the address in every link and email.
+  "domains": ["youth.example.org", "www.youth.example.org"],
+
+  // Parents before or after children, either way. A boundary is a GeoJSON Polygon or
+  // MultiPolygon, longitude first, in WGS 84. A place without one is the union of its children's.
+  "areas": [
+    { "code": "example-county", "kind": "county", "name": { "en": "Example County", "es": "Condado de Example" } },
+    { "code": "riverton", "kind": "municipality", "parent": "example-county", "name": { "en": "Riverton" } },
+    {
+      "code": "hood-riverton-east", "kind": "neighbourhood", "parent": "riverton",
+      "name": { "en": "Riverton East", "es": "Riverton Este" },
+      "boundary": { "type": "Polygon", "coordinates": [[[-76.10, 42.60], [-76.05, 42.60], [-76.05, 42.65], [-76.10, 42.65], [-76.10, 42.60]]] }
+    },
+    {
+      "code": "hood-riverton-west", "kind": "neighbourhood", "parent": "riverton",
+      "name": { "en": "Riverton West", "es": "Riverton Oeste" },
+      "boundary": { "type": "Polygon", "coordinates": [[[-76.15, 42.60], [-76.10, 42.60], [-76.10, 42.65], [-76.15, 42.65], [-76.15, 42.60]]] }
+    },
+  ],
+
+  // A district's boundary is the union of the places it lists.
+  "districts": [
+    { "name": "Riverton City School District", "ncesId": "3699999", "areas": ["riverton"] },
+  ],
+
+  // Reference data only, so young people can search near their school. Grades run from -1
+  // (pre-K) to 12. A school's neighbourhood is the one that covers it, unless "area" names one.
+  "schools": [
+    { "name": "Riverton East Elementary", "district": "Riverton City School District", "gradeMin": -1, "gradeMax": 5, "location": [-76.07, 42.62] },
+    { "name": "Riverton High School", "district": "Riverton City School District", "gradeMin": 9, "gradeMax": 12, "location": [-76.12, 42.63] },
+  ],
+
+  // At least two: several things need a second organiser. Each is sent a link to choose a
+  // password when the tenant is activated.
+  "organisers": ["first.organiser@example.org", "second.organiser@example.org"],
+}

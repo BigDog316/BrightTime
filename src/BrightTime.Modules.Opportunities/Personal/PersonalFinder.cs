@@ -240,6 +240,7 @@ public sealed class PersonalFinder(OpportunitiesDbContext db, ITaxonomyQueries t
                 InterestTokens = tokens.Length == 0 ? null : tokens,
                 Origin = origin,
                 Radius = radius,
+                DistanceUnit = tenant.DistanceUnit,
                 Sort = tokens.Length == 0 ? SearchSort.Soonest : SearchSort.Relevance,
                 After = after,
                 PageSize = pageSize,

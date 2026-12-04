@@ -8,7 +8,8 @@ namespace BrightTime.Modules.Opportunities.Search;
 /// </summary>
 /// <remarks>
 /// One place per search: a neighbourhood, a school or an address. A radius, from
-/// <see cref="NearAddress.RadiusChoices"/> on the website, narrows to listings that close.
+/// <see cref="BrightTime.SharedKernel.Geo.DistanceUnits.RadiusChoices"/> in the tenant's unit on the website,
+/// narrows to listings that close.
 /// </remarks>
 public static class NearSchool
 {

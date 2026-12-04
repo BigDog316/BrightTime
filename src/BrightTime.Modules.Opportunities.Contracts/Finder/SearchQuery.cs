@@ -49,6 +49,9 @@ public sealed record SearchQuery
 
     public Distance? Radius { get; init; }
 
+    /// <summary>How each result's distance reads in its reasons (D185): the tenant's unit. The search itself is in metres.</summary>
+    public DistanceUnit DistanceUnit { get; init; } = DistanceUnit.Miles;
+
     /// <summary>The viewer's declared interests, as facet tokens. Feeds the explainable boost only.</summary>
     public IReadOnlyList<string>? InterestTokens { get; init; }
 

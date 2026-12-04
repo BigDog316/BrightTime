@@ -34,6 +34,9 @@ internal sealed record TenantFile
 
     public short MinCellSize { get; init; } = 10;
 
+    /// <summary>How distances read to families: <c>mi</c> (the default) or <c>km</c> (D185).</summary>
+    public string DistanceUnit { get; init; } = SharedKernel.Geo.DistanceUnits.MilesCode;
+
     /// <summary>Who to write to about privacy; the privacy notice shows it (D168).</summary>
     public string? PrivacyContactEmail { get; init; }
 
@@ -177,6 +180,11 @@ internal static partial class TenantFileRules
         if (file.MinCellSize < 5)
         {
             problems.Add("minCellSize: 5 or more; smaller counts are hidden in reports.");
+        }
+
+        if (file.DistanceUnit is not (SharedKernel.Geo.DistanceUnits.MilesCode or SharedKernel.Geo.DistanceUnits.KilometresCode))
+        {
+            problems.Add($"distanceUnit \"{file.DistanceUnit}\": mi or km.");
         }
 
         // Both are required: the privacy notice and the parents' bill of rights show them (D168),

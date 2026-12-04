@@ -1,3 +1,4 @@
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Text;
 
 namespace BrightTime.Modules.Opportunities.Search;
@@ -69,7 +70,9 @@ public static class RelevanceScorer
     /// The factors that moved the score, for the result card, so a family can see why a listing
     /// was shown. Phrases, which the interface renders in the reader's language.
     /// </summary>
-    public static IReadOnlyList<Phrase> Explain(RankingFeatures features)
+    /// <param name="features">What the score was made of.</param>
+    /// <param name="unit">The tenant's unit, which a distance is given in (D185).</param>
+    public static IReadOnlyList<Phrase> Explain(RankingFeatures features, DistanceUnit unit)
     {
         ArgumentNullException.ThrowIfNull(features);
 
@@ -82,9 +85,7 @@ public static class RelevanceScorer
 
         if (features.DistanceMetres is { } metres)
         {
-            reasons.Add(metres < 1000
-                ? Phrase.Of("finder.reason.metres_away", ("metres", (int)Math.Round(metres)))
-                : Phrase.Of("finder.reason.km_away", ("km", Math.Round((decimal)metres / 1000m, 1))));
+            reasons.Add(DistanceReason(metres, unit));
         }
 
         if (features.DaysUntilStart is { } days)
@@ -100,5 +101,24 @@ public static class RelevanceScorer
         }
 
         return reasons;
+    }
+
+    /// <summary>
+    /// How far, in the tenant's unit (D185): metres under a kilometre, or feet under a tenth of a
+    /// mile (to the nearest 10), then kilometres or miles to one decimal place.
+    /// </summary>
+    public static Phrase DistanceReason(double metres, DistanceUnit unit)
+    {
+        if (unit == DistanceUnit.Kilometres)
+        {
+            return metres < 1000
+                ? Phrase.Of("finder.reason.metres_away", ("metres", (int)Math.Round(metres)))
+                : Phrase.Of("finder.reason.km_away", ("km", Math.Round((decimal)metres / 1000m, 1)));
+        }
+
+        const double MetresPerFoot = 0.3048;
+        return metres < 160.9344
+            ? Phrase.Of("finder.reason.feet_away", ("feet", (int)Math.Round(metres / MetresPerFoot / 10, MidpointRounding.AwayFromZero) * 10))
+            : Phrase.Of("finder.reason.miles_away", ("miles", unit.Amount(metres)));
     }
 }

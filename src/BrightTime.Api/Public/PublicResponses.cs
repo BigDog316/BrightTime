@@ -171,4 +171,9 @@ public sealed record TermResponse(string Code, string Name, string? ParentCode, 
 
 public sealed record LocaleResponse(string Code, string NativeName, string Direction);
 
-public sealed record TenantResponse(string Name, string DefaultLocale, string TimeZone, IReadOnlyList<LocaleResponse> Locales);
+/// <summary>
+/// The site: its name, languages and time zone, and how its distances read (D185): <c>mi</c> or
+/// <c>km</c>, with the radii in metres a search offers in that unit.
+/// </summary>
+public sealed record TenantResponse(
+    string Name, string DefaultLocale, string TimeZone, IReadOnlyList<LocaleResponse> Locales, string DistanceUnit, IReadOnlyList<int> RadiusChoicesMetres);

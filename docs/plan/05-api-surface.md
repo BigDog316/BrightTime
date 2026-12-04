@@ -91,6 +91,11 @@ or `nearAddress`, and `radiusM` needs `nearSchool` or `nearAddress`. An unknown,
 placeless school is a validation problem. `listings.ics` takes `nearSchool` and its radius. The
 `/api/v1/geocode` proxy isn't built: the app sends its address with the search.
 
+*Added (2026-12-04, D185):* `/public/tenant` says `distanceUnit` (`mi` or `km`) and
+`radiusChoicesMetres`, the radii the county offers in that unit. Every distance stays in metres;
+the reasons on each result (`finder.reason.miles_away`, `feet_away`, `km_away`, `metres_away`)
+are in the tenant's unit.
+
 ---
 
 ## Identity & consent

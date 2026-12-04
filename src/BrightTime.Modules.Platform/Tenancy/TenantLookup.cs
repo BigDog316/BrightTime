@@ -1,5 +1,6 @@
 using System.Globalization;
 using BrightTime.Infrastructure.Tenancy;
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
 using Npgsql;
@@ -17,6 +18,9 @@ public sealed record TenantSite(
     IReadOnlyList<string>? Locales = null)
 {
     public bool IsActive => Status == "active";
+
+    /// <summary>How distances read to families (D185): <c>platform.tenant.distance_unit</c>.</summary>
+    public DistanceUnit DistanceUnit { get; init; } = DistanceUnit.Miles;
 
     /// <summary>
     /// The locales the tenant publishes in (<c>platform.tenant_locale</c>), in its own order.
@@ -99,7 +103,7 @@ public sealed class SqlTenantLookup(NpgsqlDataSource dataSource) : ITenantLookup
 
         await using NpgsqlCommand command = new(
             """
-            select t.display_name, t.status, t.timezone, t.default_locale,
+            select t.display_name, t.status, t.timezone, t.default_locale, t.distance_unit,
                    (select d.host::text from platform.tenant_domain d where d.tenant_id = t.id and d.is_primary),
                    (select array_agg(l.locale order by l.sort_order, l.locale) from platform.tenant_locale l where l.tenant_id = t.id)
               from platform.tenant t
@@ -113,11 +117,13 @@ public sealed class SqlTenantLookup(NpgsqlDataSource dataSource) : ITenantLookup
         }
 
         // A tenant with no primary domain cannot be reached by host, and has no address of its own.
-        string? primary = await reader.IsDBNullAsync(4, ct).ConfigureAwait(false) ? null : reader.GetString(4);
-        string[]? locales = await reader.IsDBNullAsync(5, ct).ConfigureAwait(false) ? null : await reader.GetFieldValueAsync<string[]>(5, ct).ConfigureAwait(false);
+        string? primary = await reader.IsDBNullAsync(5, ct).ConfigureAwait(false) ? null : reader.GetString(5);
+        string[]? locales = await reader.IsDBNullAsync(6, ct).ConfigureAwait(false) ? null : await reader.GetFieldValueAsync<string[]>(6, ct).ConfigureAwait(false);
+        // ck_tenant_distance_unit allows only the two; anything else reads as the default, miles.
+        DistanceUnit unit = DistanceUnits.TryParse(reader.GetString(4), out DistanceUnit parsed) ? parsed : DistanceUnit.Miles;
         return primary is null
             ? null
-            : new TenantSite(tenant, reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), primary, locales);
+            : new TenantSite(tenant, reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), primary, locales) { DistanceUnit = unit };
     }
 }
 

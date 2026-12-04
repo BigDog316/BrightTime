@@ -1,4 +1,5 @@
 using BrightTime.Localisation;
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
 using BrightTime.Ui.Shared.Api;
@@ -28,6 +29,14 @@ public sealed class AppRegion : ITextContext
 
     /// <summary>The region's name, for the app bar; null before start-up.</summary>
     public string? Name => _info?.Name;
+
+    /// <summary>How the region reads distances (D185): miles unless it says kilometres.</summary>
+    public DistanceUnit DistanceUnit =>
+        DistanceUnits.TryParse(_info?.DistanceUnit, out DistanceUnit unit) ? unit : DistanceUnit.Miles;
+
+    /// <summary>The radii a search offers, in metres: the region's own, else its unit's.</summary>
+    public IReadOnlyList<int> RadiusChoices =>
+        _info?.RadiusChoicesMetres is { Count: > 0 } radii ? radii : DistanceUnit.RadiusChoices();
 
     /// <summary>The languages the region offers, in their own names.</summary>
     public IReadOnlyList<Locale> Locales { get; private set; } = Locale.Supported;

@@ -2,6 +2,7 @@ using System.Data;
 using System.Globalization;
 using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Modules.Opportunities.Contracts;
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Paging;
 using BrightTime.SharedKernel.Time;
@@ -77,7 +78,7 @@ public sealed class SqlListingFinder(NpgsqlDataSource dataSource, IClock clock) 
             await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                rows.Add(ReadItem(reader, query.Sort));
+                rows.Add(ReadItem(reader, query.Sort, query.DistanceUnit));
             }
         }
 
@@ -198,7 +199,7 @@ public sealed class SqlListingFinder(NpgsqlDataSource dataSource, IClock clock) 
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static FinderItem ReadItem(NpgsqlDataReader reader, SearchSort sort)
+    private static FinderItem ReadItem(NpgsqlDataReader reader, SearchSort sort, DistanceUnit unit)
     {
         Guid listingId = reader.GetGuid(reader.GetOrdinal("listing_id"));
         Guid orgId = reader.GetGuid(reader.GetOrdinal("org_id"));
@@ -236,7 +237,7 @@ public sealed class SqlListingFinder(NpgsqlDataSource dataSource, IClock clock) 
             nextStart,
             distance,
             score,
-            RelevanceScorer.Explain(features),
+            RelevanceScorer.Explain(features, unit),
             sortValue,
             ReadNullable<DateTimeOffset>(reader, "next_deadline_at"),
             ReadNullable<Guid>(reader, "hero_media_id") is { } hero && !reader.IsDBNull(reader.GetOrdinal("hero_alt"))

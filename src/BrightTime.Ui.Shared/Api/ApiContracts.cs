@@ -99,7 +99,10 @@ public sealed record Term(string Code, string Name, string? ParentCode, int Sort
 public sealed record LocaleInfo(string Code, string NativeName, string Direction);
 
 /// <summary>The region the app serves: its name, languages and time zone (<c>GET /public/tenant</c>).</summary>
-public sealed record TenantInfo(string Name, string DefaultLocale, string TimeZone, IReadOnlyList<LocaleInfo> Locales);
+/// <summary>The region, from <c>GET /public/tenant</c>. A region kept from before D185 has no unit, and reads miles.</summary>
+public sealed record TenantInfo(
+    string Name, string DefaultLocale, string TimeZone, IReadOnlyList<LocaleInfo> Locales,
+    string? DistanceUnit = null, IReadOnlyList<int>? RadiusChoicesMetres = null);
 
 public sealed record TokenPair(string AccessToken, string TokenType, int ExpiresIn, string RefreshToken, DateTimeOffset RefreshTokenExpiresAt)
 {

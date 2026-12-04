@@ -5,6 +5,7 @@
    is kept nowhere (D183); a school is the county's own reference data (D184). One place at most. *@
 @inject BrightTimeApi Api
 @inject ILocationProvider Location
+@inject AppRegion Region
 
 <h1>@T["finder.title"]</h1>
 
@@ -101,9 +102,9 @@
             <label for="radiusM">@T["finder.field.radius"]</label>
             <select id="radiusM" @bind="_place.Radius" disabled="@(!_place.TakesRadius)">
                 <option value="">@T["finder.field.any_distance"]</option>
-                @foreach (int metres in SearchFilters.RadiusChoices)
+                @foreach (int metres in Region.RadiusChoices)
                 {
-                    <option value="@metres">@T.Format("finder.radius.km", ("km", metres / 1000))</option>
+                    <option value="@metres">@RadiusLabel(metres)</option>
                 }
             </select>
         </div>
@@ -274,6 +275,11 @@ else if (_items is not null)
         _place.ChooseNeighbourhood(nearest.Code);
         _locationNote = T.Format("app.filter.nearest", ("area", Text.Name(nearest.Name)));
     }
+
+    /// <summary>A radius in the region's unit (D185): "Within 0.5 mi", "Within 2 km".</summary>
+    private string RadiusLabel(int metres) => Region.DistanceUnit == BrightTime.SharedKernel.Geo.DistanceUnit.Kilometres
+        ? T.Format("finder.radius.km", ("km", BrightTime.SharedKernel.Geo.DistanceUnits.Amount(Region.DistanceUnit, metres)))
+        : T.Format("finder.radius.miles", ("miles", BrightTime.SharedKernel.Geo.DistanceUnits.Amount(Region.DistanceUnit, metres)));
 
     private static void Toggle(HashSet<string> set, string value, ChangeEventArgs e)
     {

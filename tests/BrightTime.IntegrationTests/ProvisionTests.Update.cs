@@ -28,6 +28,7 @@ public sealed partial class ProvisionTests
         TenantFile changed = Edited("upd", f =>
         {
             f["displayName"] = "Upd County Youth and Family Programs";
+            f["distanceUnit"] = "km";
             f["domains"] = new JsonArray("new.upd.example.org", "upd.example.org");
             f["locales"] = new JsonArray("en", "es", "bn");
             JsonObject b = Item(f, "areas", "code", "north-b");
@@ -48,6 +49,7 @@ public sealed partial class ProvisionTests
         planned.Changes.ShouldBe(
         [
             "displayName is now \"Upd County Youth and Family Programs\" (was \"Upd County Youth Programs\").",
+            "distanceUnit is now \"km\" (was \"mi\").",
             "domains: \"new.upd.example.org\" added.",
             "domains: \"www.upd.example.org\" removed.",
             "domains: the primary is now \"new.upd.example.org\" (was \"upd.example.org\").",
@@ -68,6 +70,8 @@ public sealed partial class ProvisionTests
         TenantUpdate written = await updater.UpdateAsync(changed, write: true, Ct);
         written.Written.ShouldBeTrue();
         written.Changes.ShouldBe(planned.Changes);
+        (await new BrightTime.Modules.Platform.Tenancy.SqlTenantLookup(source).FindByIdAsync(new BrightTime.SharedKernel.Ids.TenantId(t), Ct))
+            .ShouldNotBeNull().DistanceUnit.ShouldBe(BrightTime.SharedKernel.Geo.DistanceUnit.Kilometres, "each request's tenant reads the unit the file set (D185)");
         (await Scalar<string>(source, "select string_agg(host || ':' || is_primary, ',' order by host) from platform.tenant_domain where tenant_id = $1", t))
             .ShouldBe("new.upd.example.org:true,upd.example.org:false");
         (await Scalar<string>(source, "select string_agg(locale || ':' || is_default, ',' order by sort_order) from platform.tenant_locale where tenant_id = $1", t))

@@ -19,9 +19,6 @@ public sealed record SearchFilters
     /// <summary>The longest address the API takes.</summary>
     public const int MaxAddressLength = 200;
 
-    /// <summary>The radius choices, in metres, as the website offers them.</summary>
-    public static readonly int[] RadiusChoices = [1_000, 2_000, 5_000, 10_000, 25_000];
-
     public string? Text { get; init; }
 
     /// <summary>Listing kinds as the API names them: <c>program</c>, <c>event</c>, <c>job</c>, <c>resource</c>.</summary>

@@ -96,7 +96,7 @@ public static class HostTenancy
 
         site.Set(found, baseUrl);
         Locale fallback = Locale.TryFromCode(found.DefaultLocale, out Locale tenantDefault) ? tenantDefault : Locale.Default;
-        tenant.SetTenant(found.TenantId, Zone(found.TimeZone), fallback);
+        tenant.SetTenant(found.TenantId, Zone(found.TimeZone), fallback, found.DistanceUnit);
 
         await next(context).ConfigureAwait(false);
     }

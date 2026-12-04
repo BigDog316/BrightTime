@@ -1,5 +1,6 @@
 using System.Reflection;
 using BrightTime.Modules.Opportunities.Search;
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Text;
 
 namespace BrightTime.Modules.Opportunities.Tests;
@@ -75,7 +76,7 @@ public sealed class RankingTests
     public void The_explanation_names_only_the_factors_that_applied()
     {
         IReadOnlyList<Phrase> reasons = RelevanceScorer.Explain(
-            Features(text: 0.4, distance: 1200, days: 9, interest: 2));
+            Features(text: 0.4, distance: 1200, days: 9, interest: 2), DistanceUnit.Kilometres);
 
         reasons.ShouldBe(
         [
@@ -89,9 +90,30 @@ public sealed class RankingTests
     [Fact]
     public void The_explanation_says_nothing_about_factors_that_did_not_apply()
     {
-        IReadOnlyList<Phrase> reasons = RelevanceScorer.Explain(Features());
+        IReadOnlyList<Phrase> reasons = RelevanceScorer.Explain(Features(), DistanceUnit.Miles);
 
         reasons.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(1200, "finder.reason.miles_away", "miles", "0.7")]
+    [InlineData(1609.344, "finder.reason.miles_away", "miles", "1")]
+    [InlineData(4000, "finder.reason.miles_away", "miles", "2.5")]
+    [InlineData(150, "finder.reason.feet_away", "feet", "490")]
+    [InlineData(3, "finder.reason.feet_away", "feet", "10")]
+    public void In_a_miles_county_a_distance_reads_in_miles_or_under_a_tenth_of_one_in_feet(double metres, string key, string argument, string amount)
+    {
+        Phrase reason = RelevanceScorer.DistanceReason(metres, DistanceUnit.Miles);
+
+        reason.Key.ShouldBe(key);
+        Convert.ToString(reason.Arguments[argument], System.Globalization.CultureInfo.InvariantCulture).ShouldBe(amount);
+    }
+
+    [Fact]
+    public void A_kilometre_county_keeps_metres_and_kilometres()
+    {
+        RelevanceScorer.DistanceReason(800, DistanceUnit.Kilometres).ShouldBe(Phrase.Of("finder.reason.metres_away", ("metres", 800)));
+        RelevanceScorer.DistanceReason(2500, DistanceUnit.Kilometres).ShouldBe(Phrase.Of("finder.reason.km_away", ("km", 2.5m)));
     }
 
     [Fact]

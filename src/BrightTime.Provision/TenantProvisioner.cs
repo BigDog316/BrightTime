@@ -137,10 +137,10 @@ internal sealed class TenantProvisioner(NpgsqlDataSource dataSource)
         await RunAsync(connection, tx,
             [Row("""
                  insert into platform.tenant (id, slug, display_name, region_name, region_kind, default_locale, timezone, status,
-                                              student_privacy_pack, min_cell_size, privacy_contact_email, data_location)
-                 values ($1, $2, $3, $4, $5, $6, $7, 'provisioning', $8, $9, $10, $11)
+                                              student_privacy_pack, min_cell_size, privacy_contact_email, data_location, distance_unit)
+                 values ($1, $2, $3, $4, $5, $6, $7, 'provisioning', $8, $9, $10, $11, $12)
                  """, t, file.Slug, file.DisplayName.Trim(), file.RegionName.Trim(), file.RegionKind, file.DefaultLocale, file.Timezone,
-                file.StudentPrivacyPack, file.MinCellSize, file.PrivacyContactEmail!.Trim(), file.DataLocation!.Trim())], ct).ConfigureAwait(false);
+                file.StudentPrivacyPack, file.MinCellSize, file.PrivacyContactEmail!.Trim(), file.DataLocation!.Trim(), file.DistanceUnit)], ct).ConfigureAwait(false);
 
         await RunAsync(connection, tx,
             [.. file.Domains.Select((host, i) => Row(

@@ -44,9 +44,6 @@ public static class NearAddress
 
     public const int MaxLength = 200;
 
-    /// <summary>The website's choices of radius, in metres: kilometres, as each result's distance is given.</summary>
-    public static readonly int[] RadiusChoices = [1_000, 2_000, 5_000, 10_000, 25_000];
-
     /// <summary>A radius as typed: blank is none, and anything but whole metres in the search's range is refused.</summary>
     public static bool TryParseRadius(string? text, out Distance? radius)
     {

@@ -8755,6 +8755,52 @@ an address and its radius, `PlaceChoice` keeping one place, the refused address 
 the search screen asking for the schools); `AddressSearchPagesTests` (the one-place wording).
 The whole suite, 1820 tests, passed here.
 
+### D185 — Miles or kilometres, per tenant, miles by default (**proposed**)
+
+D183 and D184 gave every distance in kilometres: the radius choices, each result's "1.2 km away"
+and the "within 2 km of" headings, in a county that thinks in miles. Sam chose on 2026-12-04:
+- **a tenant setting**, `mi` or `km`, **miles by default**, since every tenant is a New York
+  county; Kettle County reads miles;
+- **½, 1, 2, 5, 10 and 25 miles** as a miles county's radii; a kilometre county keeps 1, 2, 5,
+  10 and 25 km.
+
+**The setting.** `platform.tenant.distance_unit` (`ck_tenant_distance_unit`: `mi` or `km`,
+default `mi`), added by migration `0005-tenant-distance-unit`, so every tenant already there reads
+miles. The tenant file has `distanceUnit` (`mi` unless it says `km`; anything else is refused),
+which `BrightTime.Provision create` writes and `update` changes and lists as a change. Each
+request's tenant carries it (`TenantSite.DistanceUnit`, `ITenantContext.DistanceUnit`), from the
+same cached lookup as its time zone.
+
+**Only what's shown changes.** Distances are still measured, kept and sent in metres: `radiusM`,
+`distanceMetres`, the search preference's `maxDistanceMetres`. `DistanceUnits` (SharedKernel) has
+the radii in metres for each unit (a mile's radii rounded to the metre: 805 to 40,234) and the
+amount to show, to one decimal place with none on a whole number ("0.5 mi", "2 mi").
+- **The website**: the radius list and the headings ("within 2 mi of the address", "within 2 mi
+  of" a school) in the tenant's unit.
+- **Each result's reason**: under a tenth of a mile in feet, to the nearest 10 ("490 ft away"),
+  then miles ("0.7 mi away"); a kilometre county keeps metres under a kilometre, then kilometres.
+  The search carries the unit (`SearchQuery.DistanceUnit`), set by the website's search, the
+  public API's and the personal finder's, since the finders are shared by every tenant.
+- **The API**: `/public/tenant` says `distanceUnit` and `radiusChoicesMetres`, so a client offers
+  the county's own radii.
+- **The app**: its radius list and labels follow `/public/tenant`. A region the app kept from
+  before has no unit and reads miles.
+
+**Known gaps.**
+- **The consoles** still say metres and kilometres where they show a distance: a possible
+  duplicate asset's "{metres} m away" and the reach notes' walking speed (4.8 km/h).
+- **API validation messages** name metres ("A distance from 100 to 80,000 metres."), as the
+  parameters are metres.
+- **A county changes its unit** by editing its tenant file and running `update`; the cached
+  lookup picks it up within five minutes.
+
+Tests: `DistanceUnitTests` (codes, the radii in both units inside the search's bounds, amounts);
+`RankingTests` (feet, then miles; metres, then kilometres); `ProvisionTests` (miles unless the
+file says, a bad unit refused, an update to km listed, written and read back by the lookup);
+`PublicApiTests` (the tenant's unit and radii); `SessionAndClientTests` (the app's region in its
+unit, and miles for one kept from before); `AddressSearchPagesTests` and `SchoolSearchPagesTests`
+(the miles radii, headings and a result's feet). The whole suite, 1839 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

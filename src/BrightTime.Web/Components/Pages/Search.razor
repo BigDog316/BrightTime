@@ -4,6 +4,7 @@
 @using BrightTime.Modules.Opportunities.Contracts
 @using BrightTime.Modules.Opportunities.Search
 @using BrightTime.Modules.Platform.Contracts
+@using BrightTime.SharedKernel.Geo
 @using BrightTime.SharedKernel.Ids
 @using BrightTime.SharedKernel.Primitives
 @using BrightTime.SharedKernel.Text
@@ -106,9 +107,9 @@
             <label for="radiusM">@T["finder.field.radius"]</label>
             <select id="radiusM" name="radiusM" aria-invalid="@InvalidMarker("radiusM")" aria-describedby="@DescribedBy("radiusM")">
                 <option value="">@T["finder.field.any_distance"]</option>
-                @foreach (int metres in NearAddress.RadiusChoices)
+                @foreach (int metres in Tenant.DistanceUnit.RadiusChoices())
                 {
-                    <option value="@metres" selected="@(RadiusText == metres.ToString(System.Globalization.CultureInfo.InvariantCulture))">@T.Format("finder.radius.km", ("km", metres / 1000))</option>
+                    <option value="@metres" selected="@(RadiusText == metres.ToString(System.Globalization.CultureInfo.InvariantCulture))">@RadiusLabel(metres)</option>
                 }
             </select>
             @FieldError("radiusM")
@@ -323,7 +324,8 @@
 
         BrightTime.Web.Finder.SiteSearchFilters narrowed = await BrightTime.Web.Finder.SiteSearch.NarrowAsync(
             Parse.Query!, Hood, Org, _hoods, Organisations, SchoolText, _radius, _schools);
-        SearchQuery query = near.Origin is { } origin ? narrowed.Query with { Origin = origin, Radius = _radius } : narrowed.Query;
+        SearchQuery query = (near.Origin is { } origin ? narrowed.Query with { Origin = origin, Radius = _radius } : narrowed.Query)
+            with { DistanceUnit = Tenant.DistanceUnit };
         _near = near.Outcome == NearAddressOutcome.Found;
         _hood = narrowed.Hood;
         _school = narrowed.School;
@@ -494,6 +496,13 @@
         })
         : null;
 
+    /// <summary>A radius in the tenant's unit (D185): "Within 2 km", "Within 0.5 mi".</summary>
+    private string RadiusLabel(int metres) => Tenant.DistanceUnit == BrightTime.SharedKernel.Geo.DistanceUnit.Kilometres
+        ? T.Format("finder.radius.km", ("km", Tenant.DistanceUnit.Amount(metres)))
+        : T.Format("finder.radius.miles", ("miles", Tenant.DistanceUnit.Amount(metres)));
+
+    private decimal Amount(BrightTime.SharedKernel.Geo.Distance distance) => Tenant.DistanceUnit.Amount(distance.Metres);
+
     private string ResultsHeading
     {
         get
@@ -505,12 +514,16 @@
                 ("count", _page.Items.Count));
             if (_near && _radius is { } radius)
             {
-                return T.Format("finder.results.within", ("count", count), ("km", radius.Kilometres));
+                return Tenant.DistanceUnit == BrightTime.SharedKernel.Geo.DistanceUnit.Kilometres
+                    ? T.Format("finder.results.within", ("count", count), ("km", Amount(radius)))
+                    : T.Format("finder.results.within_miles", ("count", count), ("miles", Amount(radius)));
             }
 
             if (_school is { } school && _radius is { } fromSchool)
             {
-                return T.Format("finder.results.within_school", ("count", count), ("km", fromSchool.Kilometres), ("school", school.Name));
+                return Tenant.DistanceUnit == BrightTime.SharedKernel.Geo.DistanceUnit.Kilometres
+                    ? T.Format("finder.results.within_school", ("count", count), ("km", Amount(fromSchool)), ("school", school.Name))
+                    : T.Format("finder.results.within_school_miles", ("count", count), ("miles", Amount(fromSchool)), ("school", school.Name));
             }
 
             return _hood is null ? count : T.Format("finder.results.in_area", ("count", count), ("area", _hood.Name));

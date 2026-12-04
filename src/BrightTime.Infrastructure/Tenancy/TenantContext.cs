@@ -1,3 +1,4 @@
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Primitives;
 
@@ -20,6 +21,9 @@ public interface ITenantContext
     TimeZoneInfo TimeZone { get; }
 
     Locale Locale { get; }
+
+    /// <summary>How the tenant's distances read to families (D185); miles until a request says otherwise.</summary>
+    DistanceUnit DistanceUnit { get; }
 
     /// <summary>The authenticated account, or <see cref="UserId.None"/> for an anonymous public request.</summary>
     UserId ActorId { get; }
@@ -50,6 +54,8 @@ public sealed class TenantContext : ITenantContext
 
     public Locale Locale { get; private set; } = Locale.Default;
 
+    public DistanceUnit DistanceUnit { get; private set; } = DistanceUnit.Miles;
+
     public UserId ActorId { get; private set; } = UserId.None;
 
     public ActorKind ActorKind { get; private set; } = ActorKind.Anonymous;
@@ -58,7 +64,7 @@ public sealed class TenantContext : ITenantContext
 
     public bool HasActor => !ActorId.IsNone;
 
-    public void SetTenant(TenantId tenantId, TimeZoneInfo timeZone, Locale locale)
+    public void SetTenant(TenantId tenantId, TimeZoneInfo timeZone, Locale locale, DistanceUnit distanceUnit = DistanceUnit.Miles)
     {
         ArgumentNullException.ThrowIfNull(timeZone);
         ArgumentNullException.ThrowIfNull(locale);
@@ -79,6 +85,7 @@ public sealed class TenantContext : ITenantContext
         TenantId = tenantId;
         TimeZone = timeZone;
         Locale = locale;
+        DistanceUnit = distanceUnit;
     }
 
     public void SetActor(UserId actorId, ActorKind kind)

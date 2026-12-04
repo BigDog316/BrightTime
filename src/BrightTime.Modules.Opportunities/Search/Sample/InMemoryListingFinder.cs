@@ -1,5 +1,6 @@
 using System.Globalization;
 using BrightTime.Modules.Opportunities.Contracts;
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Paging;
 using BrightTime.SharedKernel.Time;
@@ -53,7 +54,7 @@ public sealed class InMemoryListingFinder(IReadOnlyList<ListingSearchRow> rows, 
         int pageSize = query.PageSize.Value;
         List<Scored> window = ordered.Take(pageSize + 1).ToList();
 
-        List<FinderItem> items = window.Take(pageSize).Select(x => ToItem(x, sort)).ToList();
+        List<FinderItem> items = window.Take(pageSize).Select(x => ToItem(x, sort, query.DistanceUnit)).ToList();
 
         string? nextCursor = window.Count > pageSize
             ? new Cursor(items[^1].SortValue, items[^1].ListingId.Value, now).Encode()
@@ -215,7 +216,7 @@ public sealed class InMemoryListingFinder(IReadOnlyList<ListingSearchRow> rows, 
     private static DateTimeOffset ParseTime(string value) =>
         DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
-    private static FinderItem ToItem(Scored x, SearchSort sort)
+    private static FinderItem ToItem(Scored x, SearchSort sort, DistanceUnit unit)
     {
         string sortValue = sort switch
         {
@@ -236,7 +237,7 @@ public sealed class InMemoryListingFinder(IReadOnlyList<ListingSearchRow> rows, 
             x.Row.NextStartAt,
             null,
             x.Score,
-            RelevanceScorer.Explain(x.Features),
+            RelevanceScorer.Explain(x.Features, unit),
             sortValue,
             x.Row.NextDeadlineAt);
     }

@@ -143,13 +143,14 @@ internal sealed class TenantUpdater(NpgsqlDataSource dataSource)
             [Row("""
                  update platform.tenant
                     set display_name = $2, region_name = $3, region_kind = $4, default_locale = $5, timezone = $6,
-                        student_privacy_pack = $7, min_cell_size = $8, privacy_contact_email = $9, data_location = $10
+                        student_privacy_pack = $7, min_cell_size = $8, privacy_contact_email = $9, data_location = $10,
+                        distance_unit = $11
                   where id = $1
                     and (display_name, region_name, region_kind, default_locale, timezone, student_privacy_pack, min_cell_size,
-                         privacy_contact_email, data_location)
-                        is distinct from ($2, $3, $4, $5, $6, $7, $8, $9, $10)
+                         privacy_contact_email, data_location, distance_unit)
+                        is distinct from ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                  """, t, file.DisplayName.Trim(), file.RegionName.Trim(), file.RegionKind, file.DefaultLocale, file.Timezone,
-                file.StudentPrivacyPack, file.MinCellSize, file.PrivacyContactEmail!.Trim(), file.DataLocation!.Trim())], ct).ConfigureAwait(false);
+                file.StudentPrivacyPack, file.MinCellSize, file.PrivacyContactEmail!.Trim(), file.DataLocation!.Trim(), file.DistanceUnit)], ct).ConfigureAwait(false);
 
         await WriteLanguagesAsync(connection, tx, t, file, before, notes, ct).ConfigureAwait(false);
 
@@ -489,12 +490,12 @@ internal sealed class TenantUpdater(NpgsqlDataSource dataSource)
         Justification = "Each query is a constant in this method; the tenant is a bound parameter.")]
     private static async Task<Snapshot> SnapshotAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid t, CancellationToken ct)
     {
-        string[] settingNames = ["displayName", "regionName", "regionKind", "defaultLocale", "timezone", "studentPrivacyPack", "minCellSize", "privacyContactEmail", "dataLocation"];
+        string[] settingNames = ["displayName", "regionName", "regionKind", "defaultLocale", "timezone", "studentPrivacyPack", "minCellSize", "privacyContactEmail", "dataLocation", "distanceUnit"];
         List<(string, string?)> settings = [];
         await ReadAsync(
             """
             select display_name, region_name, region_kind, default_locale, timezone, student_privacy_pack, min_cell_size::text,
-                   privacy_contact_email, data_location
+                   privacy_contact_email, data_location, distance_unit
               from platform.tenant where id = $1
             """,
             r => settings.AddRange(settingNames.Select((name, i) => (name, r.IsDBNull(i) ? null : r.GetString(i)))));

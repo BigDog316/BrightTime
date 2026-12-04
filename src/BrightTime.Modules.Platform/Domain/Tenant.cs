@@ -39,6 +39,9 @@ public sealed class Tenant
     /// </summary>
     public short MinCellSize { get; set; } = 10;
 
+    /// <summary>How distances read to families: <c>mi</c> or <c>km</c> (D185, <c>ck_tenant_distance_unit</c>).</summary>
+    public string DistanceUnit { get; set; } = "mi";
+
     /// <summary>Whom to write to about privacy, named in the privacy notice (D168). Set when the tenant is brought on.</summary>
     public string? PrivacyContactEmail { get; set; }
 

@@ -39,11 +39,11 @@ public sealed partial class AddressSearchPagesTests(ConsoleFixture db)
         RequireDatabase();
         string address = await AnsweredAddressAsync();
 
-        string html = await PageAsync($"/search?nearAddress={Uri.EscapeDataString(address)}&radiusM=2000&sort=nearest");
+        string html = await PageAsync($"/search?nearAddress={Uri.EscapeDataString(address)}&radiusM=3219&sort=nearest");
 
-        html.ShouldContain("within 2 km of the address");
+        html.ShouldContain("within 2 mi of the address");
         html.ShouldContain($"value=\"{address}\"");
-        html.ShouldContain("<option value=\"2000\" selected");
+        html.ShouldContain("<option value=\"3219\" selected");
         html.ShouldContain("class=\"listing\"");
         html.ShouldNotContain("aria-invalid=\"true\"");
 

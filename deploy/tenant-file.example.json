@@ -11,6 +11,7 @@
   "locales": ["en", "es"],                 // offered, in the order the site lists them
   "studentPrivacyPack": "ny-ed-law-2d",    // us-ferpa-baseline, ny-ed-law-2d or ca-sopipa
   "minCellSize": 10,                       // reports hide counts below this; 5 or more
+  "distanceUnit": "mi",                    // how distances read to families: mi (the default) or km
   "privacyContactEmail": "privacy@example.org",
   "dataLocation": "the United States",
 

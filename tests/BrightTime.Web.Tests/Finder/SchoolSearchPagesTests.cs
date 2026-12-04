@@ -42,9 +42,11 @@ public sealed partial class SchoolSearchPagesTests(ConsoleFixture db)
         RequireDatabase();
         (Guid school, string name) = await SchoolAsync();
 
-        string html = await PageAsync($"/search?nearSchool={school}&radiusM=2000&sort=nearest");
+        string html = await PageAsync($"/search?nearSchool={school}&radiusM=3219&sort=nearest");
 
-        html.ShouldContain($"within 2 km of {name}");
+        html.ShouldContain($"within 2 mi of {name}");
+        html.ShouldContain("<option value=\"805\">Within 0.5 mi</option>");
+        html.ShouldContain("<li>0 ft away</li>"); // the school stands at the first listing's place
         html.ShouldContain($"<option value=\"{school}\" selected");
         html.ShouldContain("class=\"listing\"");
         html.ShouldNotContain("aria-invalid=\"true\"");
@@ -52,7 +54,7 @@ public sealed partial class SchoolSearchPagesTests(ConsoleFixture db)
         string feed = WebUtility.HtmlDecode(Href().Matches(html).Select(m => m.Groups[1].Value)
             .First(h => h.Contains("calendar.ics", StringComparison.Ordinal)));
         feed.ShouldContain($"nearSchool={school}");
-        feed.ShouldContain("radiusM=2000");
+        feed.ShouldContain("radiusM=3219");
         feed.ShouldNotContain("sort=");
 
         using Browser browser = db.NewBrowser();

@@ -176,6 +176,8 @@ bypasses row-level security: a superuser, or a login with `Options=-c role=brigh
 2. **Write the tenant file**, starting from `deploy/tenant-file.example.json`:
    - the IANA `timezone`, the `defaultLocale` and the `locales` offered;
    - `minCellSize` (5 or more);
+   - `distanceUnit`: `mi`, the default, or `km`: how a search's radius and each result's
+     distance read to families (D185);
    - `studentPrivacyPack`: `ny-ed-law-2d` for a New York county. It sets the breach clock
      (above) and the consent copy, and gives the site the parents' bill of rights (D168);
    - `privacyContactEmail` and `dataLocation` (for example `the United States`), which the

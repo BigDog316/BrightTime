@@ -21,6 +21,8 @@ create table tenant (
   branding            jsonb       not null default '{}'::jsonb,
   student_privacy_pack text       not null default 'us-ferpa-baseline',
   min_cell_size       smallint    not null default 10,
+  -- How distances read to families (D185): 'mi' or 'km'. Every distance is kept in metres.
+  distance_unit       text        not null default 'mi',
   -- The privacy notice's contact and where the data is kept (D168): shown to everyone, so the
   -- notice and the parents' bill of rights never name a person's own address.
   privacy_contact_email text,
@@ -35,6 +37,7 @@ create table tenant (
   constraint ck_tenant_privacy_pack
     check (student_privacy_pack in ('us-ferpa-baseline','ny-ed-law-2d','ca-sopipa')),
   constraint ck_tenant_min_cell check (min_cell_size >= 5),
+  constraint ck_tenant_distance_unit check (distance_unit in ('mi','km')),
   constraint ck_tenant_privacy_contact
     check (privacy_contact_email is null
            or (length(privacy_contact_email) <= 320 and privacy_contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$')),

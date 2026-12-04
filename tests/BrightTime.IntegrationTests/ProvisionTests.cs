@@ -39,6 +39,7 @@ public sealed partial class ProvisionTests(DatabaseFixture database)
 
         made.SchoolsWithoutNeighbourhood.ShouldBe(["Far Away School"]);
         (await Scalar<string>(source, "select status from platform.tenant where id = $1", t)).ShouldBe("provisioning");
+        (await Scalar<string>(source, "select distance_unit from platform.tenant where id = $1", t)).ShouldBe("mi", "miles unless the file says km (D185)");
         (await Scalar<string>(source, "select string_agg(host || ':' || is_primary, ',' order by host) from platform.tenant_domain where tenant_id = $1", t))
             .ShouldBe("whole.example.org:true,www.whole.example.org:false");
         (await Scalar<string>(source, "select string_agg(locale || ':' || is_default || ':' || ts_config, ',' order by sort_order) from platform.tenant_locale where tenant_id = $1", t))
@@ -123,6 +124,7 @@ public sealed partial class ProvisionTests(DatabaseFixture database)
               "locales": ["en", "en", "xx"],
               "studentPrivacyPack": "none",
               "minCellSize": 3,
+              "distanceUnit": "furlongs",
               "domains": ["Has Spaces.example.org"],
               "areas": [
                 { "code": "a", "kind": "neighbourhood", "parent": "b", "name": { "en": "A" } },
@@ -147,6 +149,7 @@ public sealed partial class ProvisionTests(DatabaseFixture database)
             "defaultLocale \"fr\"",
             "studentPrivacyPack \"none\"",
             "minCellSize:",
+            "distanceUnit \"furlongs\"",
             "privacyContactEmail",
             "dataLocation:",
             "domains: \"Has Spaces.example.org\"",

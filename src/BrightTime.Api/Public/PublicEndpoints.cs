@@ -10,6 +10,7 @@ using BrightTime.Modules.Opportunities.Search;
 using BrightTime.Modules.Platform.Clients;
 using BrightTime.Modules.Platform.Contracts;
 using BrightTime.Modules.Platform.Tenancy;
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Paging;
 using BrightTime.SharedKernel.Primitives;
@@ -82,7 +83,7 @@ public static class PublicEndpoints
         }
 
         // Geocoded here and forgotten with the request (D8, D183): only the point goes on.
-        SearchQuery query = parsed.Query;
+        SearchQuery query = parsed.Query with { DistanceUnit = tenant.DistanceUnit };
         List<Phrase> notices = [.. parsed.Notices];
         NearAddressResult near = await NearAddress.ResolveAsync(parsed.NearAddress, geocoder, geography, ct).ConfigureAwait(false);
         switch (near.Outcome)
@@ -309,7 +310,9 @@ public static class PublicEndpoints
             s.DisplayName,
             s.DefaultLocale,
             tenant.TimeZone.Id,
-            [.. locales.Select(l => new LocaleResponse(l.Code, l.NativeName, l.Direction))]));
+            [.. locales.Select(l => new LocaleResponse(l.Code, l.NativeName, l.Direction))],
+            s.DistanceUnit.Code(),
+            s.DistanceUnit.RadiusChoices()));
     }
 
     /// <summary>Every published listing of the tenant, for counts.</summary>

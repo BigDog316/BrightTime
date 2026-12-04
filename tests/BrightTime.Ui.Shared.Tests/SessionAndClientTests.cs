@@ -336,4 +336,21 @@ public sealed class SessionAndClientTests
         region.SetLocale("bn").ShouldBeFalse();
         region.SetLocale("es").ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task The_region_reads_distances_in_its_own_unit_and_one_kept_from_before_reads_miles()
+    {
+        using FakeApi api = new FakeApi().Json(HttpMethod.Get, "public/tenant", FakeApi.Tenant);
+        await using ServiceProvider app = api.Services();
+        AppRegion region = app.GetRequiredService<AppRegion>();
+        TenantInfo kept = System.Text.Json.JsonSerializer.Deserialize<TenantInfo>(FakeApi.Tenant, AppSession.Json)!;
+
+        region.Use(kept, chosen: null, deviceLanguage: "en-US");
+        region.DistanceUnit.ShouldBe(BrightTime.SharedKernel.Geo.DistanceUnit.Miles, "a region cached before D185 has no unit");
+        region.RadiusChoices.ShouldBe([805, 1609, 3219, 8047, 16093, 40234]);
+
+        region.Use(kept with { DistanceUnit = "km", RadiusChoicesMetres = [1000, 3000] }, chosen: null, deviceLanguage: "en-US");
+        region.DistanceUnit.ShouldBe(BrightTime.SharedKernel.Geo.DistanceUnit.Kilometres);
+        region.RadiusChoices.ShouldBe([1000, 3000], "the server's own list wins");
+    }
 }

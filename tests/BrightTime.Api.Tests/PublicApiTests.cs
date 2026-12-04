@@ -226,6 +226,8 @@ public sealed class PublicApiTests(ApiFixture api)
         tenant.GetProperty("locales").GetArrayLength().ShouldBe(6);
         tenant.GetProperty("locales").EnumerateArray().Single(l => l.GetProperty("code").GetString() == "ar")
             .GetProperty("direction").GetString().ShouldBe("rtl");
+        tenant.GetProperty("distanceUnit").GetString().ShouldBe("mi", "Kettle County reads miles, the default (D185)");
+        tenant.GetProperty("radiusChoicesMetres").EnumerateArray().Select(r => r.GetInt32()).ShouldBe([805, 1609, 3219, 8047, 16093, 40234]);
     }
 
     [Fact]

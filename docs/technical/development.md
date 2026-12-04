@@ -41,7 +41,7 @@ Tests are xUnit v3 on Microsoft.Testing.Platform (`global.json` selects the runn
 | `BrightTime.Infrastructure.Tests` | Key vault, field encryption, outbox, job runner, audit | a database for some |
 | `BrightTime.Modules.*.Tests` | Each module's rules | a database for most |
 | `BrightTime.Seed.Tests` | The seed | a database |
-| `BrightTime.IntegrationTests` | The schema, RLS, the tenant-isolation matrix, schema drift, the database rules (the conversation safety trigger and others) | a database, or Docker for Testcontainers |
+| `BrightTime.IntegrationTests` | The schema, RLS, the tenant-isolation matrix, schema drift, migrations, the database rules (the conversation safety trigger and others) | a database, or Docker for Testcontainers |
 | `BrightTime.Web.Tests` | Pages and consoles end to end in process, the console route matrix, the youth-record guard | `BRIGHTTIME_TEST_CONNECTION` |
 | `BrightTime.Api.Tests` | Every API area end to end in process, including D65 and D66 | `BRIGHTTIME_TEST_CONNECTION` |
 | `BrightTime.E2E.Tests` | Playwright in Chromium and WebKit: axe-core on every public route in six locales, keyboard-only use, the finder with JavaScript off | `BRIGHTTIME_TEST_CONNECTION` and installed browsers |
@@ -65,7 +65,7 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
   `pwsh artifacts/bin/BrightTime.E2E.Tests/debug/playwright.ps1 install chromium webkit`.
   A failure leaves a trace in `artifacts/e2e-traces/`.
 
-The full suite is 1696 tests (at D170), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1736 tests (at D171), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 
 **Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
 native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a
@@ -122,6 +122,8 @@ The order that has worked through D66:
    *proposed*: what, why, what deviates from the plan, and what isn't done yet.
 2. **Schema.** Change `db/schema/` (and `99-rls-and-grants.sql` for any new table's policies and
    grants). A youth-record table goes in the actor guard's list. Rebuild your test database.
+   Then add the migration that makes the same change to a database holding data
+   ([below](#migrations)); `MigrationTests` fails until the two match.
 3. **Mapping.** Map the tables in the module's `DbContext` exactly as the DDL has them, including
    `jsonb` and `citext` column types and the indexes. `SchemaDriftTests` holds the two together.
 4. **Module.** Write the service in the module, reading inside `db.InTransactionAsync`. Talk to
@@ -140,6 +142,35 @@ The order that has worked through D66:
 10. **Docs.** Update [HANDOFF.md](../HANDOFF.md), the *Built* note in
     [plan/05](../plan/05-api-surface.md), and these documents where the slice changes them.
 
+## Migrations
+
+`db/schema` is what you read and change; `db/migrations` is how a deployed database gets there
+(D171). Every change to `db/schema` comes with the next file in `db/migrations`:
+
+- **Name** it `NNNN-lower-case-words.sql`, the next number. Two branches that take the same
+  number can't both merge: the second has two files with one number.
+- **Make the same change.** `MigrationTests` builds a database from `db/schema` and one from the
+  migrations, and fails on any difference: columns, constraints, indexes, functions, triggers,
+  policies, grants, owners, comments, and every table's rows. Its message lists them.
+- **Add columns at the end** of the table in `db/schema` too. A migration can only add a column at
+  the end, and the comparison ignores column order, so a column added in the middle of
+  `db/schema` differs from production in a way no test sees.
+- **Never edit a file that has run anywhere** outside your own machine, and never edit
+  `0000-baseline.sql`. A database that ran it refuses to migrate once it changes. Fix forward.
+- **One transaction per file.** It all happens or none of it does. For `create index
+  concurrently`, which can't run in one, start the file with `-- migrate:no-transaction` and keep
+  it safe to run again (`if not exists`).
+- **Mind the locks.** Each file waits at most 10 seconds for a lock. Prefer changes that don't
+  rewrite a big table, add a constraint `not valid` and validate it in a later file, and backfill
+  in batches.
+- **Data migrations** (a backfill, a permission every tenant's roles need) do nothing on an empty
+  database, or the comparison sees rows `db/schema` doesn't make.
+- **No `begin atomic` function bodies:** the runner splits files at semicolons, as psql does,
+  and refuses them. Write the body dollar-quoted.
+
+Try it on a database of your own: `dotnet run --project src/BrightTime.Migrate -- --connection
+"…" --migrations db/migrations`.
+
 ## Conventions the build enforces
 
 | Rule | Enforced by |
@@ -147,6 +178,7 @@ The order that has worked through D66:
 | Modules reference only the contracts they're allowed | `ModuleBoundaryTests` |
 | Only clocks read the system time (`IClock`, `TimeProvider`) | An architecture test |
 | EF mapping equals the DDL, both ways | `SchemaDriftTests` |
+| `db/migrations` builds what `db/schema` builds, and the files are numbered with no gaps | `MigrationTests` (D171) |
 | A cross-schema foreign key goes to a shared reference table, or into a module the owner may reference | `CrossSchemaForeignKeyTests` (D70) |
 | Every module table has RLS; the app role can't bypass it | CI's schema job, `TenantIsolationMatrixTests` |
 | Every console route refuses other tenants and other organisations | `ConsoleRouteMatrixTests` |

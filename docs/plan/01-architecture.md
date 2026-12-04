@@ -12,6 +12,7 @@
 | Mobile | .NET MAUI Blazor Hybrid (iOS, Android) over a shared Razor class library |
 | Reports | QuestPDF, ClosedXML |
 | District files | SSH.NET, for OneRoster files over SFTP (D170) |
+| Schema upgrades | `BrightTime.Migrate`: numbered SQL in `db/migrations` from a frozen baseline, our own runner on Npgsql (D171) |
 | Tests | xUnit v3, Testcontainers (real Postgres+PostGIS), Playwright 1.63 + axe-core 4.13 (Chromium and WebKit), NetArchTest |
 
 `global.json` pins the SDK to 10.0.2xx with `rollForward: latestFeature`. Central

@@ -8,7 +8,7 @@ server work: D30 to D41; M3 from D42).
 
 ## State
 
-**Where things stand (2026-12-03, through D170).** M1 to M7 are built.
+**Where things stand (2026-12-03, through D171).** M1 to M7 are built.
 - **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
 - **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
 - **M8 is under way:**
@@ -25,12 +25,13 @@ server work: D30 to D41; M3 from D42).
     declarations held to the app, and deleting an account on the website (D167), and the
     privacy notice and parents' bill of rights, the latter with a live supplement for each
     district agreement (D168), the accessibility statement with barrier reports and the
-    audit worksheet (D169), and OneRoster files over SFTP from a server whose key is pinned
-    (D170);
+    audit worksheet (D169), OneRoster files over SFTP from a server whose key is pinned
+    (D170), and upgrades for a database that holds data: numbered migrations from a frozen
+    baseline, proved against `db/schema` (D171);
   - left: counsel's review of the notice, rights and terms, the manual accessibility audit and
     screen-reader pass (`docs/accessibility/audit.md`), the store checklists, and the vendor pen
     test (plan/09).
-- **The full suite** is 1696 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 1736 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -603,6 +604,9 @@ Rebuild the compose volume first: the schema and the role permissions changed.
     account**. Footer and **Sign-in and security** link to it.
   - `AccountDeletions` (Identity) is shared by the API and the website; the website registers
     every `ISubjectErasure` (now references Notifications).
+  - `docs/technical/store-submission.md` has each console's answers. Missing before submission:
+    counsel's review of the privacy notice (D168), an iOS build through Xcode's privacy report,
+    a review account.
 - **Privacy notice and parents' bill of rights** (D168):
   - `PrivacyNotice` (Identity) holds the notice's words and version; `/privacy` fills in the
     tenant's name, `privacy_contact_email` and `data_location` (new tenant columns).
@@ -630,8 +634,16 @@ Rebuild the compose volume first: the schema and the role permissions changed.
     `others.{role}`, or by file.
   - Codes `sftp.*` and `csv.*`. Not run against a real SFTP server: only a refused connection
     reaches SSH.NET in the tests.
-  - `docs/technical/store-submission.md` has each console's answers. Missing before submission:
-    a privacy notice page, an iOS build through Xcode's privacy report, a review account.
+- **Schema upgrades** (D171):
+  - `db/migrations/0000-baseline.sql` is `db/schema` frozen at 9618bdc. A schema change now edits
+    `db/schema` and adds the next `NNNN-name.sql` that does the same to a database holding data.
+    `MigrationTests` builds a database each way and fails on any difference in the catalogs or
+    the rows.
+  - `src/BrightTime.Migrate` (`deploy/migrate.Dockerfile`, now scanned with the other images):
+    the journal `brighttime_migration.applied` with each file's SHA-256, an advisory lock, a
+    transaction per file, a 10-second lock timeout, `-- migrate:no-transaction`, `--status`.
+    It refuses a changed, renamed or unknown file, and a role other than the last one's.
+  - Tests, CI, compose and `apply-schema.sh` still build from `db/schema`.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -875,6 +887,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D170 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D162 on 2026-12-02, D163 to D170 on 2026-12-03).
+D171 (schema upgrades) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

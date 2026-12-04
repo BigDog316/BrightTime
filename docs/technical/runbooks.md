@@ -180,9 +180,7 @@ There's no provisioning screen yet. A tenant is a set of rows, written as the se
    - `student_privacy_pack`: `ny-ed-law-2d` for a New York county. It sets the breach clock
      (above) and the consent copy, and gives the site the parents' bill of rights (D168);
    - `privacy_contact_email` and `data_location` (for example `the United States`), which the
-     privacy notice and the bill of rights show (D168). An existing database gets the columns
-     with `alter table platform.tenant add column privacy_contact_email text, add column
-     data_location text` plus the two checks from `10-platform.sql`, then an `update`.
+     privacy notice and the bill of rights show (D168).
 3. **`platform.tenant_domain`**, one marked primary: the tenant's address in every link and
    email. Also **`platform.tenant_locale`** for each language offered.
 4. **Geography and words:**
@@ -193,7 +191,8 @@ There's no provisioning screen yet. A tenant is a set of rows, written as the se
 5. **Roles:** `identity.app_role` and `identity.app_role_claim`, one role for each in
    `BrightTimeRoles`, with its permissions, as `SeedWriter` writes them. Permissions are read from
    these rows. So when a release adds a permission, as D165 adds `incident.manage` and D169
-   `accessibility.respond`, every existing tenant's roles need the new claim.
+   `accessibility.respond`, every existing tenant's roles need the new claim. From D171 that's a
+   data migration in `db/migrations`.
 6. **The first organisers:** at least **two** network organisers. Several things need a second
    person:
    - switching a district connection on;

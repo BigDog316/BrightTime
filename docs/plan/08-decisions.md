@@ -7799,6 +7799,124 @@ Tests:
 - `DistrictApiTests`: `hostKey` kept, refused when malformed or on another kind.
 - `DistrictsConsoleTests`: the field.
 
+### D171 — Schema upgrades: numbered migrations from a frozen baseline, proved against `db/schema` (**proposed**)
+
+Q12 made the SQL in `db/schema` the source of truth, and `apply-schema.sh` builds a database
+from it, but only an empty one. The first schema change after launch had no safe path onto a
+database that holds data (operations.md said so). M8 is launch readiness, so Sam chose on
+2026-12-03:
+- **forward migrations**, run by **our own runner** (`BrightTime.Migrate`, Npgsql only, no new
+  package);
+- a **frozen baseline**: today's schema becomes migration 0000, and a test builds one database
+  from `db/schema` and one from the migrations and compares their catalogs.
+
+**`db/schema` stays the source of truth.** It's still what you read, review and change, and
+what the tests, CI and compose build from. `db/migrations` is how a database that holds data
+gets there:
+- `0000-baseline.sql` is `db/schema` as it stood at 9618bdc (through D170), its files in order.
+  It's never edited.
+- Each later change is the next file, `NNNN-lower-case-words.sql`, numbered with no gaps.
+
+**The runner.** `BrightTime.Migrate --connection "…"` (or `BRIGHTTIME_MIGRATE_CONNECTION`),
+from `deploy/migrate.Dockerfile` or `dotnet run`. The migrations are copied beside the program.
+- **The journal** is `brighttime_migration.applied`: each file's number, name, SHA-256, the role
+  that ran it, when, and how long it took. It lives in a schema of its own, with nothing granted
+  to anyone, so it's never part of the application's schema.
+- **One run at a time**, by a session advisory lock. A second run waits, then finds nothing left
+  to do, so it's safe to run from every replica on start.
+- **Before anything runs**, every row of the journal must match a file of the same number, name
+  and checksum. A changed file, a renamed one, or one this build doesn't have (a newer build ran
+  it) stops the run before it changes anything. Line endings and a byte-order mark aren't
+  changes: the text is made LF before it's hashed and run.
+- **Each file** runs on its own connection, in one transaction with its journal row: all of it
+  happens, or none of it does. A file whose first line is `-- migrate:no-transaction` runs a
+  statement at a time without one, for `create index concurrently`. It must be safe to run
+  again, because a failure part-way through leaves what's done.
+- **Locks:** each file waits at most 10 seconds for a lock (`--lock-timeout`), so a migration
+  queued behind a long query fails instead of stalling everything queued behind it. There's no
+  statement timeout.
+- **The same role every time.** Tables belong to the role that made them, so a migration run as
+  another role can fail part-way, or leave new tables owned by someone else. The runner refuses
+  when the last migration ran as a different role, unless `--allow-other-user`. The baseline
+  needs a superuser, since it creates extensions and roles, so in practice every migration runs
+  as the same administrative role.
+- **A failure** names the file and the line PostgreSQL pointed at, with its code, message, detail
+  and context. To know the line, the runner splits a file into statements at the semicolons that
+  end them, as psql does: not inside quotes, quoted names, dollar-quoted bodies or comments. A
+  `begin atomic` function body is refused, because its semicolons would split it; write the body
+  dollar-quoted. Every file is split when the folder is read, so one that can't be split stops
+  the run before anything runs. The baseline's 5,760 lines go through the same splitter in the
+  tests.
+- `--status` lists what has run and what would run, and changes nothing. Exit codes: 0 up to
+  date, 1 refused or failed, 2 usage, 3 migrations to run.
+
+**The proof.** `MigrationTests` builds `brighttime_mig_files` from `db/schema` and
+`brighttime_mig_steps` with the runner, reads both catalogs, and fails on any difference:
+- schemas, tables, partitions and their bounds, views, sequences, composite types;
+- columns: type, nullability, default, identity, generation, collation, storage and grants;
+- constraints, including PostgreSQL 18's named not-null ones; indexes; extended statistics;
+- functions, whole, with owner and grants; triggers; rules;
+- row-level security, forced or not, and every policy;
+- enums, domains and ranges; text-search configurations and dictionaries;
+- default privileges, event triggers, extensions, and comments throughout;
+- every table's rows, hashed, so reference data a schema file inserts needs a migration too.
+
+Left out on purpose:
+- **Column order:** a migration can only add a column at the end. Add new columns at the end
+  in `db/schema` too, or the two differ in a way no test sees. That matters only to positional
+  SQL (`insert` without a column list, `select *` into a row type).
+- **Roles:** they belong to the cluster, and both test databases share one, so a role created
+  in `db/schema` but missing from a migration isn't caught.
+- The migrator's journal, and objects that belong to an extension.
+
+A merge that changes `db/schema` without a migration, or the other way round, fails CI. So do
+two branches that took the same number: the second merge has two files with one number. Nine
+deliberate changes (a column, a default, a constraint, an index, a grant, forced RLS, a policy, a
+function's comment, a table with a row) each show up in the comparison.
+
+**A data migration** (a backfill, or a permission every tenant's roles need, as D165 and D169
+added) is a migration too. It must do nothing on an empty database, or the comparison sees rows
+that `db/schema` doesn't make.
+
+**What doesn't change:** tests, CI, compose and `apply-schema.sh` still build from `db/schema`,
+and the comparison keeps the two in step. Compose's database is still rebuilt with `down -v`
+after a schema change; it has no journal, so the runner would try the baseline on it and fail
+on the first object.
+
+**Known gaps.**
+- **No down migrations.** A bad migration is undone by the next one, or by restoring
+  (operations.md, the restore drill).
+- **A run that fails part-way through the pending files keeps the ones before.** Each file is
+  its own transaction, so if the third of three fails, the first two stay applied and the next
+  run starts at the third. Every file's name, number and statements are checked before the first
+  runs; what PostgreSQL will refuse isn't known until it runs.
+- **Nothing checks a live database against `db/schema`.** Someone who alters production by hand
+  isn't caught until a migration trips over it. The comparison could run against production
+  read-only; it doesn't yet.
+- **Long-running changes** (a rewrite of a big table, a backfill of millions of rows) need
+  writing with care. The runner gives a lock timeout and a no-transaction mode, nothing more.
+- The image is built and scanned in CI, but not run there. It was run here against an empty
+  database.
+
+Tests:
+- `MigrationTests`:
+  - the migrations build what `db/schema` builds, and the comparison reads every kind of object;
+  - each of nine deliberate changes shows up in the comparison;
+  - each file runs once, in order, and is recorded with its checksum and role; the journal isn't
+    readable by the application's roles;
+  - a changed file stops the run before anything runs, but CRLF and a byte-order mark aren't a
+    change;
+  - a database a newer build migrated is refused, and so is a renamed file;
+  - a failed migration is rolled back whole, names its line, and the earlier one stays;
+  - a no-transaction file runs `create index concurrently`;
+  - two runs at once apply each file once;
+  - a run as another role is refused, while reading the status isn't;
+  - misnamed, duplicate and missing numbers, and a file that can't be split, are refused before
+    connecting;
+  - the splitter: semicolons in strings, `E''` strings, quoted names, dollar quotes with and
+    without tags, `$1`, nested comments; unclosed quotes, bodies and comments, and
+    `begin atomic`, refused.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming
@@ -7918,6 +8036,10 @@ the schema is `text`), one was a real runtime bug (`youth_capability.is_under_13
 which the naming convention wrote as `is_under13`), and two were spelling. All four
 module contexts now match exactly. Tables no context maps yet are not checked;
 a table that is mapped must be mapped completely.
+
+*Upgrades (D171):* a database that holds data is brought up to date by numbered migrations in
+`db/migrations`, from a baseline frozen at D170. `MigrationTests` proves they build what
+`db/schema` builds.
 
 **Q13 — Who reviews the translations?** All five non-English catalogues (about 560 strings
 each) were drafted by machine on 2026-10-17. Their files say so (`@@review`), and the pages

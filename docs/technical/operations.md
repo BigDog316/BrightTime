@@ -53,7 +53,8 @@ Running the hosts outside containers, and the test databases, are covered in
 **Building one.** `db/apply-schema.sh <database> [host] [port] [user]` drops and recreates the
 database, then applies `db/schema/*.sql` in order. It refuses any name not starting with
 `brighttime`. Roles are cluster-wide and created only if absent, so give each environment its own
-cluster.
+cluster. That's for development and tests: a deployed database is built and upgraded by the
+migrator (below), so it keeps a record of what has run.
 
 **Logins.** The DDL creates only `NOLOGIN` group roles. Create a login per host and grant it the
 group:
@@ -72,10 +73,31 @@ member of `brighttime_migrator`. It is safe to re-run ([seed.md](../seed.md)). A
 needs its own tenant, domain, neighbourhood and taxonomy rows; there is no tenant-provisioning
 screen yet.
 
-**Upgrading a database that holds data** has no tool yet. `apply-schema.sh` rebuilds from empty,
-and EF migrations aren't used (Q12). Before production data exists, schema changes need a forward
-migration path: hand-written, reviewed SQL applied as `brighttime_migrator`, with
-`SchemaDriftTests` proving the result.
+**Building and upgrading a deployed one** (D171) is `BrightTime.Migrate`, from
+`deploy/migrate.Dockerfile`:
+
+```sh
+docker run --rm brighttime-migrate --connection "Host=…;Database=…;Username=…;Password=…" --status
+docker run --rm brighttime-migrate --connection "Host=…;Database=…;Username=…;Password=…"
+```
+
+- Run it before the new hosts start. It applies the files in `db/migrations` this database
+  hasn't run, each in its own transaction, and records them in `brighttime_migration.applied`.
+  Two at once are safe: one waits for the other, then has nothing to do.
+- A new database starts empty and takes the baseline first, which needs a superuser (or a role
+  that may create the extensions and roles in `00-extensions-roles.sql`). Run every later
+  migration as that same role, since tables belong to the role that made them. The runner
+  refuses another role unless `--allow-other-user`.
+- It stops before changing anything if a file that has run here has changed or been renamed, or
+  if this database has run a file the build doesn't have (an older build after a newer one).
+- A failure names the file and the line. That file's transaction is rolled back, and the files
+  before it stay. A file that has run anywhere is never edited: fix forward with a new one.
+- Each file waits at most 10 seconds for a lock (`--lock-timeout <seconds>`), then fails rather
+  than stall the queries queued behind it. Run it again when the long query has finished.
+- A file marked `-- migrate:no-transaction` (for `create index concurrently`) commits a statement
+  at a time, so a failure can leave part of it done. Such files are written to be run again.
+- `--status` lists what has run and what would, and exits 3 when there's something to run, so a
+  deployment can check before it starts the hosts.
 
 **Settings the DDL expects:** collation `C.UTF-8` (citext comparison and index order depend on it),
 and the extensions in `00-extensions-roles.sql`. Compose also sets `shared_buffers=512MB` and
@@ -85,8 +107,8 @@ and the extensions in `00-extensions-roles.sql`. Compose also sets `shared_buffe
 
 There is no production deployment yet. What one needs, from what is built:
 
-- **Images:** `deploy/web.Dockerfile`, `api.Dockerfile`, `jobs.Dockerfile` and
-  `seed.Dockerfile`, built from the repository root.
+- **Images:** `deploy/web.Dockerfile`, `api.Dockerfile`, `jobs.Dockerfile`, `seed.Dockerfile`
+  and `migrate.Dockerfile` (run before the hosts start, D171), built from the repository root.
 - **A reverse proxy** in front of Web and Api, like `deploy/nginx/dev.conf`. It must:
   - route `/api/` (and `/hubs/`) to Api and everything else to Web;
   - pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`;
@@ -470,7 +492,6 @@ the inbox and push only.
 
 ## Not yet in place
 
-- An upgrade path for a database holding data (above).
 - Retention periods (Q4), for backups as for data. Deletion versus audit (Q5) is answered and
   built (D164); a restored backup from before a deletion holds the person again, so a restore
   must be followed by running the deletions completed since the backup was taken.
@@ -479,8 +500,8 @@ the inbox and push only.
 - Geocoding (Q7): new sites sit at their neighbourhood's centre.
 - SMS (Q9).
 - A tenant-provisioning tool ([runbooks.md](runbooks.md#4-bringing-a-new-tenant-on) lists the
-  rows by hand), and a way to add a new permission to existing tenants' roles: `incident.manage`
-  (D165) must be added to `identity.app_role_claim` for each tenant's network organiser and
-  platform admin roles.
+  rows by hand). A permission a release adds for existing tenants' roles, such as
+  `incident.manage` (D165), now goes in a data migration (D171); none is needed until a tenant
+  exists outside development.
 - A command to erase again, after a restore, the deletions completed since the backup.
 - Signed images and an attested SBOM, which wait for a registry and a release pipeline.

@@ -8115,7 +8115,7 @@ Tests:
   are booked, due now, audited, and erased by the worker; one still erased and an unknown person
   are skipped; a second replay books nothing.
 
-### D174 — Changing a tenant after it's made: plan and update from its tenant file (**proposed**)
+### D174 — Changing a tenant after it's made: plan and update from its tenant file (**accepted 2026-12-04**)
 
 `BrightTime.Provision` made new tenants only (D172): after `create`, a county's domains, places,
 districts and schools changed in SQL. Sam chose on 2026-12-04:

@@ -8587,7 +8587,7 @@ post lets go of them, they wait from that night. Another county's sweep touches 
 second test checks every column pointing at media has an index. The whole suite, 1768 tests,
 passed here.
 
-### D182 — Retention for the audit log: whole months, once past every tenant's period (**proposed**)
+### D182 — Retention for the audit log: whole months, once past every tenant's period (**accepted 2026-12-04**)
 
 The audit log is 7 years (`audit`, 2,557 days), the last data class with a period and nothing
 deleting it. It is one table, `platform.audit_event`, in monthly partitions every tenant shares,

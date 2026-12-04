@@ -8202,7 +8202,7 @@ Tests (`ProvisionTests`, on its own database built from `db/schema`):
   changes while provisioning and is refused once active; another tenant's host and a slug that
   isn't a tenant are refused.
 
-### D175 — Test reliability: job time limits, a retried browser install, and waits that say what they waited for (**proposed**)
+### D175 — Test reliability: job time limits, a retried browser install, and waits that say what they waited for (**accepted 2026-12-04**)
 
 Two things made CI less trustworthy than the suite here:
 - **The accessibility job's browser install once took 53 minutes** (the D171 run), against under

@@ -8630,7 +8630,7 @@ or one keeping it 10 years, nothing goes; with every county at 7 years, the work
 would drop January 2018 and the daily upkeep does, keeping January 2020 and its row, and a
 second run drops nothing. The whole suite, 1769 tests, passed here.
 
-### D183 — Geocoding: the county's own Nominatim, for sites and for "near an address" (**proposed**)
+### D183 — Geocoding: the county's own Nominatim, for sites and for "near an address" (**accepted 2026-12-04**)
 
 Q7 left geocoding open, so a site made in the console sat at its neighbourhood's centre with
 `locality` accuracy, which distance search skips, and the finder had no "near an address".

@@ -8459,7 +8459,7 @@ stays. Another county's sweep deletes none of them. After pruning, the projector
 participation record's 2 sessions and 2.00 hours, and moves them when the enrolment is linked to
 another account. A second sweep finds nothing. The whole suite, 1764 tests, passed here.
 
-### D179 — Retention for applications: from the last change, held while open or enrolled, a signed one emptied (**proposed**)
+### D179 — Retention for applications: from the last change, held while open or enrolled, a signed one emptied (**accepted 2026-12-04**)
 
 Applications are 3 years (`application`, for funders' audits). They hold a family's answers,
 some sensitive (income, disability detail), the eligibility result and score, and staff's

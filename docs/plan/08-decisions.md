@@ -8700,7 +8700,7 @@ worker books every waiting site once); `AddressSearchApiTests` and `AddressSearc
 down; kept out of feeds); `ProviderManagementTests` (a new site booked and shown at its centre;
 an edit keeps its place unless its address changes). The whole suite, 1804 tests, passed here.
 
-### D184 — Near a school, and an address in the app (**proposed**)
+### D184 — Near a school, and an address in the app (**accepted 2026-12-04**)
 
 D183 left two gaps in "near a place": the app had no address field, and `nearSchool` wasn't
 built. Sam chose on 2026-12-04:

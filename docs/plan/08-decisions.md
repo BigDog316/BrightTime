@@ -7799,7 +7799,7 @@ Tests:
 - `DistrictApiTests`: `hostKey` kept, refused when malformed or on another kind.
 - `DistrictsConsoleTests`: the field.
 
-### D171 — Schema upgrades: numbered migrations from a frozen baseline, proved against `db/schema` (**proposed**)
+### D171 — Schema upgrades: numbered migrations from a frozen baseline, proved against `db/schema` (**accepted 2026-12-03**)
 
 Q12 made the SQL in `db/schema` the source of truth, and `apply-schema.sh` builds a database
 from it, but only an empty one. The first schema change after launch had no safe path onto a

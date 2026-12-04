@@ -48,7 +48,7 @@ internal sealed record RosterRead(
     Dictionary<string, Guid> Schools);
 
 /// <summary>
-/// The OneRoster sync (D160). Reads a district's students, a page at a time and only the fields the
+/// The roster sync: OneRoster's API (D160), Ed-Fi's (D166) and OneRoster files over SFTP (D170). Reads a district's students, a page at a time and only the fields the
 /// connection's agreement names, and finds each among the households families made: through the
 /// guardians the district names, whose confirmed email addresses are an account here, and the
 /// young person's name (and day of birth, when allowed). A match fills in the young person's grade
@@ -75,6 +75,7 @@ public sealed partial class RosterSync(
     IKeyVault vault,
     OneRosterClient client,
     EdFi.EdFiRoster edfi,
+    OneRosterFiles files,
     HmacTokenHasher hasher,
     IIdentityQueries identity,
     IRosterMatching matching,
@@ -153,7 +154,7 @@ public sealed partial class RosterSync(
         {
             await SyncAsync(row, tally, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is OneRosterException or EdFi.EdFiException)
+        catch (Exception ex) when (ex is OneRosterException or EdFi.EdFiException or RosterFileException)
         {
             error = ex.Message;
             LogFailed(logger, connectionId, error);
@@ -228,9 +229,14 @@ public sealed partial class RosterSync(
             ? [.. (await geography.GetSchoolsAsync(ct).ConfigureAwait(false)).Where(s => row.DistrictId is null || s.DistrictId == row.DistrictId)]
             : [];
         string? secret = await SecretAsync(row, ct).ConfigureAwait(false);
-        RosterRead read = row.Provider == DistrictProviders.EdFi
-            ? await edfi.ReadAsync(row, secret is null ? null : OneRosterCredentials.TryParse(secret), allowed, ours, tally.Dropped, ct).ConfigureAwait(false)
-            : await ReadOneRosterAsync(row, secret is null ? null : OneRosterCredentials.Parse(secret), allowed, ours, tally.Dropped, ct).ConfigureAwait(false);
+        RosterRead read = row.Provider switch
+        {
+            DistrictProviders.EdFi =>
+                await edfi.ReadAsync(row, secret is null ? null : OneRosterCredentials.TryParse(secret), allowed, ours, tally.Dropped, ct).ConfigureAwait(false),
+            DistrictProviders.CsvSftp =>
+                await files.ReadAsync(row, secret is null ? null : SftpCredentials.TryParse(secret), allowed, ours, tally.Dropped, ct).ConfigureAwait(false),
+            _ => await ReadOneRosterAsync(row, secret is null ? null : OneRosterCredentials.Parse(secret), allowed, ours, tally.Dropped, ct).ConfigureAwait(false),
+        };
         await MatchAsync(row, read, tally, ct).ConfigureAwait(false);
     }
 

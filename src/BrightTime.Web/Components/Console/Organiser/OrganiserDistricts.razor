@@ -16,7 +16,7 @@
     data-sharing agreement that allows it. Off for the county until an organiser who may change
     feature flags turns them on. A connection is made switched off; switching it on needs a
     current agreement, a purpose and the fields, and someone other than whoever last changed it.
-    A OneRoster or Ed-Fi connection that's on syncs each night and when asked (D160, D166); its last run is shown
+    A OneRoster, Ed-Fi or SFTP files connection that's on syncs each night and when asked (D160, D166, D170); its last run is shown
     as counts, never as the students it read. One that's off can have everything it holds about
     students removed (D161). School sign-in has its own switch (D162): signing in with a school's
     provider, Clever or ClassLink, configured for the deployment.
@@ -113,6 +113,11 @@ else
                 {
                     <dt>@T["districts.field.profile"]</dt>
                     <dd><span dir="ltr">@apiProfile</span></dd>
+                }
+                @if (c.HostKey is { } hostKey)
+                {
+                    <dt>@T["districts.field.host_key"]</dt>
+                    <dd><code dir="ltr">@hostKey</code></dd>
                 }
                 <dt>@T["districts.field.purpose"]</dt>
                 <dd class="pre-line" dir="auto">@(c.Purpose ?? T["districts.not_given"].ToString())</dd>
@@ -329,7 +334,8 @@ else
             form[prefix + "-credential"].ToString(),
             form[prefix + "-contact-name"].ToString(),
             form[prefix + "-contact-email"].ToString(),
-            form[prefix + "-profile"].ToString());
+            form[prefix + "-profile"].ToString(),
+            form[prefix + "-host-key"].ToString());
     }
 
     private string Count(int n) => T.Number(n);

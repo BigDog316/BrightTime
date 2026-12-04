@@ -227,14 +227,22 @@ location, payment and USB, and HSTS outside Development (D153).
 ## District data
 
 District data comes in only through a connection that's on (D158), and only from OneRoster
-(D160) or Ed-Fi (D166).
+(D160), Ed-Fi (D166) or OneRoster files over SFTP (D170).
 - A **district connection** names the fields it may read, from a fixed list of nine
   (`ck_district_data_elements`). The OneRoster sync asks for only those (`fields=`). Ed-Fi can't
   select fields, so an Ed-Fi connection must name the district's **API Profile**
   (`ck_district_api_profile`), and every read asks for that profile's media type, which the
-  district has limited to the agreed fields. Either way, anything else a district sends is named
-  in the run and dropped. A change of profile is a change of terms and switches the connection
-  off.
+  district has limited to the agreed fields. Files can't select fields either: the sync reads
+  only the columns and files it uses, and names the rest. Either way, anything else a district
+  sends is named in the run and dropped. A change of profile is a change of terms and switches
+  the connection off.
+- A connection for **files over SFTP** pins its server's host key (`host_key`, a SHA-256
+  fingerprint, `ck_district_host_key`) and can't be on without one
+  (`ck_district_enabled_needs_host_key`). A server showing another key is refused before the
+  county's credentials are sent. A change of key switches the connection off. The newest zip is
+  copied to a temporary file on the worker, read a record at a time, and deleted when the run
+  closes it; a crash part-way can leave it until the temporary folder is cleared. A newest file
+  over 8 days old isn't read.
 - It can't be switched on without a current **data-sharing agreement** (reference, signed day,
   run-out day), a purpose and fields (`ck_district_enabled_needs_dpa`), or by whoever last
   changed it (`ck_district_enabled_by_another`). A change while on switches it off.

@@ -442,9 +442,9 @@ A widget puts the county's programs on a partner's own page: **Widgets** makes t
 ## District connections
 
 A district connection is where a school district's student records come from, and the
-data-sharing agreement that allows it. A OneRoster or Ed-Fi connection that's on reads the
-district's roster each night, to fill in grade and school for young people their families have
-already added. The other kinds don't read anything yet.
+data-sharing agreement that allows it. A OneRoster, Ed-Fi or SFTP files connection that's on
+reads the district's roster each night, to fill in grade and school for young people their
+families have already added. Clever and ClassLink connections don't read anything yet.
 
 - **For the county**: district connections are off until someone who may change the county's
   settings turns them on. Leave them off until a district integration is planned. While they're
@@ -460,8 +460,8 @@ already added. The other kinds don't read anything yet.
   told if there's a breach involving its students' data. A connection made before this was asked
   for says it needs one. Changing only the contact leaves a connection on.
 - **Switch it on**: once it has the agreement's reference and signed day, an agreement that
-  hasn't run out, a purpose, at least one field and the privacy contact (the page lists what's
-  missing). Someone other
+  hasn't run out, a purpose, at least one field and the privacy contact, and for files over SFTP
+  the file server's key fingerprint (the page lists what's missing). Someone other
   than whoever last changed it has to switch it on, so two organisers see every agreement.
 - **Change** it any time; if it was on, saving a change switches it off until someone else
   switches it on again. **Switch off** works at any time.
@@ -481,6 +481,18 @@ already added. The other kinds don't read anything yet.
   Changing the profile is a change of terms: if the connection was on, it switches off until
   someone else switches it on. Only a student's legal guardians, or those the district lists as
   mother, father, parent or guardian, are used to find them; an emergency contact never is.
+- **Syncing files over SFTP**: the district leaves a OneRoster CSV export (version 1.1 or 1.2,
+  the whole roster, not changes), zipped, in a folder on its file server, at least once a week.
+  The address is that folder, like `sftp://files.district.example.org/roster`. The vault keeps a
+  user name and private key (or password) for it. The connection also needs the **file server's
+  key fingerprint**: ask the district for it, as `ssh-keygen -l` prints it (`SHA256:` and 43
+  letters and numbers). Don't copy it from the server itself: the point is to know the server is
+  the district's. Without it the connection can't be switched on. If the server ever shows a
+  different key, the sync stops (`sftp.host_key`) and reads nothing; check with the district
+  before changing the fingerprint, which switches the connection off until someone else switches
+  it on. Each sync reads only the newest zip in the folder and changes nothing on the server. A
+  newest file over 8 days old isn't read (`sftp.stale`), so ask the district to keep its export
+  running.
 - **What a sync does**: each student is looked for among the young people families have added,
   through a parent or guardian whose confirmed email the district lists, by name (and day of
   birth, if the agreement allows it). When exactly one fits, their grade and school are filled in
@@ -493,7 +505,9 @@ already added. The other kinds don't read anything yet.
   sync stopped, it shows a code, and nothing was changed: `oneroster.token` or
   `oneroster.http_401` (`edfi.token`, `edfi.http_401` for Ed-Fi) usually means the credentials
   are wrong or revoked, and `edfi.profile` that the district hasn't set up the profile, or
-  hasn't given it to the county's client.
+  hasn't given it to the county's client. For files: `sftp.sign_in` means the user name or key
+  was refused, `sftp.no_file` that the folder has no zip, `csv.delta` that the export holds only
+  changes, and the other `csv.` codes that the file isn't a OneRoster export the sync can read.
 - **What a connection keeps**: the young people it has matched (by a scrambled form of the
   district's ID, never the ID itself), and for each grade or school it filled in, what the family
   had entered before. A young person it hasn't matched for 30 days is forgotten, and if the

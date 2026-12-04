@@ -420,7 +420,7 @@ public sealed partial class RosterSyncTests(DatabaseFixture database)
 
     private async Task<World> SeedAsync(
         IReadOnlyList<string> elements, string provider = DistrictProviders.OneRoster, string? apiProfile = null,
-        string address = "https://roster.kcsd.example.org/ims/oneroster/rostering/v1p2")
+        string address = "https://roster.kcsd.example.org/ims/oneroster/rostering/v1p2", string? hostKey = null)
     {
         Guid tenant = UuidV7.NewId();
         Guid district = UuidV7.NewId();
@@ -454,15 +454,15 @@ public sealed partial class RosterSyncTests(DatabaseFixture database)
               (@ms, @t, @d, 'Kettle Middle School', '360000000001'), (@hs, @t, @d, 'Kettle High School', null);
             insert into integration.district_connection (id, tenant_id, district_id, provider, display_name, base_url, purpose, data_elements,
                                                          dpa_reference, dpa_signed_on, dpa_expires_on, credential_ref, is_enabled, enabled_at, enabled_by,
-                                                         created_by, updated_by, privacy_contact_name, privacy_contact_email, api_profile)
+                                                         created_by, updated_by, privacy_contact_name, privacy_contact_email, api_profile, host_key)
             values (@c, @t, @d, @provider, 'Kettle Central rosters', @address,
                     'Matching enrolled students to the county''s free after-school places by school and grade.', @el,
                     'KCSD-DPA-2026-04', current_date - 30, current_date + 300, 'kcsd.oneroster', true, now(), @o, @other, @other,
-                    'Pat Reyes', 'privacy@kcsd.example.org', @profile);
+                    'Pat Reyes', 'privacy@kcsd.example.org', @profile, @hostKey);
             insert into platform.feature_flag (tenant_id, key, is_enabled) values (@t, 'integrations.district_connections', true);
             """,
             [("t", tenant), ("d", district), ("ms", middle), ("hs", high), ("c", connectionId), ("el", elements.ToArray()), ("o", organiser), ("other", other),
-             ("provider", provider), ("address", address), ("profile", (object?)apiProfile ?? DBNull.Value)]);
+             ("provider", provider), ("address", address), ("profile", (object?)apiProfile ?? DBNull.Value), ("hostKey", (object?)hostKey ?? DBNull.Value)]);
 
         // María's household: José (grade 6, no school yet) and Ana; Lee's, whose mother never confirmed her address;
         // the Chens', with two young people called Kim.
@@ -513,7 +513,7 @@ public sealed partial class RosterSyncTests(DatabaseFixture database)
         return scope;
     }
 
-    private static IConfiguration Configuration(bool withSecret)
+    private static IConfiguration Configuration(bool withSecret, string? secret = null)
     {
         Dictionary<string, string?> settings = new(StringComparer.Ordinal)
         {
@@ -523,7 +523,7 @@ public sealed partial class RosterSyncTests(DatabaseFixture database)
         };
         if (withSecret)
         {
-            settings["Security:Secrets:kcsd.oneroster"] = Secret;
+            settings["Security:Secrets:kcsd.oneroster"] = secret ?? Secret;
         }
 
         return new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
@@ -532,7 +532,8 @@ public sealed partial class RosterSyncTests(DatabaseFixture database)
     private static ServiceProvider Keys(bool withSecret) =>
         new ServiceCollection().AddFieldEncryption(Configuration(withSecret), development: false).BuildServiceProvider();
 
-    private ServiceProvider Worker(Guid tenant, HttpMessageHandler district, bool withSecret, IClock? clock = null) =>
+    private ServiceProvider Worker(
+        Guid tenant, HttpMessageHandler district, bool withSecret, IClock? clock = null, IRosterFileDrop? files = null, string? secret = null) =>
         TestHost.Worker(Cs, "roster-" + tenant.ToString("N")[..8], services =>
         {
             string jobs = TestHost.As(Cs, TestHost.JobsLogin);
@@ -541,7 +542,7 @@ public sealed partial class RosterSyncTests(DatabaseFixture database)
                 services.AddSingleton(clock);
             }
 
-            services.AddFieldEncryption(Configuration(withSecret), development: false);
+            services.AddFieldEncryption(Configuration(withSecret, secret), development: false);
             services.AddScoped(sp => new AuditTrail(
                 sp.GetRequiredService<ITenantContext>(), NoAuditRequestInfo.Instance, sp.GetRequiredService<IClock>(), sp.GetRequiredService<NpgsqlDataSource>()));
             services.AddScoped<IAuditWriter>(sp => sp.GetRequiredService<AuditTrail>());
@@ -554,6 +555,8 @@ public sealed partial class RosterSyncTests(DatabaseFixture database)
             services.AddScoped(_ => new OneRosterClient(new HttpClient(district, disposeHandler: false)));
             services.AddScoped(_ => new EdFiClient(new HttpClient(district, disposeHandler: false)));
             services.AddScoped<EdFiRoster>();
+            services.AddSingleton<IRosterFileDrop>(files ?? new FakeDrop([]));
+            services.AddScoped<OneRosterFiles>();
             services.AddScoped<RosterSync>();
             services.AddScoped<DistrictDataRetention>();
             services.AddScoped<DistrictAgreementSweepHandler>();

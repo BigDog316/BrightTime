@@ -24,8 +24,8 @@ public static class DistrictProviders
 
     public static readonly string[] All = [OneRoster, EdFi, Clever, ClassLink, CsvSftp];
 
-    /// <summary>The kinds that read a roster each night: OneRoster (D160) and Ed-Fi (D166).</summary>
-    public static readonly string[] Syncing = [OneRoster, EdFi];
+    /// <summary>The kinds that read a roster each night: OneRoster (D160), Ed-Fi (D166) and OneRoster files over SFTP (D170).</summary>
+    public static readonly string[] Syncing = [OneRoster, EdFi, CsvSftp];
 
     public static bool Syncs(string provider) => Syncing.Contains(provider, StringComparer.Ordinal);
 }
@@ -52,12 +52,15 @@ public static class DistrictReadiness
 
     /// <summary>Who at the district is told of a breach (D165).</summary>
     public const string Contact = "contact";
+
+    /// <summary>The file server's host key, for files over SFTP (D170): without it, nothing proves the server is the district's.</summary>
+    public const string HostKey = "host_key";
 }
 
 /// <summary>What a sync still needs before it can run (D160), in the order they're asked for.</summary>
 public static class SyncReadiness
 {
-    /// <summary>Only OneRoster and Ed-Fi sync.</summary>
+    /// <summary>Only OneRoster, Ed-Fi and files over SFTP sync.</summary>
     public const string Provider = "provider";
     public const string Address = "address";
     public const string Credentials = "credentials";
@@ -99,7 +102,8 @@ public sealed record DistrictConnectionInput(
     string? CredentialRef = null,
     string? PrivacyContactName = null,
     string? PrivacyContactEmail = null,
-    string? ApiProfile = null);
+    string? ApiProfile = null,
+    string? HostKey = null);
 
 /// <summary>A district agreement in force, as the public may see it (D168).</summary>
 public sealed record AgreementInForce(
@@ -135,7 +139,8 @@ public sealed record DistrictConnectionView(
     int Remembered,
     string? PrivacyContactName,
     string? PrivacyContactEmail,
-    string? ApiProfile);
+    string? ApiProfile,
+    string? HostKey);
 
 /// <summary>A <c>district_connection</c> row as read.</summary>
 public sealed record DistrictConnectionRow(
@@ -164,7 +169,8 @@ public sealed record DistrictConnectionRow(
     int Remembered,
     string? PrivacyContactName,
     string? PrivacyContactEmail,
-    string? ApiProfile);
+    string? ApiProfile,
+    string? HostKey);
 
 /// <summary>
 /// District connections (D158, <c>integration.district_connection</c>): where a school district's
@@ -177,7 +183,8 @@ public sealed record DistrictConnectionRow(
 /// flag is off, except switching off, which always works. Every step is audited. A OneRoster
 /// connection that's on syncs each night and when asked (D160, <see cref="RosterSync"/>).
 /// It also needs a privacy contact at the district (D165), who is told of a breach involving its
-/// students; changing only the contact leaves a connection on.
+/// students; changing only the contact leaves a connection on. A file drop over SFTP also needs its
+/// server's host key pinned (D170), and changing the key is a change of terms.
 /// </summary>
 public sealed class DistrictConnections(
     IntegrationsDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock, IFeatureFlags flags, IGeographyQueries geography)
@@ -214,7 +221,7 @@ public sealed class DistrictConnections(
                switched_off_at as "SwitchedOffAt", switched_off_reason as "SwitchedOffReason", created_at as "CreatedAt",
                credential_ref as "CredentialRef", last_sync_at as "LastSyncAt", last_sync_state as "LastSyncState",
                data_purged_at as "DataPurgedAt", privacy_contact_name as "PrivacyContactName", privacy_contact_email as "PrivacyContactEmail",
-               api_profile as "ApiProfile",
+               api_profile as "ApiProfile", host_key as "HostKey",
                (select count(distinct m.internal_id)::int from integration.external_identity_map m
                  where m.connection_id = district_connection.id and m.entity_kind = 'student') as "Remembered"
           from integration.district_connection
@@ -290,10 +297,10 @@ public sealed class DistrictConnections(
                     $"""
                      insert into integration.district_connection (id, tenant_id, district_id, provider, display_name, base_url, purpose, data_elements,
                                                                   dpa_reference, dpa_signed_on, dpa_expires_on, credential_ref, privacy_contact_name, privacy_contact_email,
-                                                                  api_profile, is_enabled, created_at, created_by, updated_at, updated_by)
+                                                                  api_profile, host_key, is_enabled, created_at, created_by, updated_at, updated_by)
                      values ({id}, {tenantId}, {c.DistrictId}, {c.Provider}, {c.Name}, {c.BaseUrl}, {c.Purpose}, {c.Elements},
                              {c.Reference}, {c.SignedOn}, {c.ExpiresOn}, {c.CredentialRef}, {c.ContactName}, {c.ContactEmail},
-                             {c.ApiProfile}, false, {now}, {by}, {now}, {by})
+                             {c.ApiProfile}, {c.HostKey}, false, {now}, {by}, {now}, {by})
                      """, ct).ConfigureAwait(false);
                 await AuditAsync(Created, id, actor, ct).ConfigureAwait(false);
                 return Result.Success();
@@ -373,7 +380,7 @@ public sealed class DistrictConnections(
                      update integration.district_connection
                         set district_id = {c.DistrictId}, provider = {c.Provider}, display_name = {c.Name}, base_url = {c.BaseUrl}, purpose = {c.Purpose},
                             data_elements = {c.Elements}, dpa_reference = {c.Reference}, dpa_signed_on = {c.SignedOn}, dpa_expires_on = {c.ExpiresOn},
-                            credential_ref = {c.CredentialRef}, privacy_contact_name = {c.ContactName}, privacy_contact_email = {c.ContactEmail}, api_profile = {c.ApiProfile}, is_enabled = false, switched_off_at = {offAt}, switched_off_reason = {reason}, updated_at = {now}, updated_by = {by}
+                            credential_ref = {c.CredentialRef}, privacy_contact_name = {c.ContactName}, privacy_contact_email = {c.ContactEmail}, api_profile = {c.ApiProfile}, host_key = {c.HostKey}, is_enabled = false, switched_off_at = {offAt}, switched_off_reason = {reason}, updated_at = {now}, updated_by = {by}
                       where id = {id}
                      """, ct).ConfigureAwait(false);
                 await AuditAsync(Changed, id, actor, ct, switchOff ? [("switched_off", "true")] : []).ConfigureAwait(false);
@@ -566,7 +573,7 @@ public sealed class DistrictConnections(
             if (SyncNeeds(row).Count > 0)
             {
                 return Result.Failure(Error.Validation("district.sync_not_ready",
-                    "Before it can sync, it needs to be a OneRoster or Ed-Fi connection with an address, a name for its credentials in the vault, an Ed-Fi API Profile if it's Ed-Fi, and the student's id, first and last name and a guardian's email among its fields."));
+                    "Before it can sync, it needs to be a OneRoster, Ed-Fi or SFTP files connection with an address, a name for its credentials in the vault, an Ed-Fi API Profile if it's Ed-Fi, and the student's id, first and last name and a guardian's email among its fields."));
             }
 
             await RosterSync.BookNowAsync(db, tenant.TenantId, id, actor.Value, ct).ConfigureAwait(false);
@@ -691,13 +698,18 @@ public sealed class DistrictConnections(
             needs.Add(DistrictReadiness.Contact);
         }
 
+        if (row.Provider == DistrictProviders.CsvSftp && string.IsNullOrWhiteSpace(row.HostKey))
+        {
+            needs.Add(DistrictReadiness.HostKey);
+        }
+
         return needs;
     }
 
     private sealed record Checked(
         string Provider, Guid? DistrictId, string Name, string? BaseUrl, string? Purpose, string[] Elements,
         string? Reference, DateOnly? SignedOn, DateOnly? ExpiresOn, string? CredentialRef, string? ContactName, string? ContactEmail,
-        string? ApiProfile);
+        string? ApiProfile, string? HostKey);
 
     private async Task<Result<Checked>> CheckAsync(DistrictConnectionInput input, CancellationToken ct)
     {
@@ -779,9 +791,16 @@ public sealed class DistrictConnections(
             return No("district.api_profile", "Only an Ed-Fi connection has an API Profile: its name, in letters, digits, dots, dashes and underscores, up to 100.");
         }
 
+        string? hostKey = null;
+        if (input.HostKey?.Trim() is { Length: > 0 } hk
+            && (provider != DistrictProviders.CsvSftp || (hostKey = OneRoster.HostKeys.Normalise(hk)) is null))
+        {
+            return No("district.host_key", "Only a connection for files over SFTP has a host key: its SHA-256 fingerprint, as ssh-keygen -l prints it, like SHA256: and 43 letters, digits, + and /.");
+        }
+
         return Result<Checked>.Success(new Checked(
             provider, input.DistrictId, name, baseUrl, purpose, elements, reference, input.AgreementSignedOn, input.AgreementExpiresOn, credentialRef,
-            contactName, contactEmail, profile));
+            contactName, contactEmail, profile, hostKey));
     }
 
     /// <summary>An address as <c>ck_district_privacy_contact</c> allows: something@somewhere.tld, no spaces.</summary>
@@ -836,7 +855,7 @@ public sealed class DistrictConnections(
         row.Provider == c.Provider && row.DistrictId == c.DistrictId && row.Name == c.Name && row.BaseUrl == c.BaseUrl
         && row.Purpose == c.Purpose && row.DataElements.SequenceEqual(c.Elements, StringComparer.Ordinal)
         && row.AgreementReference == c.Reference && row.AgreementSignedOn == c.SignedOn && row.AgreementExpiresOn == c.ExpiresOn
-        && row.CredentialRef == c.CredentialRef && row.ApiProfile == c.ApiProfile;
+        && row.CredentialRef == c.CredentialRef && row.ApiProfile == c.ApiProfile && row.HostKey == c.HostKey;
 
     private async Task<bool> TakenAsync(Checked c, Guid? except, CancellationToken ct)
     {
@@ -861,7 +880,7 @@ public sealed class DistrictConnections(
         new(r.Id, r.Provider, r.DistrictId, r.DistrictId is { } d ? districts.GetValueOrDefault(d) : null, r.Name, r.BaseUrl, r.Purpose, r.DataElements,
             r.AgreementReference, r.AgreementSignedOn, r.AgreementExpiresOn, r.IsEnabled, r.EnabledAt, r.EnabledBy, r.UpdatedBy, r.UpdatedAt,
             r.SwitchedOffAt, r.SwitchedOffReason, r.CreatedAt, StillNeeds(r, today), r.CredentialRef, r.LastSyncAt, r.LastSyncState, SyncNeeds(r),
-            r.DataPurgedAt, r.Remembered, r.PrivacyContactName, r.PrivacyContactEmail, r.ApiProfile);
+            r.DataPurgedAt, r.Remembered, r.PrivacyContactName, r.PrivacyContactEmail, r.ApiProfile, r.HostKey);
 
     private static Error Off() =>
         Error.Conflict("district.off", "District connections are switched off for the county: none can be made, changed or switched on.");
@@ -873,7 +892,7 @@ public sealed class DistrictConnections(
 
     private static Error NotReady() =>
         Error.Validation("district.not_ready",
-            "Before it can be switched on, it needs the agreement's reference and the day it was signed, an agreement that hasn't run out, a purpose, at least one field, and the district's privacy contact.");
+            "Before it can be switched on, it needs the agreement's reference and the day it was signed, an agreement that hasn't run out, a purpose, at least one field, the district's privacy contact, and for files over SFTP the server's host key.");
 
     private Task AuditAsync(string action, Guid id, UserId? actor, CancellationToken ct, params (string Key, string Value)[] detail) =>
         audit.RecordInTransactionAsync(db, new AuditAccess

@@ -315,6 +315,13 @@ media type: the district's server, not only ours, limits what's sent. What still
 what's used is named in `fields_dropped`. Only legal guardians or parents match, never an
 emergency contact.
 
+*Built (D170):* a connection for files over SFTP pins its server's host key, by SHA-256
+fingerprint, and can't be on without one (`ck_district_enabled_needs_host_key`); a server
+showing any other key gets neither the county's credentials nor a read. Changing the key is a
+change of terms, so someone else has to switch the connection back on. Only the newest export,
+no more than 8 days old, is read; it sits on the worker's disk only as a temporary file deleted
+when the run closes it.
+
 ### T19 — Media as a malware or CSAM vector
 **Controls:** uploads are quarantined until `scan_state='clean'`; nothing
 unscanned is servable; content-type sniffed server-side, not trusted from the

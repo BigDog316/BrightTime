@@ -41,6 +41,7 @@ public sealed class DistrictsConsoleTests(ConsoleFixture db)
         await organiser.GetAsync("/organiser/districts");
         organiser.Html.ShouldContain("name=\"new-name\"");
         organiser.Html.ShouldContain("name=\"new-profile\"", Case.Sensitive, "an Ed-Fi connection's API Profile (D166)");
+        organiser.Html.ShouldContain("name=\"new-host-key\"", Case.Sensitive, "a file drop's host key (D170)");
         Guid district = await db.ScalarAsync<Guid>("select id from platform.school_district order by name limit 1");
         (await organiser.PostAsync("/organiser/districts", "create",
                 ("new-name", name), ("new-provider", "oneroster"), ("new-district", district.ToString()),

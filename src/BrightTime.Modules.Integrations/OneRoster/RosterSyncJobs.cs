@@ -47,7 +47,7 @@ public sealed class RosterSyncHandler(IntegrationsDbContext db, TenantContext te
             {
                 Guid id = request.ConnectionId;
                 bool still = await db.Database.SqlQuery<int>(
-                        $"select 1 as \"Value\" from integration.district_connection where id = {id} and is_enabled and provider in ('oneroster', 'edfi')")
+                        $"select 1 as \"Value\" from integration.district_connection where id = {id} and is_enabled and provider = any({DistrictProviders.Syncing})")
                     .AnyAsync(ct).ConfigureAwait(false);
                 return still && await RosterSync.BookNightlyAsync(db, tenant.TenantId, id, NextRun(clock.UtcNow, zone), ct).ConfigureAwait(false);
             }, cancellationToken).ConfigureAwait(false);
@@ -124,7 +124,7 @@ public sealed partial class RosterSyncScheduler(IServiceScopeFactory scopes, Npg
                 .FirstOrDefaultAsync(ct).ConfigureAwait(false);
             TimeZoneInfo zone = name is not null && TimeZoneInfo.TryFindSystemTimeZoneById(name, out TimeZoneInfo? z) ? z : TimeZoneInfo.Utc;
             List<Guid> connections = await db.Database.SqlQuery<Guid>(
-                    $"select id as \"Value\" from integration.district_connection where is_enabled and provider in ('oneroster', 'edfi') order by id")
+                    $"select id as \"Value\" from integration.district_connection where is_enabled and provider = any({DistrictProviders.Syncing}) order by id")
                 .ToListAsync(ct).ConfigureAwait(false);
             int booked = 0;
             foreach (Guid connection in connections)

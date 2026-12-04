@@ -18,6 +18,9 @@ public sealed class DistrictApiTests(ApiFixture api)
     private const string SecondOrganiser = "organiser2@kettle.example.org";
     private static readonly Uri Connections = new("api/v1/organiser/district-connections", UriKind.Relative);
 
+    /// <summary>A file server's host key fingerprint, as ssh-keygen -l prints it (D170).</summary>
+    private const string FilesHostKey = "SHA256:YYiKgzad388Taz+hbzfoQrOHebsapGjfayVFnUYymrw";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private void RequireDatabase() =>
@@ -69,6 +72,7 @@ public sealed class DistrictApiTests(ApiFixture api)
             agreementExpiresOn = today.AddYears(1),
             privacyContactName = "Pat Reyes",
             privacyContactEmail = "privacy@kcsd.example.org",
+            hostKey = FilesHostKey,
         };
 
         try
@@ -85,9 +89,24 @@ public sealed class DistrictApiTests(ApiFixture api)
                 baseUrl = "https://user:secret@roster.example.org",
             }, Ct), HttpStatusCode.BadRequest, "district.address");
 
+            // A file drop's host key (D170): only for files over SFTP, and only as a SHA-256 fingerprint.
+            await ProblemAsync(await organiser.PostAsJsonAsync(Connections, new
+            {
+                provider = "csv_sftp",
+                name = "Files with a short key",
+                hostKey = "SHA256:abc",
+            }, Ct), HttpStatusCode.BadRequest, "district.host_key");
+            await ProblemAsync(await organiser.PostAsJsonAsync(Connections, new
+            {
+                provider = "oneroster",
+                name = "An API with a host key",
+                hostKey = FilesHostKey,
+            }, Ct), HttpStatusCode.BadRequest, "district.host_key");
+
             JsonElement made = await JsonAsync(await organiser.PostAsJsonAsync(Connections, connection, Ct), HttpStatusCode.Created);
             made.GetProperty("isEnabled").GetBoolean().ShouldBeFalse();
             made.GetProperty("stillNeeds").GetArrayLength().ShouldBe(0);
+            made.GetProperty("hostKey").GetString().ShouldBe(FilesHostKey);
             string id = made.GetProperty("id").GetString()!;
             await ProblemAsync(await organiser.PostAsJsonAsync(Connections, connection, Ct), HttpStatusCode.Conflict, "district.duplicate");
 

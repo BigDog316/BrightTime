@@ -7681,6 +7681,124 @@ Tests:
   - a provider's admin refused the queue.
 - E2E: `/accessibility` joins the public routes.
 
+### D170 — OneRoster files over SFTP: the district's newest export, from a server whose key is pinned (**proposed**)
+
+M8 names the roster connectors; D160 and D166 built OneRoster's and Ed-Fi's APIs. Many districts
+can only send files, so D158 already had a connection kind for files over SFTP, which read
+nothing. Sam chose on 2026-12-03:
+- to read them, as OneRoster 1.1 or 1.2 CSV, with the nightly sync;
+- to add **SSH.NET** (`SSH.NET` 2026.0.1, MIT, published 2026-11-14) for SFTP. It brings
+  `BouncyCastle.Cryptography` 2.7.0 (MIT);
+- to pin the server's **host key** on the connection.
+
+**What a district does.** It drops a OneRoster CSV bulk export, zipped, into a folder on its
+SFTP server, at least weekly. The connection's address is that folder (`sftp://host[:port]/path`,
+as D158 already checked). Its credentials in the vault are `{"username": "…", "private_key":
+"-----BEGIN …"}`, with `"passphrase"` if the key has one, or `{"username": "…", "password": "…"}`.
+A key is used over a password when both are there.
+
+**The host key.** An SFTP client that accepts any key can be pointed at anyone's server, and
+would send the county's key or password there and read whatever roster it found. So a file
+connection names its server's key: its SHA-256 fingerprint as `ssh-keygen -l` prints it
+(`SHA256:` and 43 characters of base64). The organiser gets it from the district, not from the
+server. The rules:
+- `district_connection.host_key`, only for files (`ck_district_host_key`);
+- a file connection can't be switched on without one (`DistrictReadiness.HostKey`, and the
+  schema's `ck_district_enabled_needs_host_key`);
+- changing it is a change of terms. A connection that's on switches off until someone else
+  switches it on, so one organiser can't quietly point the sync at another server;
+- pasted keys are kept in one form: the prefix is optional, padding is dropped, and anything that
+  isn't 32 bytes of base64 is refused (`district.host_key`);
+- a server presenting any other key fails the run as `sftp.host_key`, and the worker logs a
+  warning with the host.
+
+I chose pinning over trusting the first key seen, as you picked. Trust-on-first-use leaves the
+first run unchecked, and that first run is the one that sends the credentials.
+
+**What a run reads.** The newest `.zip` in the folder, not its subfolders. Newest is by modified
+time, then name. It reads nothing from the district's server but that file, and moves, renames
+or deletes nothing there. The file goes to a temporary file that's deleted when it's closed, and
+it's read a record at a time. Limits:
+- 256 MB for the zip, and 1 GB for any file inside it once unpacked;
+- 30 seconds to connect and for each operation;
+- a newest file older than **8 days** isn't read (`sftp.stale`). A district that stops sending
+  then stops being matched, and D161's 30-day ageing takes back what it filled in. Without this,
+  an export from last spring would keep its grades and schools alive for ever. Eight days lets a
+  weekly export be a day late.
+
+**OneRoster CSV.**
+- `manifest.csv` must say `oneroster.version` 1.1 or 1.2 (`csv.manifest`). Only bulk files are
+  read: a file the sync reads marked `delta` fails it (`csv.delta`).
+- A user's roles come from `roles.csv` (1.2) or the users' `role` column (1.1).
+  - **Students** are users with the student role.
+  - **Guardians** are users with the parent or guardian role and an email address.
+  - A student's school is `primaryOrgSourcedId` (1.2), else their primary student role's
+    organisation, else the first of `orgSourcedIds` (1.1).
+  - Grades and agents are the comma-separated lists in `grades` and `agentSourcedIds`.
+  - A user `tobedeleted`, or with `enabledUser` false, is inactive when enrolment status is
+    allowed.
+- `demographics.csv` is read only when a day of birth is allowed, and `orgs.csv` only when the
+  school is. Organisations of type school are matched to the county's by NCES id, else by name.
+- The CSV reader follows RFC 4180 and is strict: a quote out of place fails the run
+  (`csv.quoting`) rather than shifting every later column. A file without the columns the sync
+  needs fails as `csv.columns`, and no `users.csv` as `csv.no_users`. A byte-order mark is fine.
+
+**What's dropped is named**, as D160 and D166 do, so the district can trim its export:
+- `students.{column}` or `guardians.{column}`: a column that has a value the sync doesn't use;
+- `demographics.{column}`: the same, for the students read;
+- `others.{role}`: people with any other role, such as teachers;
+- `enrollments`, `results`, `userProfiles`, `userResources`, and `demographics` when a day of
+  birth isn't allowed: a file about people that's there and not read at all.
+
+The record's id, status, last-modified date and `enabledUser` are never named. Because OneRoster
+CSV requires every user's names, a guardian's `givenName` and `familyName` are always named:
+they arrived, and they were dropped. Organisations and the other files about classes and courses
+aren't anyone's personal data, so they aren't named.
+
+**Everything after the reading is D160's and D161's**: matching, filling in, the keyed-hash
+memory, runs, the nightly sync and **Sync now**, switching off part-way, retention and purge.
+`RosterSync` reads files through `OneRosterFiles`, an `IRosterFileDrop` (SSH.NET's
+`SftpRosterDrop` in the worker), and the new `OneRosterCsv`, into the same `RosterRead`. The
+nightly jobs now book every syncing kind (`DistrictProviders.Syncing`).
+
+**Errors** are codes, never the server's words:
+- `sftp.credentials`, `sftp.host_key`, `sftp.sign_in`, `sftp.unreachable`;
+- `sftp.folder` (missing or not readable), `sftp.no_file`, `sftp.stale`, `sftp.too_big`;
+- `csv.not_zip`, `csv.manifest`, `csv.delta`, `csv.no_users`, `csv.columns`, `csv.quoting`.
+
+**The console** has a **File server's key fingerprint** field, listed with the connection. The
+API takes `hostKey`.
+
+**Known gaps.**
+- **Not run against a real SFTP server.** The tests reach SSH.NET only for a refused
+  connection. Signing in with a key or a password, the host-key check, listing and downloading
+  are tested through a fake drop. A test against an SFTP server in a container (for example
+  `atmoz/sftp` through Testcontainers, already in the solution) would close that gap. It needs
+  the image downloaded in CI and here.
+- **Which file was read isn't recorded** on the run, only its counts. An organiser asking which
+  export was used has to ask the district.
+- **Only zips.** A district that drops loose CSV files, or a zip inside a folder per day, needs to
+  change its export.
+- **The roster sits on the worker's disk briefly**, as a temporary file deleted when the run
+  closes it. A crash part-way could leave it until the temporary folder is cleared. This is the
+  first time a roster touches the worker's disk, so check the deployment encrypts it before
+  switching a file connection on.
+- Public-key sign-in with an SSH certificate, and keyboard-interactive sign-in, aren't supported.
+
+Tests:
+- `RosterSyncTests`:
+  - a 1.2 export read from the drop and matched as the API's records are, with every dropped
+    column, role and file named, and the drop asked with the connection's folder, user and key;
+  - a 1.1 export read through its role column, with only the agreement's fields used;
+  - eight broken cases, each failing with its code and changing nothing: stale, delta, no
+    manifest, no users, bad quoting, missing columns, not a zip, another server's key;
+  - an OAuth secret where a user name and key should be, failing as `sftp.credentials`;
+  - SSH.NET itself against a closed port, failing as `sftp.unreachable`;
+  - the host key needed to switch on, normalised, refused on other kinds, and a change switching
+    the connection off; the schema's two checks.
+- `DistrictApiTests`: `hostKey` kept, refused when malformed or on another kind.
+- `DistrictsConsoleTests`: the field.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

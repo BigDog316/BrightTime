@@ -407,6 +407,7 @@ begin
       ('attendance','attendance_record'),
       ('attendance','attendance_sync_batch'),
       ('attendance','checkin_token'),
+      ('attendance','pruned_enrollment'),
       ('learning',  'participation_record'),
       ('learning',  'learner_goal'),
       ('learning',  'learner_skill'),

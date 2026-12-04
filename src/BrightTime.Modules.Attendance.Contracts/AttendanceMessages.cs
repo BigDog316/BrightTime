@@ -25,4 +25,10 @@ public interface IAttendanceQueries
 
     /// <summary>Every current record (corrections applied) of a meeting starting in [<paramref name="from"/>, <paramref name="to"/>), for the nightly rollup (D144).</summary>
     Task<IReadOnlyList<AttendanceDay>> BetweenAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether the enrolment's attendance was deleted when its retention period was up (D178): what
+    /// was built from it, such as a learner's participation, is then kept rather than recounted.
+    /// </summary>
+    Task<bool> WasPrunedAsync(Guid enrollmentId, CancellationToken cancellationToken = default);
 }

@@ -66,6 +66,17 @@ create table attendance_sync_batch (
 );
 create index ix_sync_batch_device on attendance_sync_batch (device_id, received_at desc);
 
+-- An enrolment whose attendance was deleted when its retention period was up (D178): only that
+-- there was some, and how many rows went. No meetings, times, states or notes. The learner's
+-- participation is then kept as it was, rather than recounted from nothing.
+create table pruned_enrollment (
+  enrollment_id uuid primary key references enrollment.enrollment(id) on delete cascade,
+  tenant_id     uuid not null references platform.tenant(id) on delete cascade,
+  pruned_at     timestamptz not null default now(),
+  records       int not null,
+  constraint ck_pruned_enrollment_records check (records > 0)
+);
+
 -- Rotating, short-lived, single-use check-in tokens. A QR code never
 -- contains a youth identifier.
 create table checkin_token (

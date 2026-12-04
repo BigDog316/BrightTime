@@ -25,4 +25,9 @@ public sealed class AttendanceQueries(AttendanceDbContext db) : IAttendanceQueri
                 .OrderBy(r => r.OccurrenceStartsAt).ThenBy(r => r.EnrollmentId)
                 .Select(r => new AttendanceDay(r.EnrollmentId, r.ListingId, r.OrgId, r.OccurrenceStartsAt, r.State, r.MinutesAttended))
                 .ToListAsync(ct).ConfigureAwait(false)], cancellationToken);
+
+    public Task<bool> WasPrunedAsync(Guid enrollmentId, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(ct => db.Database
+            .SqlQuery<bool>($"select exists (select 1 from attendance.pruned_enrollment where enrollment_id = {enrollmentId}) as \"Value\"")
+            .SingleAsync(ct), cancellationToken);
 }

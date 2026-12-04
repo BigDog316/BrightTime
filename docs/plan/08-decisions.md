@@ -8407,6 +8407,58 @@ post stay; a conversation with messages 790 and 780 days old goes, as does an em
 message stay. Once the report is dismissed the next sweep takes that thread, and the report stays.
 The whole suite, 1763 tests, passed here.
 
+### D178 — Retention for attendance: whole enrolments, their hours kept (**proposed**)
+
+Attendance is 3 years (`attendance`, under 2 CFR 200.334). Portfolios are kept without limit, and
+the participation projector (D65) recounts an enrolment's hours from its attendance whenever the
+enrolment changes, for example when a child gets their own account years later. Deleting old
+attendance would then wipe the hours. Sam chose on 2026-12-04:
+- **whole enrolment, hours kept**: an enrolment's attendance goes together once its last meeting
+  is past the period, and the learner's participation stays as it was counted;
+- **the same 3 years** for corrected versions and staff notes, which often hold health and
+  behaviour detail: they go with their enrolment's attendance, nothing sooner.
+
+**The pruner** (`AttendancePruner`, in Attendance). It takes enrolments whose live records all
+started before the period began, 5,000 at a time, and deletes their records in one statement:
+corrected versions and notes with them, and the correction and the record it superseded
+together. A correction keeps its meeting's start, so the delete keeps to the same cut-off: a
+meeting recorded while the sweep runs stays, and the next sweep finds the enrolment in use. An
+enrolment with a meeting inside the period keeps all of its attendance, its old meetings too.
+Devices' sync batches (counts and a device id, no people) go on the same period by when they
+arrived.
+
+**What's kept.** Each pruned enrolment leaves a row in the new `attendance.pruned_enrollment`:
+the enrolment, its tenant, when, and how many records went. No meetings, times, states or notes.
+It is tenant-isolated and needs an actor, like the rest of the schema; migration `0002` adds it.
+`IAttendanceQueries.WasPrunedAsync` answers from it.
+
+**The projector.** When an enrolment has no attendance left, it has been pruned, and a
+participation record exists, the projector keeps that record's sessions, hours and dates. If
+the enrolment has moved to another account it moves the record there and recounts both totals.
+Otherwise nothing changes. Without the note it would remove the record, as before for an
+enrolment with no sessions attended.
+
+The sweep audits the records deleted as counts (`retention.pruned`).
+
+**Known gaps.**
+- **Attendance added later to a pruned enrolment** (a meeting recorded years on, or one recorded
+  during the sweep) makes the projector recount from the new records only, and the old hours
+  are lost from that record.
+- **An enrolment pruned before the young person had an account** has no participation record to
+  keep, so linking an account later gives none.
+- **The audited count leaves out sync batches**, which aren't attendance records.
+- **Check-in tokens** (`attendance.checkin_token`) aren't pruned yet. They expire, but a used
+  one still names its enrolment and who used it.
+- **Applications, media in general, surveys and the audit log** still have periods and no
+  pruner.
+
+Tests (`RetentionApiTests`): an enrolment with meetings 1,200 and 1,150 days ago, one corrected,
+loses all three records and leaves a note saying 3, in its tenant; an enrolment with meetings
+1,200 and 30 days ago keeps both; a sync batch from 1,100 days ago goes and one from 10 days ago
+stays. Another county's sweep deletes none of them. After pruning, the projector keeps the
+participation record's 2 sessions and 2.00 hours, and moves them when the enrolment is linked to
+another account. A second sweep finds nothing. The whole suite, 1764 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

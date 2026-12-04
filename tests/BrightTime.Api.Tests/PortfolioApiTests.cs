@@ -90,9 +90,13 @@ public sealed class PortfolioApiTests(ApiFixture api)
         return hidden;
     }
 
-    /// <summary>Learning's worker services on the jobs login, with no person acting, for one tenant.</summary>
-    private async Task WorkerAsync(Func<IServiceProvider, Task> work)
+    private Task WorkerAsync(Func<IServiceProvider, Task> work) => LearningWorkerAsync(api, work);
+
+    /// <summary>Learning's worker services on the jobs login, with no person acting, for the seeded tenant.</summary>
+    internal static async Task LearningWorkerAsync(ApiFixture api, Func<IServiceProvider, Task> work)
     {
+        ArgumentNullException.ThrowIfNull(api);
+        ArgumentNullException.ThrowIfNull(work);
         string jobs = api.JobsConnection;
         ServiceCollection services = new();
         services.AddLogging();

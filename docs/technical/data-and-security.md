@@ -378,8 +378,9 @@ result: an honest caller should be told why.
 - **Retention** (Q4, D176): every tenant has Q4's periods in `platform.retention_policy`, and
   each night the worker deletes what's past them for the search log, notification deliveries,
   posts and messages (D177: whole threads and conversations, held while a report about them is
-  open). Attendance, applications, media, surveys and the audit log have periods but no pruning
-  yet. Deletion on request is built (D164), with the
+  open), and attendance (D178: a whole enrolment once its last meeting is past, leaving only a
+  count, with the learner's portfolio hours kept). Applications, media, surveys and the audit log
+  have periods but no pruning yet. Deletion on request is built (D164), with the
   audit log kept and the person's id pseudonymised (Q5).
 - **Barrier reports** (D169) keep an email address left for a reply until the report is
   closed. A request about one's data (D163) works by account, so it doesn't find one.

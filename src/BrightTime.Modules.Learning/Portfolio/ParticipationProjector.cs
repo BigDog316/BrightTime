@@ -51,6 +51,23 @@ public sealed class ParticipationProjector(
             List<AttendanceFact> taken = facts?.YouthUserId is null ? [] :
                 [.. (await attendance.ForEnrollmentAsync(enrollmentId, ct).ConfigureAwait(false)).Where(a => Attended.Contains(a.State))];
 
+            // Its attendance was deleted when its retention period was up (D178): the record stays as it
+            // was counted, following the enrolment to a new account if it moves, not recounted from nothing.
+            if (facts?.YouthUserId is { } keeper && taken.Count == 0 && record is not null
+                && await attendance.WasPrunedAsync(enrollmentId, ct).ConfigureAwait(false))
+            {
+                Guid previous = record.UserId;
+                record.UserId = keeper;
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                await TotalAsync(keeper, ct).ConfigureAwait(false);
+                if (previous != keeper)
+                {
+                    await TotalAsync(previous, ct).ConfigureAwait(false);
+                }
+
+                return true;
+            }
+
             if (facts?.YouthUserId is not { } owner || taken.Count == 0)
             {
                 if (record is not null)

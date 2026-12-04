@@ -165,6 +165,9 @@ public static class JobsComposition
         // Posts a thread at a time and conversations whole, past their two years, unless reported (D177).
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Community.Retention.PostPruner>(services);
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Community.Retention.MessagePruner>(services);
+        // Attendance an enrolment at a time, once its last meeting is past three years; the
+        // portfolio's participation built from it is kept as it was (D178).
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<AttendancePruner>(services);
         BrightTime.Infrastructure.Retention.PlatformRetentionRegistration.AddPlatformRetention(services, configuration);
         services.AddBrightTimeDbContext<BrightTime.Modules.Community.Persistence.CommunityDbContext>(connection,
             BrightTime.Modules.Community.Persistence.CommunityDbContext.SchemaName, BrightTime.Modules.Community.Persistence.CommunityDbContext.MigrationsHistoryTable);

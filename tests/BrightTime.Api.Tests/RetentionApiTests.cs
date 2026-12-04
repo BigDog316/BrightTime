@@ -6,8 +6,11 @@ using BrightTime.Infrastructure.Persistence;
 using BrightTime.Infrastructure.Privacy;
 using BrightTime.Infrastructure.Retention;
 using BrightTime.Infrastructure.Tenancy;
+using BrightTime.Modules.Attendance.Persistence;
+using BrightTime.Modules.Attendance.Records;
 using BrightTime.Modules.Community.Persistence;
 using BrightTime.Modules.Community.Retention;
+using BrightTime.Modules.Learning.Portfolio;
 using BrightTime.Modules.Notifications.Persistence;
 using BrightTime.Modules.Notifications.Retention;
 using BrightTime.Modules.Opportunities.Persistence;
@@ -26,10 +29,11 @@ using Npgsql;
 namespace BrightTime.Api.Tests;
 
 /// <summary>
-/// Retention (Q4, D176): every tenant starts with Q4's periods; each night a tenant's search log
+/// Retention (Q4, D176 to D178): every tenant starts with Q4's periods; each night a tenant's search log
 /// and deliveries past theirs are deleted on the jobs login, its own rows only, audited as counts,
-/// and the next night booked; and once a day the worker forgets dispatched messages, finished jobs
-/// and old ledger records, keeping what failed.
+/// and the next night booked; once a day the worker forgets dispatched messages, finished jobs and
+/// old ledger records, keeping what failed; threads and conversations go whole unless reported;
+/// and an enrolment's attendance goes whole, its participation kept.
 /// </summary>
 [Collection(ApiDatabase.Name)]
 public sealed class RetentionApiTests(ApiFixture api)
@@ -254,6 +258,92 @@ public sealed class RetentionApiTests(ApiFixture api)
         (await api.ScalarAsync<long>("select count(*) from community.report where target_id = @r", ("r", reportedReply))).ShouldBe(1, "the report stays as the record");
     }
 
+    [Fact]
+    public async Task An_enrolments_attendance_goes_whole_once_its_last_meeting_is_past_three_years_and_its_hours_stay()
+    {
+        RequireDatabase();
+        Guid t = api.Data.TenantId;
+        Guid[] seeded = [.. (await api.ScalarAsync<string>(
+            "select listing_id || ',' || family_member_id || ',' || org_id from enrollment.enrollment where tenant_id = @t order by id limit 1", ("t", t)))
+            .Split(',').Select(Guid.Parse)];
+        (Guid listing, Guid member, Guid org) = (seeded[0], seeded[1], seeded[2]);
+        Guid[] users = [.. (await api.ScalarAsync<string>(
+            "select string_agg(id::text, ',' order by id) from (select id from identity.app_user where tenant_id = @t order by id limit 2) u", ("t", t)))
+            .Split(',').Select(Guid.Parse)];
+        (Guid youth, Guid grownUp) = (users[0], users[1]);
+
+        async Task<Guid> EnrolmentAsync()
+        {
+            Guid id = Guid.CreateVersion7();
+            await api.ExecuteAsync(
+                """
+                insert into enrollment.enrollment (id, tenant_id, listing_id, family_member_id, youth_user_id, org_id, status, enrolled_at, ended_at)
+                values (@i, @t, @l, @m, @y, @o, 'completed', now() - interval '1300 days', now() - interval '1100 days')
+                """, ("i", id), ("t", t), ("l", listing), ("m", member), ("y", youth), ("o", org));
+            return id;
+        }
+
+        async Task<Guid> RecordAsync(Guid enrolment, int daysAgo, Guid? supersededBy = null)
+        {
+            Guid id = Guid.CreateVersion7();
+            await api.ExecuteAsync(
+                """
+                insert into attendance.attendance_record (id, tenant_id, org_id, listing_id, enrollment_id, occurrence_starts_at, state, minutes_attended, note_enc, superseded_by)
+                values (@i, @t, @o, @l, @e, date_trunc('day', now()) - make_interval(days => @d), 'present', 60, '\x01'::bytea, @s)
+                """, ("i", id), ("t", t), ("o", org), ("l", listing), ("e", enrolment), ("d", daysAgo), ("s", supersededBy is { } s ? s : DBNull.Value));
+            return id;
+        }
+
+        // Two meetings over three years ago, one corrected; and an enrolment whose last meeting was a
+        // month ago, which keeps its old one too.
+        Guid old = await EnrolmentAsync();
+        Guid correction = await RecordAsync(old, 1200);
+        await RecordAsync(old, 1200, supersededBy: correction);
+        await RecordAsync(old, 1150);
+        Guid current = await EnrolmentAsync();
+        await RecordAsync(current, 1200);
+        await RecordAsync(current, 30);
+        await api.ExecuteAsync(
+            """
+            insert into learning.participation_record (id, tenant_id, user_id, listing_id, enrollment_id, org_id, title_snapshot, started_on, sessions_attended, hours, source)
+            values (gen_random_uuid(), @t, @u, @l, @e, @o, 'Robotics', current_date - 1200, 2, 2.00, 'attendance')
+            """, ("t", t), ("u", youth), ("l", listing), ("e", old), ("o", org));
+        string device = "retention-" + ApiFixture.Letters();
+        foreach (int days in new[] { 1100, 10 })
+        {
+            await api.ExecuteAsync(
+                "insert into attendance.attendance_sync_batch (id, tenant_id, device_id, received_at) values (gen_random_uuid(), @t, @d, now() - make_interval(days => @n))",
+                ("t", t), ("d", device), ("n", days));
+        }
+
+        // Another county's sweep doesn't reach Kettle's attendance.
+        (await SweepAsync(await NewTenantAsync()))[DataClass.Attendance].ShouldBe(0);
+        (await RecordsAsync(old)).ShouldBe(3);
+
+        (await SweepAsync(t))[DataClass.Attendance].ShouldBe(3, "both of the old enrolment's meetings and the corrected version");
+        (await RecordsAsync(old)).ShouldBe(0);
+        (await RecordsAsync(current)).ShouldBe(2, "its last meeting was a month ago");
+        (await api.ScalarAsync<string>("select tenant_id || ':' || records from attendance.pruned_enrollment where enrollment_id = @e", ("e", old)))
+            .ShouldBe($"{t}:3");
+        (await api.ScalarAsync<long>("select count(*) from attendance.pruned_enrollment where enrollment_id = @e", ("e", current))).ShouldBe(0);
+        (await api.ScalarAsync<long>("select count(*) from attendance.attendance_sync_batch where device_id = @d", ("d", device))).ShouldBe(1);
+
+        // The learner's participation outlives its attendance, and follows the enrolment to another account.
+        await PortfolioApiTests.LearningWorkerAsync(api, sp => sp.GetRequiredService<ParticipationProjector>().ProjectAsync(old, Ct));
+        (await ParticipationAsync(old)).ShouldBe($"{youth}:2:2.00");
+        await api.ExecuteAsync("update enrollment.enrollment set youth_user_id = @u where id = @e", ("u", grownUp), ("e", old));
+        await PortfolioApiTests.LearningWorkerAsync(api, sp => sp.GetRequiredService<ParticipationProjector>().ProjectAsync(old, Ct));
+        (await ParticipationAsync(old)).ShouldBe($"{grownUp}:2:2.00");
+
+        (await SweepAsync(t))[DataClass.Attendance].ShouldBe(0);
+    }
+
+    private Task<long> RecordsAsync(Guid enrolment) =>
+        api.ScalarAsync<long>("select count(*) from attendance.attendance_record where enrollment_id = @e", ("e", enrolment));
+
+    private Task<string> ParticipationAsync(Guid enrolment) =>
+        api.ScalarAsync<string>("select user_id || ':' || sessions_attended || ':' || hours from learning.participation_record where enrollment_id = @e", ("e", enrolment));
+
     private Task<long> PostsAsync(Guid space) =>
         api.ScalarAsync<long>("select count(*) from community.post where space_id = @s", ("s", space));
 
@@ -315,6 +405,8 @@ public sealed class RetentionApiTests(ApiFixture api)
         services.AddScoped<IMediaLibrary, MediaLibrary>();
         services.AddRetentionPruner<PostPruner>();
         services.AddRetentionPruner<MessagePruner>();
+        services.AddBrightTimeDbContext<AttendanceDbContext>(jobs, AttendanceDbContext.SchemaName, AttendanceDbContext.MigrationsHistoryTable);
+        services.AddRetentionPruner<AttendancePruner>();
         services.AddScoped<RetentionSweepHandler>();
 
         await using ServiceProvider worker = services.BuildServiceProvider();

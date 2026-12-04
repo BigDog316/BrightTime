@@ -83,7 +83,13 @@ request by the county's own Nominatim and used only as the search's origin. `nea
 `nearNeighbourhood` are one or the other, and `radiusM` needs `nearAddress`. An address not found
 in the county is a validation problem; a geocoder that can't answer leaves the search without it,
 with the notice `finder.notice.address_unavailable`. `listings.ics` refuses `nearAddress`.
-`nearSchool` is still to come.
+
+*Added (2026-12-04, D184):* `GET /public/schools` (the county's active schools with a place: id,
+name, location; scope `geography.read`) and `nearSchool` (a school's id), whose place is the
+search's origin with nothing geocoded. A search is near one of `nearNeighbourhood`, `nearSchool`
+or `nearAddress`, and `radiusM` needs `nearSchool` or `nearAddress`. An unknown, closed or
+placeless school is a validation problem. `listings.ics` takes `nearSchool` and its radius. The
+`/api/v1/geocode` proxy isn't built: the app sends its address with the search.
 
 ---
 

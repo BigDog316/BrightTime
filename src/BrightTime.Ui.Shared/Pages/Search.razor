@@ -1,7 +1,8 @@
 @page "/search"
 @* The finder: words, then a filter sheet (docs/plan/06). "Near me" asks for the phone's position
    only when tapped, picks the nearest neighbourhood on the device, and sends only its code: the
-   position never leaves the phone (D8). *@
+   position never leaves the phone (D8). A typed address goes to the server for that one search and
+   is kept nowhere (D183); a school is the county's own reference data (D184). One place at most. *@
 @inject BrightTimeApi Api
 @inject ILocationProvider Location
 
@@ -56,7 +57,7 @@
 
         <div class="field">
             <label for="hood">@T["finder.field.neighbourhood"]</label>
-            <select id="hood" @bind="_hood">
+            <select id="hood" @bind:get="_place.Neighbourhood" @bind:set="_place.ChooseNeighbourhood">
                 <option value="">@T["finder.field.anywhere"]</option>
                 @foreach (NeighbourhoodSummary hood in _hoods ?? [])
                 {
@@ -70,11 +71,49 @@
             }
         </div>
 
+        @if (_schools is { Count: > 0 })
+        {
+            <div class="field">
+                <label for="nearSchool">@T["finder.field.near_school"]</label>
+                <select id="nearSchool" @bind:get="_place.School" @bind:set="_place.ChooseSchool">
+                    <option value="">@T["finder.field.no_school"]</option>
+                    @foreach (SchoolSummary school in _schools)
+                    {
+                        <option value="@school.Id">@school.Name</option>
+                    }
+                </select>
+            </div>
+        }
+
+        <div class="field">
+            <label for="nearAddress">@T["finder.field.near_address"]</label>
+            <input id="nearAddress" type="text" autocomplete="street-address" maxlength="@SearchFilters.MaxAddressLength"
+                   @bind:get="_place.Address" @bind:set="_place.ChooseAddress"
+                   aria-invalid="@(_addressRefused ? "true" : null)" aria-describedby="@(_addressRefused ? "nearAddress-hint err-nearAddress" : "nearAddress-hint")" />
+            <p class="hint" id="nearAddress-hint">@T["finder.field.near_address_hint"]</p>
+            @if (_addressRefused)
+            {
+                <p class="field-error" id="err-nearAddress">@T["finder.error.address_not_found"]</p>
+            }
+        </div>
+
+        <div class="field">
+            <label for="radiusM">@T["finder.field.radius"]</label>
+            <select id="radiusM" @bind="_place.Radius" disabled="@(!_place.TakesRadius)">
+                <option value="">@T["finder.field.any_distance"]</option>
+                @foreach (int metres in SearchFilters.RadiusChoices)
+                {
+                    <option value="@metres">@T.Format("finder.radius.km", ("km", metres / 1000))</option>
+                }
+            </select>
+        </div>
+
         <div class="field">
             <label for="sort">@T["finder.field.sort"]</label>
             <select id="sort" @bind="_sort">
                 <option value="@SearchFilters.Relevance">@T["finder.sort.relevance"]</option>
                 <option value="@SearchFilters.Soonest">@T["finder.sort.soonest"]</option>
+                <option value="@SearchFilters.Nearest">@T["finder.sort.nearest"]</option>
                 <option value="@SearchFilters.Newest">@T["finder.sort.newest"]</option>
             </select>
         </div>
@@ -133,7 +172,8 @@ else if (_items is not null)
     private bool _meals;
     private bool _transport;
     private bool _dropIn;
-    private string _hood = "";
+    private readonly PlaceChoice _place = new();
+    private bool _addressRefused;
     private string _sort = SearchFilters.Relevance;
 
     private bool _sheetOpen;
@@ -141,6 +181,7 @@ else if (_items is not null)
     private bool _locating;
     private string? _locationNote;
     private IReadOnlyList<NeighbourhoodSummary>? _hoods;
+    private IReadOnlyList<SchoolSummary>? _schools;
     private IReadOnlyList<Term>? _categories;
     private SearchFilters _filters = new();
     private List<ListingSummary>? _items;
@@ -152,14 +193,16 @@ else if (_items is not null)
     {
         Task<ApiResult<IReadOnlyList<NeighbourhoodSummary>>> hoods = Api.NeighbourhoodsAsync();
         Task<ApiResult<IReadOnlyList<Term>>> categories = Api.TermsAsync("category");
+        Task<ApiResult<IReadOnlyList<SchoolSummary>>> schools = Api.SchoolsAsync();
         await SearchAsync();
         _hoods = (await hoods).Value;
+        _schools = (await schools).Value;
         _categories = [.. ((await categories).Value ?? []).Where(t => t.ParentCode is null).OrderBy(t => t.SortOrder)];
     }
 
     private async Task SearchAsync()
     {
-        _filters = new SearchFilters
+        _filters = _place.ApplyTo(new SearchFilters
         {
             Text = _text,
             Kinds = [.. _kinds],
@@ -170,9 +213,8 @@ else if (_items is not null)
             MealsProvided = _meals,
             TransportProvided = _transport,
             DropIn = _dropIn,
-            NearNeighbourhood = _hood.Length == 0 ? null : _hood,
             Sort = _sort,
-        };
+        });
         _sheetOpen = false;
         _items = null;
         _searching = true;
@@ -189,7 +231,8 @@ else if (_items is not null)
     {
         _kinds.Clear();
         _chosenCategories.Clear();
-        (_age, _free, _maxCost, _meals, _transport, _dropIn, _hood, _sort) = (null, false, null, false, false, false, "", SearchFilters.Relevance);
+        _place.Clear();
+        (_age, _free, _maxCost, _meals, _transport, _dropIn, _sort) = (null, false, null, false, false, false, SearchFilters.Relevance);
         return SearchAsync();
     }
 
@@ -197,6 +240,16 @@ else if (_items is not null)
     {
         _searching = false;
         _problem = page.Problem;
+
+        // An address not found is the filter sheet's to say, beside the field, in the app's words.
+        _addressRefused = SearchFilters.IsAddressRefused(page.Problem);
+        if (_addressRefused)
+        {
+            _problem = null;
+            _items = null;
+            _sheetOpen = true;
+        }
+
         if (page.IsSuccess)
         {
             _items = append && _items is not null ? [.. _items, .. page.Value!.Items] : [.. page.Value!.Items];
@@ -218,7 +271,7 @@ else if (_items is not null)
         }
 
         NeighbourhoodSummary nearest = Nearest.Neighbourhood(hoods, point);
-        _hood = nearest.Code;
+        _place.ChooseNeighbourhood(nearest.Code);
         _locationNote = T.Format("app.filter.nearest", ("area", Text.Name(nearest.Name)));
     }
 

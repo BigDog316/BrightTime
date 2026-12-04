@@ -55,6 +55,9 @@ public sealed record SchoolDistrictEntry(Guid Id, string Name);
 /// <summary>A school (<c>platform.school</c>), for matching a district's schools to the county's own (D160).</summary>
 public sealed record SchoolEntry(Guid Id, Guid? DistrictId, string Name, string? NcesSchoolId);
 
+/// <summary>An active school with a place: somewhere to search near (D184). Reference data, no student in it.</summary>
+public sealed record SchoolPlace(Guid Id, string Name, Coordinate Location);
+
 /// <summary>Place-name lookups for other modules.</summary>
 public interface IGeographyQueries
 {
@@ -84,6 +87,9 @@ public interface IGeographyQueries
     /// <summary>The county's active schools, by name (D160).</summary>
     Task<IReadOnlyList<SchoolEntry>> GetSchoolsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>The county's active schools that have a place, by name: "near a school" in the finder (D184).</summary>
+    Task<IReadOnlyList<SchoolPlace>> GetSchoolPlacesAsync(CancellationToken cancellationToken = default);
+
     /// <summary>The box around every current area the county has, or null with none: where an address may be found (D183).</summary>
     Task<GeoBox?> GetExtentAsync(CancellationToken cancellationToken = default);
 }
@@ -111,6 +117,9 @@ public sealed class NoGeography : IGeographyQueries
 
     public Task<IReadOnlyList<SchoolEntry>> GetSchoolsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SchoolEntry>>([]);
+
+    public Task<IReadOnlyList<SchoolPlace>> GetSchoolPlacesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<SchoolPlace>>([]);
 
     public Task<GeoBox?> GetExtentAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<GeoBox?>(null);

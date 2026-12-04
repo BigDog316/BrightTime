@@ -37,6 +37,10 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
     public Task<ApiResult<IReadOnlyList<NeighbourhoodSummary>>> NeighbourhoodsAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<NeighbourhoodSummary>>("public/neighbourhoods", signedIn: false, ct);
 
+    /// <summary>The county's schools with a place, by name: somewhere to search near (D184).</summary>
+    public Task<ApiResult<IReadOnlyList<SchoolSummary>>> SchoolsAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<SchoolSummary>>("public/schools", signedIn: false, ct);
+
     /// <summary>A vocabulary's terms (<c>category</c>, <c>interest</c>, <c>accommodation</c>), named in the app's language.</summary>
     public Task<ApiResult<IReadOnlyList<Term>>> TermsAsync(string vocabulary, CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<Term>>("public/taxonomy/" + Uri.EscapeDataString(vocabulary), signedIn: false, ct);

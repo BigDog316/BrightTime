@@ -568,8 +568,8 @@ retries with backoff.
   after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.
-- Searching near a school (`nearSchool`), and the app's own address field and geocode proxy
-  (D183): the app searches near a neighbourhood.
+- Address suggestions while typing: there's no geocode proxy (D184), so an address is found
+  only when the search runs.
 - SMS (Q9).
 - A permission a release adds for existing tenants' roles, such as `incident.manage` (D165),
   goes in a data migration (D171); none is needed until a tenant exists outside development. A

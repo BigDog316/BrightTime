@@ -92,6 +92,8 @@ public sealed record Coordinate(double Longitude, double Latitude);
 
 public sealed record NeighbourhoodSummary(string Code, string Name, int ListingCount, Coordinate Centre);
 
+public sealed record SchoolSummary(Guid Id, string Name, Coordinate Location);
+
 public sealed record Term(string Code, string Name, string? ParentCode, int SortOrder);
 
 public sealed record LocaleInfo(string Code, string NativeName, string Direction);

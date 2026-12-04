@@ -6,6 +6,7 @@ using BrightTime.Modules.Opportunities.Contracts;
 using BrightTime.Modules.Opportunities.Details;
 using BrightTime.Modules.Opportunities.Search;
 using BrightTime.Modules.Platform.Contracts;
+using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Time;
 
 namespace BrightTime.Web.Finder;
@@ -38,7 +39,20 @@ public static class CalendarFeeds
             IReadOnlyList<NeighbourhoodShape> hoods = string.IsNullOrWhiteSpace(hood)
                 ? []
                 : await geography.GetNeighbourhoodsAsync(tenant.Locale.Code, http.RequestAborted).ConfigureAwait(false);
-            SiteSearchFilters filters = await SiteSearch.NarrowAsync(parse.Query!, hood, values.GetValueOrDefault("org")?.FirstOrDefault(), hoods, organisations, http.RequestAborted)
+            // A school and its radius, as the page has them; the page never puts an address in a feed (D183, D184).
+            string? school = values.GetValueOrDefault(NearSchool.Key)?.FirstOrDefault();
+            if (!NearAddress.TryParseRadius(values.GetValueOrDefault(NearAddress.RadiusKey)?.FirstOrDefault(), out Distance? radius)
+                || (radius is not null && string.IsNullOrWhiteSpace(school))
+                || (!string.IsNullOrWhiteSpace(school) && !string.IsNullOrWhiteSpace(hood)))
+            {
+                return Results.BadRequest();
+            }
+
+            IReadOnlyList<SchoolPlace> schools = string.IsNullOrWhiteSpace(school)
+                ? []
+                : await geography.GetSchoolPlacesAsync(http.RequestAborted).ConfigureAwait(false);
+            SiteSearchFilters filters = await SiteSearch.NarrowAsync(
+                    parse.Query!, hood, values.GetValueOrDefault("org")?.FirstOrDefault(), hoods, organisations, school, radius, schools, http.RequestAborted)
                 .ConfigureAwait(false);
             return await SendAsync(http, site, tenant, clock, filters.Query, text.Format("feed.name.search", ("site", SiteName(site, http))), "brighttime-search.ics").ConfigureAwait(false);
         });

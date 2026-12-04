@@ -643,7 +643,7 @@ It uses the web's services and visibility rules, so the two can't disagree about
 published.
 - **Filters:** `category[]` matches any of its values, and `accommodation[]` requires all of
   them. `SearchQuery` has one any-of list, so `interest`, `language`, `dayOfWeek` and
-  `modality` wait. `nearAddress` and `nearSchool` wait on Q7. `maxCost` is whole dollars,
+  `modality` wait. `nearAddress` came with D183 and `nearSchool` with D184. `maxCost` is whole dollars,
   as on the web.
 - **Errors:** RFC 9457 problems whose `type` is a URN per error class
   (`urn:brighttime:problem:validation`, `…:consent.method_insufficient`). Validation errors
@@ -8699,6 +8699,61 @@ worker books every waiting site once); `AddressSearchApiTests` and `AddressSearc
 (narrowed to the radius nearest first; not found; with a neighbourhood; a bad radius; a geocoder
 down; kept out of feeds); `ProviderManagementTests` (a new site booked and shown at its centre;
 an edit keeps its place unless its address changes). The whole suite, 1804 tests, passed here.
+
+### D184 — Near a school, and an address in the app (**proposed**)
+
+D183 left two gaps in "near a place": the app had no address field, and `nearSchool` wasn't
+built. Sam chose on 2026-12-04:
+- **the app's address search and `nearSchool`**, on the website, the public API and the app;
+- **no `/api/v1/geocode` proxy**: the app sends its address with the search, as the website
+  does, and nothing else asks for one.
+
+**Schools** (`IGeographyQueries.GetSchoolPlacesAsync`, Platform). The county's active schools
+that have a place, by name: reference data (`platform.school`), with no student in it.
+`GET /api/v1/public/schools` lists them (id, name, location) under the `geography.read` scope,
+as neighbourhoods are.
+
+**Near a school** (`NearSchool`, Opportunities). `nearSchool` takes a school's id. Its place is
+the search's origin and `radiusM` narrows to that distance, so "nearest" sorts from the school
+and each result has its distance; nothing is geocoded. A search is near one place at most: a
+neighbourhood, a school or an address. Two of them is a validation error on the API
+("Near one place at most: …", which replaces D183's "an address or a neighbourhood, not both")
+and a field error on the website ("Choose one place: a neighbourhood, a school or an address.").
+A radius needs a school or an address. On the API an unknown id, a closed school or one with no
+place is a validation error; on the website, whose select offers only schools with a place, a
+stale id is ignored with a notice, as a stale neighbourhood code is. The website's results
+heading says "within 2 km of" the school.
+
+**Feeds take a school.** A school, like a neighbourhood, is the county's own reference data, so
+`listings.ics` and the website's feed link carry `nearSchool` and its radius, and the feed lists
+what the page lists (`SiteSearch.NarrowAsync` reads both). An address stays out of every feed
+(D183). The website's feed refuses a radius without a school, and a school with a neighbourhood.
+
+**The app** (`Ui.Shared`). The filter sheet has a school select (from `/public/schools`), an
+address field with the website's hint, a radius (1, 2, 5, 10 or 25 km, enabled only with a
+school or an address), and "Nearest" among the sorts. `PlaceChoice` keeps one place: choosing a
+neighbourhood (or "near me"), a school or an address clears the other two. The address goes to
+the server with the search, over the same request as every other filter, and is geocoded there
+and kept nowhere (D183); the phone's own position still never leaves it (D8). An address the
+server couldn't find is said beside the field in the app's language
+(`finder.error.address_not_found`), with the sheet open, rather than as a problem.
+
+**Known gaps.**
+- **Distances are in kilometres**, as D183 left them.
+- **A school's place** is the point the county's file gives; a big campus is one point.
+- **The app's address isn't remembered** between visits, deliberately: it would be the one place
+  the app kept an address.
+- **No typeahead** for the address: there's no geocode proxy, so the app can't suggest matches
+  before searching.
+
+Tests: `SchoolSearchApiTests` (the schools listed, closed and placeless ones not; narrowed to the
+radius nearest first; an unknown, closed or placeless school, or a school with a neighbourhood
+or an address, refused; a feed with a school); `SchoolSearchPagesTests` (narrowed, headed and
+selected, with a feed that carries the school and answers; one place too many; an unknown school
+ignored; a feed's radius without a school refused); `UiTests` (the app's query with a school or
+an address and its radius, `PlaceChoice` keeping one place, the refused address told apart, and
+the search screen asking for the schools); `AddressSearchPagesTests` (the one-place wording).
+The whole suite, 1820 tests, passed here.
 
 ## Open questions
 

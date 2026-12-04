@@ -77,7 +77,7 @@ public sealed partial class AddressSearchPagesTests(ConsoleFixture db)
         string address = await AnsweredAddressAsync();
 
         string both = await PageAsync($"/search?nearAddress={Uri.EscapeDataString(address)}&hood=hood-downtown");
-        both.ShouldContain("Choose a neighbourhood or an address, not both.");
+        both.ShouldContain("Choose one place: a neighbourhood, a school or an address.");
 
         string radius = await PageAsync($"/search?nearAddress={Uri.EscapeDataString(address)}&radiusM=far");
         radius.ShouldContain("Choose one of the distances.");

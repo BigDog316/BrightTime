@@ -11,7 +11,7 @@ namespace BrightTime.Api.Public;
 /// <summary>
 /// A search to run, or what is wrong with the request, keyed by parameter. A search near an
 /// address carries the address and its radius here, for the endpoint to geocode (D183); the
-/// query has no origin until it has.
+/// query has no origin until it has. A search near a school has its origin already (D184).
 /// </summary>
 public sealed record PublicSearchParse(
     SearchQuery? Query,
@@ -29,16 +29,17 @@ public sealed record PublicSearchParse(
 /// <remarks>
 /// <para>
 /// Supported: <c>q, kind[], category[], accommodation[], age, grade, from, to, free, maxCost,
-/// mealsProvided, transportProvided, dropIn, nearNeighbourhood, nearAddress, radiusM, orgId, sort,
-/// cursor, limit</c>.
+/// mealsProvided, transportProvided, dropIn, nearNeighbourhood, nearSchool, nearAddress, radiusM,
+/// orgId, sort, cursor, limit</c>.
 /// Repeated values of <c>category</c> match any of them; repeated <c>accommodation</c> values
 /// must all be met. <c>maxCost</c> is whole dollars, as on the web.
 /// </para>
 /// <para>
 /// Not yet: <c>interest, language, dayOfWeek, modality</c> (the query has one any-of list,
-/// which <c>category</c> uses) and <c>nearSchool</c>. Unknown parameters are ignored, as the plan's
-/// additive versioning expects. <c>nearAddress</c> and <c>nearNeighbourhood</c> are one or the
-/// other, and <c>radiusM</c> needs <c>nearAddress</c> (D183).
+/// which <c>category</c> uses). Unknown parameters are ignored, as the plan's additive versioning
+/// expects. A search is near one place at most: <c>nearNeighbourhood</c>, <c>nearSchool</c> (a
+/// school's id, from <c>/public/schools</c>) or <c>nearAddress</c>; <c>radiusM</c> needs a school
+/// or an address (D183, D184).
 /// </para>
 /// <para>
 /// Strict about values: a malformed number or date is an error, never coerced. Lenient about
@@ -51,19 +52,24 @@ public static partial class PublicSearchRequest
     public const int MaxDollars = FinderRequestParser.MaxDollars;
     public const int MaxCodes = 20;
 
+    private const string OnePlace = "Near one place at most: nearNeighbourhood, nearSchool or nearAddress.";
+
     /// <param name="values">The query string, each key with its values.</param>
     /// <param name="tenantId">The request's tenant, which every query is scoped to.</param>
     /// <param name="locale">The request's language, which picks the text-search configuration.</param>
     /// <param name="neighbourhoodId">Resolves a neighbourhood code; null when there is no such code.</param>
+    /// <param name="schoolPlace">Resolves an active school's id to its place; null when there is no such school with one.</param>
     public static PublicSearchParse Parse(
         IReadOnlyDictionary<string, string[]> values,
         Guid tenantId,
         Locale locale,
-        Func<string, Guid?> neighbourhoodId)
+        Func<string, Guid?> neighbourhoodId,
+        Func<Guid, Coordinate?> schoolPlace)
     {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(locale);
         ArgumentNullException.ThrowIfNull(neighbourhoodId);
+        ArgumentNullException.ThrowIfNull(schoolPlace);
 
         Dictionary<string, string[]> errors = new(StringComparer.Ordinal);
         List<Phrase> notices = [];
@@ -132,6 +138,29 @@ public static partial class PublicSearchRequest
             }
         }
 
+        bool nearHood = !string.IsNullOrWhiteSpace(First(values, "nearNeighbourhood"));
+        Coordinate? school = null;
+        string? schoolText = First(values, NearSchool.Key)?.Trim();
+        if (!string.IsNullOrEmpty(schoolText))
+        {
+            if (!Guid.TryParse(schoolText, out Guid schoolId))
+            {
+                errors[NearSchool.Key] = ["Not an id."];
+            }
+            else if (nearHood)
+            {
+                errors[NearSchool.Key] = [OnePlace];
+            }
+            else if (schoolPlace(schoolId) is { } place)
+            {
+                school = place;
+            }
+            else
+            {
+                errors[NearSchool.Key] = ["No school with a place has that id."];
+            }
+        }
+
         string? nearAddress = First(values, NearAddress.Key)?.Trim();
         if (string.IsNullOrEmpty(nearAddress))
         {
@@ -141,17 +170,17 @@ public static partial class PublicSearchRequest
         {
             errors[NearAddress.Key] = [$"At most {NearAddress.MaxLength} characters."];
         }
-        else if (values.ContainsKey("nearNeighbourhood"))
+        else if (nearHood || !string.IsNullOrEmpty(schoolText))
         {
-            errors[NearAddress.Key] = ["Near an address or a neighbourhood, not both."];
+            errors[NearAddress.Key] = [OnePlace];
         }
 
         Distance? radius = Whole(values, NearAddress.RadiusKey, Distance.MinSearchRadiusMetres, Distance.MaxSearchRadiusMetres, errors) is { } metres
             ? new Distance(metres)
             : null;
-        if (radius is not null && nearAddress is null)
+        if (radius is not null && nearAddress is null && string.IsNullOrEmpty(schoolText))
         {
-            errors[NearAddress.RadiusKey] = ["Needs nearAddress."];
+            errors[NearAddress.RadiusKey] = ["Needs nearSchool or nearAddress."];
         }
 
         Guid? organisation = null;
@@ -221,6 +250,8 @@ public static partial class PublicSearchRequest
                 WindowEnd = to,
                 FreeOnly = freeOnly,
                 MaxCostCents = maxCostCents,
+                Origin = school,
+                Radius = school is null ? null : radius,
                 Sort = sort,
                 After = after,
                 PageSize = new PageSize(limit),

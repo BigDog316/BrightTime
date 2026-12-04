@@ -61,6 +61,7 @@ public static class PublicEndpoints
         pub.MapGet("/collections/{slug}", CollectionAsync).RequireApiScope(ApiScopes.Collections);
         pub.MapGet("/neighbourhoods", NeighbourhoodsAsync).RequireApiScope(ApiScopes.Geography);
         pub.MapGet("/neighbourhoods/{code}", NeighbourhoodAsync).RequireApiScope(ApiScopes.Geography);
+        pub.MapGet("/schools", SchoolsAsync).RequireApiScope(ApiScopes.Geography);
         pub.MapGet("/organisations/{slug}", OrganisationAsync).RequireApiScope(ApiScopes.Organisations);
         pub.MapGet("/taxonomy/{vocabulary}", TaxonomyAsync).RequireApiScope(ApiScopes.Taxonomy);
         pub.MapGet("/assets", BrightTime.Api.Landscape.AssetEndpoints.PublicAsync).RequireApiScope(ApiScopes.Geography);
@@ -74,14 +75,7 @@ public static class PublicEndpoints
     {
         Dictionary<string, string[]> values = request.Query.ToDictionary(q => q.Key, q => q.Value.Where(v => v is not null).Select(v => v!).ToArray(), StringComparer.Ordinal);
 
-        IReadOnlyList<NeighbourhoodShape> hoods = values.ContainsKey("nearNeighbourhood")
-            ? await geography.GetNeighbourhoodsAsync(tenant.Locale.Code, ct).ConfigureAwait(false)
-            : [];
-
-        PublicSearchParse parsed = PublicSearchRequest.Parse(
-            values, tenant.TenantId.Value, tenant.Locale,
-            code => hoods.FirstOrDefault(h => string.Equals(h.Code, code, StringComparison.OrdinalIgnoreCase))?.Id);
-
+        PublicSearchParse parsed = await ParseSearchAsync(values, tenant, geography, ct).ConfigureAwait(false);
         if (parsed.Query is null)
         {
             return ApiProblems.Validation(parsed.Errors);
@@ -198,6 +192,31 @@ public static class PublicEndpoints
 
         return Results.Ok(new CollectionResponse(collection.Slug, collection.Title, collection.Description, collection.ContentLanguage, items));
     }
+
+    /// <summary>
+    /// A search's parameters, with the neighbourhoods and schools it names looked up: read only
+    /// when asked for. The listings search and its calendar feed both parse here.
+    /// </summary>
+    internal static async Task<PublicSearchParse> ParseSearchAsync(
+        Dictionary<string, string[]> values, ITenantContext tenant, IGeographyQueries geography, CancellationToken ct)
+    {
+        IReadOnlyList<NeighbourhoodShape> hoods = values.ContainsKey("nearNeighbourhood")
+            ? await geography.GetNeighbourhoodsAsync(tenant.Locale.Code, ct).ConfigureAwait(false)
+            : [];
+        IReadOnlyList<SchoolPlace> schools = values.ContainsKey(NearSchool.Key)
+            ? await geography.GetSchoolPlacesAsync(ct).ConfigureAwait(false)
+            : [];
+        return PublicSearchRequest.Parse(
+            values, tenant.TenantId.Value, tenant.Locale,
+            code => hoods.FirstOrDefault(h => string.Equals(h.Code, code, StringComparison.OrdinalIgnoreCase))?.Id,
+            id => schools.FirstOrDefault(s => s.Id == id)?.Location);
+    }
+
+    /// <summary>The county's schools that have a place, by name: what <c>nearSchool</c> takes (D184).</summary>
+    private static async Task<IResult> SchoolsAsync(IGeographyQueries geography, CancellationToken ct) =>
+        Results.Ok((await geography.GetSchoolPlacesAsync(ct).ConfigureAwait(false))
+            .Select(s => new SchoolSummaryResponse(s.Id, s.Name, new CoordinateResponse(s.Location.Longitude, s.Location.Latitude)))
+            .ToList());
 
     private static async Task<IResult> NeighbourhoodsAsync(ITenantContext tenant, IGeographyQueries geography, IListingFinder finder, CancellationToken ct)
     {

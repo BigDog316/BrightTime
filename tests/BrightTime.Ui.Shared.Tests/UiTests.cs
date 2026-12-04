@@ -35,6 +35,79 @@ public sealed class UiTests
     }
 
     [Fact]
+    public void A_search_near_a_school_or_an_address_sends_its_radius_and_one_near_neither_does_not()
+    {
+        Guid school = Guid.Parse("0198f000-0000-7000-8000-0000000000c1");
+        new SearchFilters { NearSchool = school, RadiusMetres = 2000, Sort = SearchFilters.Nearest }.ToQuery()
+            .ShouldBe("nearSchool=0198f000-0000-7000-8000-0000000000c1&radiusM=2000&sort=nearest");
+        new SearchFilters { NearAddress = " 12 Mill St ", RadiusMetres = 5000 }.ToQuery().ShouldBe("nearAddress=12%20Mill%20St&radiusM=5000");
+        new SearchFilters { RadiusMetres = 5000 }.ToQuery().ShouldBeEmpty();
+        new SearchFilters { NearAddress = "12 Mill St", RadiusMetres = 5000 }.Count.ShouldBe(1, "the radius is part of the place");
+    }
+
+    [Fact]
+    public void The_filter_sheet_keeps_one_place_and_a_radius_only_with_a_school_or_an_address()
+    {
+        Guid school = Guid.Parse("0198f000-0000-7000-8000-0000000000c1");
+        PlaceChoice place = new();
+        place.ChooseNeighbourhood("hood-downtown");
+        place.Radius = "2000";
+        place.TakesRadius.ShouldBeFalse();
+        SearchFilters inHood = place.ApplyTo(new SearchFilters());
+        inHood.NearNeighbourhood.ShouldBe("hood-downtown");
+        inHood.RadiusMetres.ShouldBeNull();
+
+        place.ChooseSchool(school.ToString());
+        place.Neighbourhood.ShouldBeEmpty();
+        SearchFilters nearSchool = place.ApplyTo(new SearchFilters());
+        nearSchool.NearNeighbourhood.ShouldBeNull();
+        nearSchool.NearSchool.ShouldBe(school);
+        nearSchool.RadiusMetres.ShouldBe(2000);
+
+        place.ChooseAddress(" 12 Mill St ");
+        place.School.ShouldBeEmpty();
+        SearchFilters nearAddress = place.ApplyTo(new SearchFilters());
+        nearAddress.NearSchool.ShouldBeNull();
+        nearAddress.NearAddress.ShouldBe("12 Mill St");
+
+        // Emptying a field leaves the others be; choosing a neighbourhood clears the address.
+        place.ChooseSchool("");
+        place.Address.ShouldBe(" 12 Mill St ");
+        place.ChooseNeighbourhood("hood-downtown");
+        place.Address.ShouldBeEmpty();
+
+        place.Clear();
+        place.ApplyTo(new SearchFilters()).Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Only_an_address_the_server_refused_is_shown_beside_the_address()
+    {
+        SearchFilters.IsAddressRefused(new ApiProblem("about:blank", "Bad", 400, new Dictionary<string, string[]> { ["nearAddress"] = ["Not found."] })).ShouldBeTrue();
+        SearchFilters.IsAddressRefused(new ApiProblem("about:blank", "Bad", 400, new Dictionary<string, string[]> { ["age"] = ["No."] })).ShouldBeFalse();
+        SearchFilters.IsAddressRefused(new ApiProblem("about:blank", "Down", 503)).ShouldBeFalse();
+        SearchFilters.IsAddressRefused(null).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task The_search_screen_asks_for_the_county_schools_and_searches_near_no_place_at_first()
+    {
+        using FakeApi api = new FakeApi()
+            .Json(HttpMethod.Get, "public/tenant", FakeApi.Tenant)
+            .Json(HttpMethod.Get, "public/listings", FakeApi.Results)
+            .Json(HttpMethod.Get, "public/neighbourhoods", "[]")
+            .Json(HttpMethod.Get, "public/taxonomy/category", "[]")
+            .Json(HttpMethod.Get, "public/schools", """[{"id":"0198f000-0000-7000-8000-0000000000c1","name":"Fenwick Hollow Middle","location":{"longitude":-73.8,"latitude":41.2}}]""");
+
+        string html = await RenderAsync<Search>(api);
+
+        api.Requests.ShouldContain(r => r.RequestUri!.AbsolutePath.EndsWith("/public/schools", StringComparison.Ordinal));
+        HttpRequestMessage search = api.Requests.First(r => r.RequestUri!.AbsolutePath.EndsWith("/public/listings", StringComparison.Ordinal));
+        search.RequestUri!.Query.ShouldNotContain("near");
+        html.ShouldContain("Robotics Club");
+    }
+
+    [Fact]
     public void Only_this_sites_app_paths_are_opened_from_a_link()
     {
         AppLinks links = new();

@@ -96,7 +96,7 @@ A partner the county has given a key (D149) sends it on public reads as `X-Api-K
 The call is then limited at the partner's own rate (in `X-RateLimit-Limit`) and counted under its
 name. A key that's wrong, disabled or revoked is a 401 `api_client.invalid`, even where the call
 would work without it. Each route needs a scope: `listings.read` for `/public/listings` and what's
-under it, `collections.read`, `geography.read` (`/public/neighbourhoods`, `/public/assets`),
+under it, `collections.read`, `geography.read` (`/public/neighbourhoods`, `/public/schools`, `/public/assets`),
 `orgs.read` (`/public/organisations`) and `taxonomy.read`; `/public/tenant` takes any key. Any other
 public route (portfolios, badges, issuers, playlists, the showcase, reports, surveys) refuses a
 keyed call, as does a route outside the key's scopes: 403 `api_client.scope`. A key that lists
@@ -105,12 +105,13 @@ sites refuses a call from a browser on another (`Origin`): 403 `api_client.origi
 | Route | |
 |---|---|
 | `GET /public/tenant` | Branding, locales and feature flags |
-| `GET /public/listings` | Search. Parameters: `q`, `kind` (repeatable), `category` (repeatable, any of), `accommodation` (repeatable, all of), `age`, `grade`, `from`, `to`, `free`, `maxCost` (whole dollars), `mealsProvided`, `transportProvided`, `dropIn`, `nearNeighbourhood` (a code), `orgId`, `sort`, `cursor`, `limit`. Malformed values are a 400; an unknown kind or a stale cursor is dropped and reported in `notices` |
+| `GET /public/listings` | Search. Parameters: `q`, `kind` (repeatable), `category` (repeatable, any of), `accommodation` (repeatable, all of), `age`, `grade`, `from`, `to`, `free`, `maxCost` (whole dollars), `mealsProvided`, `transportProvided`, `dropIn`, one place at most of `nearNeighbourhood` (a code), `nearSchool` (an id from `/public/schools`, D184) and `nearAddress` (geocoded in the request and kept nowhere, D183), `radiusM` (100 to 80,000, with a school or an address), `orgId`, `sort`, `cursor`, `limit`. Malformed values are a 400, as is an address not found in the county; an unknown kind or a stale cursor is dropped and reported in `notices`, as is a geocoder that couldn't answer |
 | `GET /public/listings/{slug}` | One listing |
 | `GET /public/listings/{slug}/eligibility` | Its eligibility rules, as families see them |
 | `GET /public/listings/{slug}/form` | Its registration form, in the request's language |
 | `GET /public/collections`, `GET /public/collections/{slug}` | Curated collections |
 | `GET /public/neighbourhoods`, `GET /public/neighbourhoods/{code}` | Neighbourhoods, and one with its boundary and what's on |
+| `GET /public/schools` | The county's active schools with a place (id, name, `location`), by name: what `nearSchool` takes (D184) |
 | `GET /public/organisations/{slug}` | An organisation's public page |
 | `GET /public/taxonomy/{vocabulary}` | `category`, `interest`, `accommodation` or `skill`, named in the request's language |
 | `GET /public/assets` | `?kind=&neighbourhood={code}`: the county's verified assets (D137), by name, each with its kind, address, `latitude` and `longitude`, its `neighbourhood` code, phone, website, `features` (`code` and `name` in the request's language) and approved `photos` (media ids, at the website's `/media/{id}`). An unknown kind is `assets.kind`, an unknown neighbourhood `assets.neighbourhood` |

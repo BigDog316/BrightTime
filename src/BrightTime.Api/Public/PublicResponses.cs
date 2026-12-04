@@ -120,6 +120,9 @@ public sealed record CoordinateResponse(double Longitude, double Latitude);
 
 public sealed record NeighbourhoodSummaryResponse(string Code, string Name, int ListingCount, CoordinateResponse Centre);
 
+/// <summary>A school to search near (<c>nearSchool</c>, D184): the county's reference data, no student in it.</summary>
+public sealed record SchoolSummaryResponse(Guid Id, string Name, CoordinateResponse Location);
+
 /// <summary>
 /// A neighbourhood's page. <c>boundary</c> is its rings as [longitude, latitude] pairs, filled
 /// even-odd: public geography, the same areas the web's map draws (D21). No site's position is

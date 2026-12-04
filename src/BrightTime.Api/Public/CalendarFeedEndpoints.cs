@@ -34,18 +34,14 @@ public static class CalendarFeedEndpoints
         HttpContext http, ITenantContext tenant, SiteContext site, IGeographyQueries geography, ISessionFeeds feeds, Text text, IClock clock, CancellationToken ct)
     {
         Dictionary<string, string[]> values = http.Request.Query.ToDictionary(q => q.Key, q => q.Value.Where(v => v is not null).Select(v => v!).ToArray(), StringComparer.Ordinal);
-        IReadOnlyList<NeighbourhoodShape> hoods = values.ContainsKey("nearNeighbourhood")
-            ? await geography.GetNeighbourhoodsAsync(tenant.Locale.Code, ct).ConfigureAwait(false)
-            : [];
-        PublicSearchParse parsed = PublicSearchRequest.Parse(
-            values, tenant.TenantId.Value, tenant.Locale,
-            code => hoods.FirstOrDefault(h => string.Equals(h.Code, code, StringComparison.OrdinalIgnoreCase))?.Id);
+        PublicSearchParse parsed = await PublicEndpoints.ParseSearchAsync(values, tenant, geography, ct).ConfigureAwait(false);
         if (parsed.Query is null)
         {
             return ApiProblems.Validation(parsed.Errors);
         }
 
         // A feed's address is fetched, again and again, by calendar services that keep what they fetch.
+        // A school, like a neighbourhood, is the county's own reference data, so a feed may name one (D184).
         if (parsed.NearAddress is not null)
         {
             return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)

@@ -75,6 +75,22 @@
         </div>
     }
 
+    @if (_schools.Count > 0)
+    {
+        @* A school is the county's own reference data: no geocoding, and the feed may carry it (D184). *@
+        <div class="field">
+            <label for="nearSchool">@T["finder.field.near_school"]</label>
+            <select id="nearSchool" name="nearSchool" aria-invalid="@InvalidMarker(NearSchool.Key)" aria-describedby="@DescribedBy(NearSchool.Key)">
+                <option value="">@T["finder.field.no_school"]</option>
+                @foreach (SchoolPlace s in _schools)
+                {
+                    <option value="@s.Id" selected="@(string.Equals(s.Id.ToString(), SchoolText?.Trim(), StringComparison.OrdinalIgnoreCase))">@s.Name</option>
+                }
+            </select>
+            @FieldError(NearSchool.Key)
+        </div>
+    }
+
     @* Geocoded for this request only and never kept (D8, D183). It rides in the URL so the page
        works without JavaScript and the next page knows it; the feed link leaves it out. *@
     <div class="field-row">
@@ -242,7 +258,10 @@
     /// <summary>An address to search near: geocoded for this request and kept nowhere (D183).</summary>
     [SupplyParameterFromQuery(Name = NearAddress.Key)] public string? NearAddressText { get; set; }
 
-    /// <summary>How far from the address, in metres.</summary>
+    /// <summary>A school to search near, by its id (D184).</summary>
+    [SupplyParameterFromQuery(Name = NearSchool.Key)] public string? SchoolText { get; set; }
+
+    /// <summary>How far from the address or the school, in metres.</summary>
     [SupplyParameterFromQuery(Name = NearAddress.RadiusKey)] public string? RadiusText { get; set; }
 
     private BrightTime.SharedKernel.Geo.Distance? _radius;
@@ -253,6 +272,8 @@
     private NeighbourhoodCounts _counts = NeighbourhoodCounts.None;
     private IReadOnlyList<NeighbourhoodShape> _hoods = [];
     private NeighbourhoodShape? _hood;
+    private IReadOnlyList<SchoolPlace> _schools = [];
+    private SchoolPlace? _school;
     private OrganisationProfile? _organisation;
     private IReadOnlyDictionary<OrganisationId, OrganisationLink> _links = new Dictionary<OrganisationId, OrganisationLink>();
     private readonly List<Phrase> _notices = [];
@@ -273,8 +294,9 @@
         Parse = FinderRequestParser.Parse(RawValues(includeAfter: true), Tenant.TenantId.Value, Tenant.Locale);
         _notices.AddRange(Parse.Notices);
         _hoods = await Geography.GetNeighbourhoodsAsync(Tenant.Locale.Code);
+        _schools = await Geography.GetSchoolPlacesAsync();
 
-        Dictionary<string, Phrase> addressErrors = AddressErrors();
+        Dictionary<string, Phrase> addressErrors = PlaceErrors();
         NearAddressResult near = NearAddressResult.None;
         if (Parse.IsValid && addressErrors.Count == 0)
         {
@@ -299,10 +321,12 @@
             return;
         }
 
-        BrightTime.Web.Finder.SiteSearchFilters narrowed = await BrightTime.Web.Finder.SiteSearch.NarrowAsync(Parse.Query!, Hood, Org, _hoods, Organisations);
+        BrightTime.Web.Finder.SiteSearchFilters narrowed = await BrightTime.Web.Finder.SiteSearch.NarrowAsync(
+            Parse.Query!, Hood, Org, _hoods, Organisations, SchoolText, _radius, _schools);
         SearchQuery query = near.Origin is { } origin ? narrowed.Query with { Origin = origin, Radius = _radius } : narrowed.Query;
         _near = near.Outcome == NearAddressOutcome.Found;
         _hood = narrowed.Hood;
+        _school = narrowed.School;
         _organisation = narrowed.Organisation;
         _notices.AddRange(narrowed.Notices);
 
@@ -337,8 +361,9 @@
         Add("maxDollars", MaxDollars);
         Add("sort", Sort);
         Add("lang", Lang);
+        Add(NearSchool.Key, SchoolText?.Trim());
         Add(NearAddress.Key, NearAddressText?.Trim());
-        Add(NearAddress.RadiusKey, string.IsNullOrWhiteSpace(NearAddressText) ? null : RadiusText);
+        Add(NearAddress.RadiusKey, string.IsNullOrWhiteSpace(NearAddressText) && string.IsNullOrWhiteSpace(SchoolText) ? null : RadiusText);
 
         if (Kind is { Length: > 0 } kinds)
         {
@@ -355,10 +380,13 @@
 
     /// <summary>
     /// This search's calendar feed (D151): the same filters, without the page, view or sort, and
-    /// never the address, which a calendar service would fetch and keep (D183).
+    /// never the address, which a calendar service would fetch and keep (D183). A school and its
+    /// radius stay (D184).
     /// </summary>
     private string FeedPath => QueryHelpers.AddQueryString(BrightTime.Web.Finder.CalendarFeeds.SearchPath,
-        RawValues(includeAfter: false).Where(p => p.Key is not ("sort" or NearAddress.Key or NearAddress.RadiusKey))
+        RawValues(includeAfter: false)
+            .Where(p => p.Key is not ("sort" or NearAddress.Key) && (p.Key != NearAddress.RadiusKey || _school is not null))
+            .Where(p => p.Key != NearSchool.Key || _school is not null)
             .SelectMany(p => p.Value.Select(v => new KeyValuePair<string, string?>(p.Key, v)))
             .Concat(new (string, string?)[] { ("hood", _hood?.Code), ("org", _organisation is null ? null : Org?.Trim()) }
                 .Where(p => p.Item2 is not null).Select(p => new KeyValuePair<string, string?>(p.Item1, p.Item2))));
@@ -371,8 +399,8 @@
         List<KeyValuePair<string, string?>> query = [];
         foreach ((string key, string[] vals) in RawValues(includeAfter: false))
         {
-            // Choosing a neighbourhood, from the map, replaces the address: it's one or the other.
-            if (hood is not (Keep or null) && key is NearAddress.Key or NearAddress.RadiusKey)
+            // Choosing a neighbourhood, from the map, replaces a school or an address: it's one place.
+            if (hood is not (Keep or null) && key is NearAddress.Key or NearAddress.RadiusKey or NearSchool.Key)
             {
                 continue;
             }
@@ -418,36 +446,38 @@
 
     private bool _near;
 
-    /// <summary>What's wrong with the address and radius before anything is geocoded; sets the radius when it's right.</summary>
-    private Dictionary<string, Phrase> AddressErrors()
+    /// <summary>
+    /// What's wrong with the places before anything is geocoded: one of a neighbourhood, a school
+    /// or an address (D184), and a radius only with a school or an address. Sets the radius when it's right.
+    /// </summary>
+    private Dictionary<string, Phrase> PlaceErrors()
     {
         Dictionary<string, Phrase> errors = new(StringComparer.Ordinal);
         string address = NearAddressText?.Trim() ?? "";
-        if (address.Length == 0)
+        bool hasHood = !string.IsNullOrWhiteSpace(Hood);
+        bool hasSchool = !string.IsNullOrWhiteSpace(SchoolText);
+        if (hasSchool && hasHood)
         {
-            return errors;
+            errors[NearSchool.Key] = Phrase.Of("finder.error.one_place");
         }
 
         if (address.Length > NearAddress.MaxLength)
         {
             errors[NearAddress.Key] = Phrase.Of("finder.error.address_too_long", ("max", NearAddress.MaxLength));
         }
-        else if (!string.IsNullOrWhiteSpace(Hood))
+        else if (address.Length > 0 && (hasHood || hasSchool))
         {
-            errors[NearAddress.Key] = Phrase.Of("finder.error.address_and_neighbourhood");
+            errors[NearAddress.Key] = Phrase.Of("finder.error.one_place");
         }
 
-        if (!string.IsNullOrWhiteSpace(RadiusText))
+        if (address.Length == 0 && !hasSchool)
         {
-            if (int.TryParse(RadiusText.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int metres)
-                && metres is >= BrightTime.SharedKernel.Geo.Distance.MinSearchRadiusMetres and <= BrightTime.SharedKernel.Geo.Distance.MaxSearchRadiusMetres)
-            {
-                _radius = new BrightTime.SharedKernel.Geo.Distance(metres);
-            }
-            else
-            {
-                errors[NearAddress.RadiusKey] = Phrase.Of("finder.error.radius");
-            }
+            return errors;
+        }
+
+        if (!NearAddress.TryParseRadius(RadiusText, out _radius))
+        {
+            errors[NearAddress.RadiusKey] = Phrase.Of("finder.error.radius");
         }
 
         return errors;
@@ -476,6 +506,11 @@
             if (_near && _radius is { } radius)
             {
                 return T.Format("finder.results.within", ("count", count), ("km", radius.Kilometres));
+            }
+
+            if (_school is { } school && _radius is { } fromSchool)
+            {
+                return T.Format("finder.results.within_school", ("count", count), ("km", fromSchool.Kilometres), ("school", school.Name));
             }
 
             return _hood is null ? count : T.Format("finder.results.in_area", ("count", count), ("area", _hood.Name));

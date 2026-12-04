@@ -162,6 +162,18 @@ public sealed class PlatformQueries(PlatformDbContext db) : ITaxonomyQueries, IG
 
     internal sealed record Extent(double West, double South, double East, double North);
 
+    public Task<IReadOnlyList<SchoolPlace>> GetSchoolPlacesAsync(CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync<IReadOnlyList<SchoolPlace>>(async ct =>
+            [.. (await db.Database.SqlQuery<SchoolPoint>(
+                    $"""
+                     select id as "Id", name as "Name", st_y(location::geometry) as "Latitude", st_x(location::geometry) as "Longitude"
+                       from platform.school where is_active and location is not null order by name, id
+                     """)
+                .ToListAsync(ct).ConfigureAwait(false))
+                .Select(s => new SchoolPlace(s.Id, s.Name, new Coordinate(s.Latitude, s.Longitude)))], cancellationToken);
+
+    internal sealed record SchoolPoint(Guid Id, string Name, double Latitude, double Longitude);
+
     public Task<IReadOnlyList<SchoolDistrictEntry>> GetSchoolDistrictsAsync(CancellationToken cancellationToken = default) =>
         db.InTransactionAsync<IReadOnlyList<SchoolDistrictEntry>>(async ct =>
             await db.Database.SqlQuery<SchoolDistrictEntry>(

@@ -8801,7 +8801,7 @@ file says, a bad unit refused, an update to km listed, written and read back by 
 unit, and miles for one kept from before); `AddressSearchPagesTests` and `SchoolSearchPagesTests`
 (the miles radii, headings and a result's feet). The whole suite, 1839 tests, passed here.
 
-### D186 — Idle households: deleted after three years unused, with a month's notice (**proposed**)
+### D186 — Idle households: deleted after three years unused, with a month's notice (**accepted 2026-12-04**)
 
 D176 to D182 forget records past their periods, but a household and its account were kept for as
 long as nobody deleted them: a family that stopped using BrightTime kept its children's names,

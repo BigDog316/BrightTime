@@ -31,7 +31,8 @@ public sealed class SchoolSearchApiTests(ApiFixture api)
     private async Task<(Guid Id, string Name)> SchoolAsync(bool active = true, bool placed = true)
     {
         Guid id = Guid.CreateVersion7();
-        string name = "School Search " + id.ToString("N")[..12];
+        // The whole id: a version 7 id's first 12 hex digits are its millisecond, shared by schools made together.
+        string name = "School Search " + id.ToString("N");
         await api.ExecuteAsync(
             """
             insert into platform.school (id, tenant_id, name, is_active, location)

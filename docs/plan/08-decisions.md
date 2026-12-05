@@ -9091,6 +9091,40 @@ other choices; the one-click unsubscribe, anonymous, for that kind only, and a f
 refused); `UnsubscribePageTests` (the page asks first, then stops that kind; a bad link says so).
 The whole suite, 1903 tests, passed here.
 
+### D191 — Notification settings on the website (**proposed**)
+
+D190 made email off until chosen, but only the app's **Notification settings** could turn it on,
+and the stop page sent people there. A family without the app had no way to choose email. Sam
+chose on 2026-12-05 to put the same settings on the website.
+
+**The page.** `/account/notifications`, for anyone signed in, linked from **Sign-in and
+security**. It shows what the app's screen shows, from the same service
+(`NotificationPreferences`): every kind a person can set, each with **On your phone**, **By
+email** and **In your inbox**, and one quiet window for the phone. It's a plain form that posts,
+and a saved form goes back to the page with **Saved.**
+- **Half a quiet window is refused** with the service's own words ("Set both the start and the end
+  of quiet hours, or neither."), and nothing is saved; what was ticked and typed stays on the
+  page. The app instead saves no window when one end is empty.
+- **Text reminders:** where the county offers them, the page links to **Text reminders**
+  (`/account/texts`, D188), as the app's screen does.
+- The words say email is off until it's turned on and that phone notifications need the app; the
+  choices still show, since a person may also have the app.
+
+**The stop page.** After stopping, and when a link doesn't work, `/unsubscribe` now says the
+setting can be changed "here or in the app" and links to **Open Notification settings**
+(signing in first if needed).
+
+**Known gaps.**
+- **Nothing is sent to an account under 13, or without account consent**, whatever is ticked
+  (D190), and the page doesn't say so, as the app's screen doesn't.
+- **The new words are machine-drafted** in five languages (Q13).
+
+Tests: `NotificationSettingsPageTests` (reached from the account's page; email off and the phone
+on before anything is chosen; half a window refused with nothing saved; email and quiet hours
+saved; the text reminders link only where offered); `UnsubscribePageTests` (the stop page links
+to the settings).
+The whole suite, 1904 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

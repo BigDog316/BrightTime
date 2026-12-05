@@ -56,6 +56,7 @@ public sealed class UnsubscribePageTests(ConsoleFixture db)
 
             (await browser.PostAsync(page, "unsubscribe", ("t", token))).StatusCode.ShouldBe(HttpStatusCode.OK);
             Shown(browser.Html).ShouldContain("Done. We won't email you for: Deadline reminders.");
+            browser.Html.ShouldContain("href=\"/account/notifications\"", customMessage: "the way to turn it back on, on the website (D191)");
             (await ChoicesAsync()).ShouldBe("badge_awarded=true,deadline_reminder=false");
 
             await browser.GetAsync("/unsubscribe?t=" + Uri.EscapeDataString(token.Replace("deadline_reminder", "badge_awarded", StringComparison.Ordinal)));

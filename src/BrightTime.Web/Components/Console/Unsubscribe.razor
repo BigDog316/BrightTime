@@ -21,10 +21,12 @@
 else if (_stopped is { } stopped)
 {
     <p class="notice success" role="status">@T.Format("site.unsubscribe.done", ("kind", KindName(stopped.Kind)))</p>
+    <p><a href="/account/notifications">@T["site.unsubscribe.settings_link"]</a></p>
 }
 else if (_link is null)
 {
     <p>@T["site.unsubscribe.bad_link"]</p>
+    <p><a href="/account/notifications">@T["site.unsubscribe.settings_link"]</a></p>
 }
 else
 {

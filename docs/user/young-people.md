@@ -51,8 +51,8 @@ Signed in on the app, you also get:
   hour before a session.
 - An **inbox** and notifications, with **quiet hours** when your phone stays silent. You're told
   when a program checks your project or playlist step, and when you earn a badge. Turn either off
-  under **Account → Notifications**, where you can also have them **by email** if you're 13 or
-  older.
+  under **Account → Notifications** in the app, or **Notification settings** on the website,
+  where you can also have them **by email** if you're 13 or older.
 - **Reminders by text**, where your county has turned them on: **Get reminders by text**, under
   **Notification settings** in the app or **Sign-in and security** on the website. If a parent or guardian manages your consents,
   they need to have agreed to messages first.

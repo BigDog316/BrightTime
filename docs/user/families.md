@@ -85,10 +85,10 @@ shown, for example *matches 2 of your interests* or *starts in 3 days*.
 - **Your area** is the neighbourhood your feed searches from. Choose one, or tap **Use my
   location** to pick the closest. BrightTime never keeps your address or where you are.
 
-## Notifications (app)
+## Notifications
 
 The **Inbox** holds every notification BrightTime sends you. Under **Account → Notifications**
-you choose, for each kind (session reminders, deadline reminders, changes to saved activities,
+in the app, or **Sign-in and security → Notification settings** on the website, you choose, for each kind (session reminders, deadline reminders, changes to saved activities,
 new messages, and for young people their work being checked and badges they earn), whether it reaches you **in your inbox**, **on your phone** or **by email**.
 
 **Quiet hours** stop your phone showing notifications between two times you choose. They still
@@ -98,7 +98,8 @@ go to your inbox.
 says, with a link to it. You get at most 20 a day, and quiet hours don't hold them back.
 **Stop these emails** at the bottom of each one stops that kind of email, without signing in;
 your mail app's own unsubscribe button does the same. To have them again, switch email back on
-here. Children under 13 don't get notification emails.
+here, in the app or on the website. You don't need the app to get emails: choose them on the
+website. Children under 13 don't get notification emails.
 
 ## Reminders by text
 

@@ -113,6 +113,10 @@ else
                                 <text> · @T.Format(deletion ? "app.data.asked.deletes_on" : "app.data.asked.due", ("date", T.DateShort(r.DueAt)))</text>
                             }
                         </p>
+                        @if (open && r.Idle)
+                        {
+                            <p class="notice">@T["app.data.idle"]</p>
+                        }
                         @if (open && r.HeldFor is { Count: > 0 } held)
                         {
                             @foreach (string hold in held)

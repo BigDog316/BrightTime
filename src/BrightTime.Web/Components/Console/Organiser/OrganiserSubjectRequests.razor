@@ -64,6 +64,10 @@ else
             @if (open && r.Kind == SubjectRequests.Delete)
             {
                 <p class="@(r.Overdue ? "notice error" : "hint")">@T.Format(r.Overdue ? "subject_requests.delete_overdue" : "subject_requests.delete_due", ("day", T.DateShort(r.DueAt)))</p>
+                @if (r.Idle)
+                {
+                    <p class="hint">@T["subject_requests.idle"]</p>
+                }
                 @if (r.HeldFor is { Count: > 0 } held)
                 {
                     <ul class="hint">

@@ -16,6 +16,7 @@ using BrightTime.Modules.Attendance.Persistence;
 using BrightTime.Modules.Community.Persistence;
 using BrightTime.Modules.Directory.Persistence;
 using BrightTime.Modules.Enrollment.Persistence;
+using BrightTime.Modules.Enrollment.Retention;
 using BrightTime.Modules.Identity.Contracts;
 using BrightTime.Modules.Identity.Persistence;
 using BrightTime.Modules.Identity.Rights;
@@ -40,7 +41,9 @@ namespace BrightTime.Api.Tests;
 /// withdrawn by signing in again; carried out by the worker on its day, every module erasing its
 /// part and the account left a tombstone, the audit log no longer naming them. A guardian deletes
 /// a child profile; while they're its only guardian, their own deletion waits. And every column
-/// that names a person has been decided for erasing as it has for the copy.
+/// that names a person has been decided for erasing as it has for the copy. A household nobody
+/// has used for three years has its owner's deletion booked by the retention sweep, with a month's
+/// notice, and kept if anyone in it signs in first (D186).
 /// </summary>
 [Collection(ApiDatabase.Name)]
 public sealed class SubjectErasureApiTests(ApiFixture api)
@@ -371,6 +374,148 @@ public sealed class SubjectErasureApiTests(ApiFixture api)
         ErasureReplayResult again = await WorkerAsync(sp => ErasureReplay.ReplayAsync(sp.GetRequiredService<IServiceScopeFactory>(), ledger, Ct));
         again.Records.Select(r => r.Outcome).ShouldBe([ReplayedDeletion.AlreadyErased, ReplayedDeletion.AlreadyErased, ReplayedDeletion.AlreadyErased, ReplayedDeletion.NoAccount]);
     }
+
+    [Fact]
+    public async Task An_idle_households_owner_is_asked_to_go_with_a_months_notice_and_a_used_household_is_passed_over()
+    {
+        RequireDatabase();
+        Household idle = await IdleHouseholdAsync(withOther: true);
+        await EnrolmentAsync(idle.Child, endedDaysAgo: 1150);
+        Household enrolled = await IdleHouseholdAsync(withOther: false);
+        await EnrolmentAsync(enrolled.Child, endedDaysAgo: 100);
+        Household renewed = await IdleHouseholdAsync(withOther: true);
+        await api.ExecuteAsync(
+            """
+            insert into identity.refresh_token (id, user_id, family_id, token_hash, issued_at, expires_at)
+            values (gen_random_uuid(), @u, gen_random_uuid(), uuid_send(gen_random_uuid()), now() - interval '10 days', now() + interval '20 days')
+            """, ("u", renewed.Other!.Value));
+
+        (await PruneHouseholdsAsync()).ShouldBeGreaterThanOrEqualTo(1);
+
+        (await api.ScalarAsync<string>(
+            """
+            select kind || ':' || state || ':' || origin || ':' || (requested_by_user_id = subject_user_id) || ':'
+                   || (due_at - verified_at = interval '30 days') || ':' || array_to_string(watched_user_ids, ',')
+              from identity.subject_request where subject_user_id = @o
+            """, ("o", idle.Owner))).ShouldBe($"delete:received:retention:true:true:{idle.Other}");
+        Guid request = await api.ScalarAsync<Guid>("select id from identity.subject_request where subject_user_id = @o", ("o", idle.Owner));
+        (await api.ScalarAsync<bool>(
+            """
+            select count(*) = 1 and bool_and(j.run_after = q.due_at) from platform.job j join identity.subject_request q on q.id = @r
+             where j.unique_key = @k and j.state = 'ready'
+            """, ("r", request), ("k", $"identity.subject_erase:{request:N}"))).ShouldBeTrue("its erase job waits for its day");
+        (await api.ScalarAsync<string>(
+            "select string_agg((payload->>'userId') || '=' || (payload->>'owner'), ',' order by payload->>'owner' desc) from platform.job where job_type = @t and payload->>'requestId' = @r",
+            ("t", IdleHouseholdNotice.JobType), ("r", request.ToString()))).ShouldBe($"{idle.Owner}=true,{idle.Other}=false", "both grown-ups are emailed");
+        (await CountAsync(
+            "select count(*) from platform.audit_event where action = @a and @r = any(subject_ids) and detail->>'origin' = 'retention'",
+            ("a", SubjectRequests.Asked), ("r", request))).ShouldBe(1);
+        (await CountAsync("select count(*) from identity.subject_request where subject_user_id = any(@o)",
+            ("o", new[] { enrolled.Owner, renewed.Owner }))).ShouldBe(0, "an enrolment within the period, or a session renewed, is use");
+
+        // The next night finds it already asked.
+        await PruneHouseholdsAsync();
+        (await CountAsync("select count(*) from identity.subject_request where subject_user_id = @o", ("o", idle.Owner))).ShouldBe(1);
+
+        // The owner, signing in, sees why; and having signed in, the deletion is withdrawn on its day.
+        (HttpClient client, _, _) = await SignedInAsync(idle.Email);
+        using (client)
+        {
+            JsonElement mine = (await JsonAsync(await client.GetAsync(Relative("api/v1/me/subject-requests"), Ct))).EnumerateArray().Single();
+            mine.GetProperty("kind").GetString().ShouldBe("delete");
+            mine.GetProperty("idle").GetBoolean().ShouldBeTrue();
+        }
+
+        await DueNowAsync(request);
+        await EraseAsync(request);
+        (await api.ScalarAsync<string>("select state || ':' || (closed_at is not null) from identity.subject_request where id = @r", ("r", request)))
+            .ShouldBe("withdrawn:true");
+        (await api.ScalarAsync<string>("select status from identity.app_user where id = @o", ("o", idle.Owner))).ShouldBe("active");
+        (await CountAsync("select count(*) from platform.audit_event where action = @a and @r = any(subject_ids) and detail->>'by' = @b",
+            ("a", SubjectRequests.Withdrawn), ("r", request), ("b", SubjectRequests.BySignIn))).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_idle_households_deletion_goes_ahead_on_its_day_unless_anyone_in_it_signed_in()
+    {
+        RequireDatabase();
+        Household gone = await IdleHouseholdAsync(withOther: false);
+        Household kept = await IdleHouseholdAsync(withOther: true);
+        await PruneHouseholdsAsync();
+        Guid goneRequest = await api.ScalarAsync<Guid>("select id from identity.subject_request where subject_user_id = @o", ("o", gone.Owner));
+        Guid keptRequest = await api.ScalarAsync<Guid>("select id from identity.subject_request where subject_user_id = @o", ("o", kept.Owner));
+        await DueNowAsync(goneRequest);
+        await DueNowAsync(keptRequest);
+        // The other grown-up signs in during the month.
+        await api.ExecuteAsync("update identity.app_user set last_login_at = now() where id = @u", ("u", kept.Other!.Value));
+
+        await EraseAsync(goneRequest);
+        await EraseAsync(keptRequest);
+
+        (await api.ScalarAsync<string>("select state from identity.subject_request where id = @r", ("r", goneRequest))).ShouldBe("completed");
+        await TombstoneAsync(gone.Owner);
+        (await CountAsync("select count(*) from enrollment.family_member where family_profile_id = @p", ("p", gone.Profile)))
+            .ShouldBe(0, "the household goes with its owner, as D164 erases it");
+
+        (await api.ScalarAsync<string>("select state from identity.subject_request where id = @r", ("r", keptRequest))).ShouldBe("withdrawn");
+        (await api.ScalarAsync<string>("select status from identity.app_user where id = @o", ("o", kept.Owner))).ShouldBe("active");
+        (await CountAsync("select count(*) from enrollment.family_member where family_profile_id = @p", ("p", kept.Profile))).ShouldBe(2);
+
+        // Nor is either asked again: one is gone, the other was used.
+        await PruneHouseholdsAsync();
+        (await CountAsync("select count(*) from identity.subject_request where subject_user_id = any(@o)", ("o", new[] { gone.Owner, kept.Owner })))
+            .ShouldBe(2);
+    }
+
+    /// <summary>A household of its own, made and last used <paramref name="daysAgo"/> days ago: its owner, a child, and another grown-up with an account.</summary>
+    private async Task<Household> IdleHouseholdAsync(bool withOther, int daysAgo = 1200)
+    {
+        string email = await api.NewAdultAsync("idle");
+        Guid owner = await api.ScalarAsync<Guid>("select id from identity.app_user where normalized_email = upper(@e)", ("e", email));
+        (Guid profile, Guid child) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        Guid? other = withOther ? Guid.CreateVersion7() : null;
+        Guid tenant = api.Data.TenantId;
+        await api.ExecuteAsync(
+            """
+            update identity.app_user set created_at = now() - make_interval(days => @d), last_login_at = now() - make_interval(days => @d) where id = @u;
+            insert into enrollment.family_profile (id, tenant_id, owner_user_id, created_at, updated_at)
+            values (@p, @t, @u, now() - make_interval(days => @d), now() - make_interval(days => @d));
+            insert into enrollment.family_member (id, tenant_id, family_profile_id, member_role, first_name_enc, last_name_enc, date_of_birth_enc)
+            values (@c, @t, @p, 'child', '', '', '');
+            """, ("u", owner), ("t", tenant), ("p", profile), ("c", child), ("d", daysAgo));
+        if (other is { } o)
+        {
+            string theirs = $"idle-other-{Guid.NewGuid():N}@example.org";
+            await api.ExecuteAsync(
+                """
+                insert into identity.app_user (id, tenant_id, user_name, normalized_user_name, email, normalized_email, email_confirmed,
+                                               security_stamp, concurrency_stamp, account_kind, created_at, last_login_at)
+                values (@o, @t, @e, upper(@e), @e, upper(@e), true, 'stamp', 'concurrency', 'adult',
+                        now() - make_interval(days => @d), now() - make_interval(days => @d));
+                insert into enrollment.family_member (id, tenant_id, family_profile_id, user_id, member_role, first_name_enc, last_name_enc)
+                values (gen_random_uuid(), @t, @p, @o, 'guardian', '', '');
+                """, ("o", o), ("t", tenant), ("e", theirs), ("p", profile), ("d", daysAgo));
+        }
+
+        return new Household(email, owner, other, profile, child);
+    }
+
+    /// <summary>An enrolment of <paramref name="member"/>'s, over <paramref name="endedDaysAgo"/> days ago.</summary>
+    private Task EnrolmentAsync(Guid member, int endedDaysAgo)
+    {
+        (Guid listing, Guid org) = api.Data.Listings.Where(l => l.Status == "published").OrderBy(l => l.Id).Select(l => (l.Id, l.OrgId)).First();
+        return api.ExecuteAsync(
+            """
+            insert into enrollment.enrollment (id, tenant_id, listing_id, family_member_id, org_id, status, enrolled_at, ended_at)
+            values (gen_random_uuid(), @t, @l, @m, @o, 'completed', now() - make_interval(days => @d + 60), now() - make_interval(days => @d))
+            """, ("t", api.Data.TenantId), ("l", listing), ("m", member), ("o", org), ("d", endedDaysAgo));
+    }
+
+    /// <summary>The household class's prune as the nightly sweep runs it, with Q4's three years.</summary>
+    private Task<long> PruneHouseholdsAsync() =>
+        WorkerAsync(sp => ActivatorUtilities.CreateInstance<HouseholdPruner>(sp).PruneAsync(DateTimeOffset.UtcNow.AddDays(-1096), Ct));
+
+    private sealed record Household(string Email, Guid Owner, Guid? Other, Guid Profile, Guid Child);
 
     private Task DueNowAsync(Guid requestId) =>
         api.ExecuteAsync("update identity.subject_request set verified_at = now() - interval '15 days', due_at = now() - interval '1 second' where id = @i", ("i", requestId));

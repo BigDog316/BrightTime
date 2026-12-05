@@ -392,7 +392,9 @@ result: an honest caller should be told why.
   eligibility, score and note instead), and survey responses (D180: a survey's together, with
   their answers and barriers, once it's over), and media (D181: with its bytes, two years
   after nothing pointed at it), and the audit log (D182: a whole month, once past every
-  tenant's period). Deletion on request is built (D164), with the
+  tenant's period). A household nobody has used for three years has its owner's account deleted
+  through D164's deletion, after 30 days' notice by email, unless someone in it signs in (D186).
+  Deletion on request is built (D164), with the
   audit log kept and the person's id pseudonymised (Q5).
 - **Barrier reports** (D169) keep an email address left for a reply until the report is
   closed. A request about one's data (D163) works by account, so it doesn't find one.

@@ -27,6 +27,9 @@ public static class DataClass
     public const string LearnerPortfolio = "learner_portfolio";
 
     public const string FieldObservation = "field_observation";
+
+    /// <summary>A household nobody has used for the period: its owner's account is deleted, after notice (D186).</summary>
+    public const string Household = "household";
 }
 
 /// <summary>

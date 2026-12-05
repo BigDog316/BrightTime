@@ -410,6 +410,10 @@ create index ix_youth_access_youth on youth_access_grant (youth_user_id);
 -- on, unless withdrawn; held_for names what it waits on (a safety matter, a
 -- household someone else is enrolled from, child profiles, an organisation's
 -- last admin), and it's tried again each day until nothing holds it.
+-- One the retention sweep books (origin 'retention', D186) is an idle
+-- household's owner's, asked in their name and due 30 days on; it's withdrawn
+-- when its day comes if the owner, or any account in watched_user_ids (the
+-- household's others), has signed in since it was booked.
 -- ---------------------------------------------------------------------
 create table subject_request (
   id                   uuid primary key,
@@ -427,8 +431,13 @@ create table subject_request (
   artifact             bytea,
   artifact_expires_at  timestamptz,
   held_for             text[],
+  origin               text not null default 'person',
+  watched_user_ids     uuid[],
   created_at           timestamptz not null default now(),
   constraint ck_subject_request_kind check (kind in ('export','correct','delete')),
+  constraint ck_subject_request_origin check (origin in ('person','retention')
+    and (origin = 'person' or kind = 'delete')
+    and (watched_user_ids is null or origin = 'retention')),
   constraint ck_subject_request_state check (state in
     ('received','in_progress','completed','rejected','withdrawn')),
   constraint ck_subject_request_closed check

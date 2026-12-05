@@ -169,8 +169,9 @@ loses nothing.
 
 **Retention** (Q4, D176). Each tenant's periods are rows in `platform.retention_policy`, one per
 kind of data, made with the tenant from Q4's defaults (`platform.retention_defaults()`): search log
-and deliveries 90 days, posts, messages and media 2 years, attendance and applications 3, surveys
-5, the audit log 7. Portfolios and field observations have no row, so they're kept. Change a
+and deliveries 90 days, posts, messages and media 2 years, attendance, applications and idle
+households 3, surveys 5, the audit log 7. Portfolios and field observations have no row, so
+they're kept. Change a
 county's period in SQL:
 
 ```sql
@@ -189,8 +190,13 @@ its bytes, once `unowned_since`, stamped the first night nothing points at it, i
 conversation an open, triaged or escalated report is about waits until the report is closed
 (D177). A pruned enrolment leaves a row in `attendance.pruned_enrollment` with only how many
 records went, so the learner's portfolio keeps its hours (D178). An application a signed waiver
-points at is emptied of its answers, eligibility, score and note rather than deleted (D179). It audits the
-counts (`retention.pruned`). Once a day it also
+points at is emptied of its answers, eligibility, score and note rather than deleted (D179). A
+household with no application or enrolment, and no account signed in to, within its period has
+its owner's account deletion booked, due 30 days on, and its grown-ups emailed; the worker
+carries it out as any deletion (D164) unless someone in the household signs in first or the
+owner keeps the account (D186). The first night a county runs this books every household
+already idle, so lengthen `household` first if old data shouldn't be emailed at once. It audits
+the counts (`retention.pruned`; for `household`, deletions booked). Once a day it also
 forgets dispatched outbox messages and finished jobs past `Retention:OutboxDays` and
 `Retention:JobDays` (30 each), and ledger records past `Privacy:ErasureLedgerDays`. Messages never
 dispatched and dead jobs are kept: they're what someone has to look at. The audit log isn't in
@@ -563,8 +569,8 @@ retries with backoff.
 
 - Retention (Q4) for people's records: posts and messages (D177), attendance (D178),
   applications (D179), survey responses (D180), media (D181) and the audit log (D182) are
-  deleted on time. Households aren't in a
-  retention class. Deletion versus audit (Q5) is answered and built (D164), and so is erasing again
+  deleted on time, and so are households nobody has used for three years (D186). Deletion
+  versus audit (Q5) is answered and built (D164), and so is erasing again
   after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.

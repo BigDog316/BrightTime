@@ -8801,6 +8801,63 @@ file says, a bad unit refused, an update to km listed, written and read back by 
 unit, and miles for one kept from before); `AddressSearchPagesTests` and `SchoolSearchPagesTests`
 (the miles radii, headings and a result's feet). The whole suite, 1839 tests, passed here.
 
+### D186 — Idle households: deleted after three years unused, with a month's notice (**proposed**)
+
+D176 to D182 forget records past their periods, but a household and its account were kept for as
+long as nobody deleted them: a family that stopped using BrightTime kept its children's names,
+dates of birth and support needs here for ever. Sam chose on 2026-12-04:
+- **three years without use**, Q4's period for applications and attendance, as the default;
+- **30 days' notice**, by email, before anything goes.
+
+**One way to delete.** Nothing new erases: an idle household's owner's account is deleted
+through D164's deletion, so every module erases its part, its holds still apply, the audit log is
+pseudonymised and the ledger written (D173), exactly as when someone asks.
+
+**What "unused" means.** The retention policy has a new class, `household`, 1,096 days by
+default for every tenant (migration `0006-household-retention`, and `platform.retention_defaults()`
+for tenants made from now on). Each night `HouseholdPruner` (Enrollment) finds households with no
+application started, sent, decided, withdrawn or changed, and no enrolment begun or ended, within
+the period, and none still open or active; attendance only happens while an enrolment runs.
+`IHouseholdDeletions` (Identity) then passes over a household when any of its accounts, the
+owner's or another member's, was made, signed in to, or had a session renewed (as the app does
+while it's used) within the period; when the owner isn't an active grown-up's account; or when
+the owner has asked anything about their data since then, which covers keeping the account last
+time. The rest are booked.
+
+**Booking.** A deletion of the owner's account (`identity.subject_request`, `origin = 'retention'`,
+asked in the owner's name so they can keep it), due 30 days on (`SubjectRequests.IdleNoticeDays`),
+with the household's other accounts in `watched_user_ids`. It's audited as asked, with
+`origin: retention`. The owner and the household's other grown-ups are each emailed
+(`identity.idle_household_email`, sent by the worker in the county's language: the owner to keep
+the account, the others to sign in) and told in the inbox. The retention sweep's
+`retention.pruned` count for `household` is of deletions booked, not rows deleted.
+
+**Keeping it.** The owner chooses Keep my account (D164's withdrawal), on the website or in the
+app, where the request says the county asked for it. And when its day comes the worker first
+withdraws it, audited with `by: sign_in`, if the owner or any watched account signed in or renewed
+a session since it was booked. Either way the household counts as used again, so it isn't asked
+again for three years.
+
+**Known gaps.**
+- **Signing in withdraws it on its day, not at once.** Until then the account page still shows
+  the deletion, with Keep my account. Withdrawing at sign-in would mean the sign-in login
+  (`brighttime_auth`) writing to subject requests, which it deliberately can't.
+- **A website session kept open** without signing in again isn't use: the website's cookie
+  doesn't stamp anything. Signing in, or the app opening, does.
+- **The first night** books every household already idle past three years: a county going live
+  with old data should expect a month of these emails. A county can lengthen the period first
+  (`platform.retention_policy`, as for any class).
+- **A member's own account** (a young person's, or another guardian's) isn't deleted with the
+  household; it has its own life.
+
+Tests: `SubjectErasureApiTests` (an idle household booked with a month's notice and both
+grown-ups emailed, an enrolment within the period or a renewed session passing a household over,
+not asked twice, the owner seeing why in the API and kept by signing in; on its day, an idle
+household erased with its owner and another withdrawn because its other grown-up signed in);
+`IdleHouseholdMailTests` (each email's wording and link); `YourDataScreenTests` (the app says the
+county asked); `RetentionApiTests` (the new default period). The whole suite, 1843 tests,
+passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

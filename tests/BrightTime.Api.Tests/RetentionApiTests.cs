@@ -61,7 +61,7 @@ public sealed class RetentionApiTests(ApiFixture api)
                 "select string_agg(data_class || '=' || retain_days || ':' || action, ',' order by data_class) from platform.retention_policy where tenant_id = @t",
                 ("t", tenant));
             periods.ShouldBe(
-                "application=1096:delete,attendance=1096:delete,audit=2557:delete,community_post=731:delete,media=731:delete," +
+                "application=1096:delete,attendance=1096:delete,audit=2557:delete,community_post=731:delete,household=1096:delete,media=731:delete," +
                 "message=731:delete,notification_delivery=90:delete,search_log=90:delete,survey_response=1827:delete");
         }
 

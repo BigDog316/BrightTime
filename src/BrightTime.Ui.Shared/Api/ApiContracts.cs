@@ -323,11 +323,13 @@ public sealed record SecurityNoticeInfo(Guid Id, string Title, string Body, Date
 /// with <see cref="Note"/>. <see cref="ForChild"/> when it's about a child profile, named
 /// <see cref="SubjectName"/>. Or <c>delete</c> (D164): carried out on <see cref="DueAt"/>, unless
 /// withdrawn while still <c>received</c>, and waiting past it for whatever <see cref="HeldFor"/> names.
+/// <see cref="Idle"/> when the county asked for it, nobody in the household having used BrightTime
+/// for three years (D186).
 /// </summary>
 public sealed record SubjectRequestInfo(
     Guid Id, string Kind, string State, bool ForChild, string? SubjectName, string? Details, string? Note,
     DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, DateTimeOffset? AvailableUntil,
-    IReadOnlyList<string>? HeldFor = null);
+    IReadOnlyList<string>? HeldFor = null, bool Idle = false);
 
 /// <summary>
 /// One step of a playlist (D67): <c>attend_listing</c>, <c>external_activity</c>, <c>reflection</c>,

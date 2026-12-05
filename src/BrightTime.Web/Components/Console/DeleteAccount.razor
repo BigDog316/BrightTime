@@ -68,6 +68,10 @@ else if (Done == "kept")
         else if (_open is { } open)
         {
             <p class="notice" role="status">@T.Format("account.delete.pending", ("date", T.DateShort(open.DueAt)))</p>
+            @if (open.Idle)
+            {
+                <p>@T["account.delete.idle"]</p>
+            }
             @foreach (string hold in open.HeldFor ?? [])
             {
                 <p>@T["app.data.held." + hold]</p>

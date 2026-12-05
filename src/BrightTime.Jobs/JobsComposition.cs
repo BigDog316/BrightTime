@@ -180,6 +180,10 @@ public static class JobsComposition
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Landscape.Retention.SurveyResponsePruner>(services);
         // Media, once nothing has pointed at it for the period, with its bytes (D181).
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Platform.Retention.MediaPruner>(services);
+        // Households nobody has used for the period: their owner's account is deleted through
+        // D164's deletion, after 30 days' notice by email, unless someone signs in (D186).
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Enrollment.Retention.HouseholdPruner>(services);
+        services.AddJobHandler<IdleHouseholdMailHandler>();
         BrightTime.Infrastructure.Retention.PlatformRetentionRegistration.AddPlatformRetention(services, configuration);
         services.AddBrightTimeDbContext<BrightTime.Modules.Community.Persistence.CommunityDbContext>(connection,
             BrightTime.Modules.Community.Persistence.CommunityDbContext.SchemaName, BrightTime.Modules.Community.Persistence.CommunityDbContext.MigrationsHistoryTable);

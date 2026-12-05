@@ -22,20 +22,23 @@ namespace BrightTime.Modules.Identity.Rights;
 /// asked about a child profile, named by <see cref="SubjectName"/>. <see cref="AvailableUntil"/>
 /// is set while a copy can still be downloaded. A deletion's <see cref="DueAt"/> is when it's
 /// carried out, and <see cref="HeldFor"/> what it waits on (<see cref="ErasureHolds"/>), if anything.
+/// <see cref="Idle"/> when the retention sweep asked for it, the household unused (D186).
 /// </summary>
 public sealed record SubjectRequestView(
     Guid Id, string Kind, string State, bool ForChild, string? SubjectName, string? Details, string? Note,
-    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, DateTimeOffset? AvailableUntil, IReadOnlyList<string>? HeldFor = null);
+    DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, DateTimeOffset? AvailableUntil, IReadOnlyList<string>? HeldFor = null,
+    bool Idle = false);
 
 /// <summary>
 /// A request on the county's list (D163). <see cref="Requester"/> is the asker's email (an adult)
 /// or user name (a young person); <see cref="SubjectName"/> is a child profile's name when a
 /// guardian asked about one, else null. <see cref="HandledByMe"/> when the reader took it on.
+/// <see cref="Idle"/> when the retention sweep asked for it, the household unused (D186).
 /// </summary>
 public sealed record SubjectRequestQueueItem(
     Guid Id, string Kind, string State, string Requester, string? SubjectName, string? Details, string? Note,
     DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, bool Overdue, bool Taken, bool HandledByMe, bool Own,
-    IReadOnlyList<string>? HeldFor = null);
+    IReadOnlyList<string>? HeldFor = null, bool Idle = false);
 
 /// <summary>A copy of a person's data, for whoever asked for it.</summary>
 public sealed record SubjectCopyFile(byte[] Bytes, string FileName);
@@ -47,6 +50,8 @@ public sealed record SubjectCopyFile(byte[] Bytes, string FileName);
 /// <see cref="DueDays"/> days; or a deletion (D164), carried out by the worker after
 /// <see cref="DeleteWaitDays"/> days unless withdrawn, and put off a day at a time while anything
 /// holds it. A verified guardian who may see what a child profile does asks for that child's.
+/// The retention sweep asks for an idle household's owner's (D186), due <see cref="IdleNoticeDays"/>
+/// days on, withdrawn when it falls due if anyone in the household has signed in since.
 /// Every step is audited, each download too.
 /// </summary>
 /// <remarks>
@@ -55,6 +60,7 @@ public sealed record SubjectCopyFile(byte[] Bytes, string FileName);
 /// so the request is verified as it's made.
 /// </remarks>
 public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock, IIdentityQueries identity)
+    : IHouseholdDeletions
 {
     public const string Copied = "identity.subject_request.copied";
     public const string Asked = "identity.subject_request.asked";
@@ -83,6 +89,15 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
     public const int MaxDetails = 2000;
     public const int MaxNote = 1000;
     public const int DeleteWaitDays = 14;
+
+    /// <summary>The notice an idle household's deletion gives (D186).</summary>
+    public const int IdleNoticeDays = 30;
+
+    /// <summary>A request the retention sweep made (D186); a person's own are <c>person</c>.</summary>
+    public const string RetentionOrigin = "retention";
+
+    /// <summary>The audit detail of an idle household's deletion withdrawn because someone signed in (D186).</summary>
+    public const string BySignIn = "sign_in";
 
     /// <summary>
     /// Whose data a request is about: the asker's own, or a child profile's for a verified
@@ -210,7 +225,7 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
         DateTimeOffset now = clock.UtcNow;
         return [.. found.Select(q => new SubjectRequestView(
             q.Id, q.Kind, q.State, q.SubjectId != q.RequesterId, q.SubjectId != q.RequesterId ? q.SubjectName : null, q.Details, q.Note,
-            q.CreatedAt, q.DueAt, q.ClosedAt, q.HasCopy && q.ExpiresAt > now ? q.ExpiresAt : null, q.HeldFor))];
+            q.CreatedAt, q.DueAt, q.ClosedAt, q.HasCopy && q.ExpiresAt > now ? q.ExpiresAt : null, q.HeldFor, q.Origin == RetentionOrigin))];
     }
 
     /// <summary>Withdraws a correction nobody has answered yet, or a deletion not yet begun; only its asker may.</summary>
@@ -328,6 +343,128 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
         return asked.IsSuccess
             ? Result<SubjectRequestView>.Success((await MineAsync(requester, cancellationToken).ConfigureAwait(false)).Single(v => v.Id == id))
             : Result<SubjectRequestView>.Failure(asked.Error);
+    }
+
+    /// <summary>
+    /// Books a deletion of each idle household's owner's account (D186), asked in the owner's name
+    /// so they can keep it, due <see cref="IdleNoticeDays"/> days on; each of the household's
+    /// grown-ups is emailed and notified. See <see cref="IHouseholdDeletions.AskIdleAsync"/> for
+    /// which are passed over.
+    /// </summary>
+    public async Task<int> AskIdleAsync(IReadOnlyList<IdleHousehold> households, DateTimeOffset idleSince, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(households);
+        if (households.Count == 0)
+        {
+            return 0;
+        }
+
+        Guid[] owners = [.. households.Select(h => h.Owner.Value).Distinct()];
+        Guid[] everyone = [.. households.SelectMany(h => h.Others.Select(o => o.Value)).Concat(owners).Distinct()];
+        Guid tenantId = tenant.TenantId.Value;
+        DateTimeOffset now = clock.StoredNow();
+        DateTimeOffset due = now.AddDays(IdleNoticeDays);
+        DateOnly day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, tenant.TimeZone).DateTime);
+        return await db.InTransactionAsync(async ct =>
+        {
+            // Made or used since: signed in, or a session renewed, as the app does while it's used.
+            HashSet<Guid> used = [.. await db.Database.SqlQuery<Guid>(
+                $"""
+                 select u.id as "Value" from identity.app_user u
+                  where u.id = any({everyone})
+                    and (u.created_at >= {idleSince} or u.last_login_at >= {idleSince}
+                         or exists (select 1 from identity.refresh_token r where r.user_id = u.id and r.issued_at >= {idleSince}))
+                 """).ToListAsync(ct).ConfigureAwait(false)];
+            // An owner who asked for anything about their data since, or has a deletion open, is
+            // left alone: keeping the account last time counts as using it.
+            HashSet<Guid> askable = [.. await db.Database.SqlQuery<Guid>(
+                $"""
+                 select u.id as "Value" from identity.app_user u
+                  where u.id = any({owners}) and u.account_kind = 'adult' and u.status = 'active' and u.deleted_at is null
+                    and not exists (select 1 from identity.subject_request q
+                                     where q.subject_user_id = u.id and q.kind = 'delete' and q.state in ('received','in_progress'))
+                    and not exists (select 1 from identity.subject_request q
+                                     where (q.subject_user_id = u.id or q.requested_by_user_id = u.id)
+                                       and greatest(q.created_at, q.closed_at) >= {idleSince})
+                 """).ToListAsync(ct).ConfigureAwait(false)];
+            HashSet<Guid> adults = [.. await db.Database.SqlQuery<Guid>(
+                $"""
+                 select u.id as "Value" from identity.app_user u
+                  where u.id = any({everyone}) and u.account_kind = 'adult' and u.status = 'active' and u.deleted_at is null
+                 """).ToListAsync(ct).ConfigureAwait(false)];
+
+            int booked = 0;
+            HashSet<Guid> asked = [];
+            foreach (IdleHousehold household in households)
+            {
+                Guid owner = household.Owner.Value;
+                Guid[] others = [.. household.Others.Select(o => o.Value).Where(o => o != owner).Distinct()];
+                if (!askable.Contains(owner) || used.Contains(owner) || others.Any(used.Contains) || !asked.Add(owner))
+                {
+                    continue;
+                }
+
+                Guid id = UuidV7.NewId();
+                Guid[]? watched = others.Length == 0 ? null : others;
+                await db.Database.ExecuteSqlAsync(
+                    $"""
+                     insert into identity.subject_request (id, tenant_id, subject_user_id, requested_by_user_id, kind, state, verified_at, due_at,
+                                                           origin, watched_user_ids, created_at)
+                     values ({id}, {tenantId}, {owner}, {owner}, 'delete', 'received', {now}, {due}, {RetentionOrigin}, {watched}, {now})
+                     """, ct).ConfigureAwait(false);
+                await BookErasureAsync(id, due, ct).ConfigureAwait(false);
+                await AuditAsync(Asked, id, household.Owner, ct, ("kind", Delete), ("origin", RetentionOrigin)).ConfigureAwait(false);
+
+                Dictionary<string, string> date = new(StringComparer.Ordinal) { ["date"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
+                foreach (Guid person in others.Where(adults.Contains).Prepend(owner))
+                {
+                    bool isOwner = person == owner;
+                    IdleHouseholdNotice notice = new(id, person, isOwner, day);
+                    await db.EnqueueJobAsync(new JobRequest
+                    {
+                        JobType = IdleHouseholdNotice.JobType,
+                        TenantId = tenant.TenantId,
+                        Payload = notice,
+                        UniqueKey = notice.UniqueKey,
+                    }, ct).ConfigureAwait(false);
+                    await db.PublishAsync(tenant.TenantId, new NotificationRequested(
+                        person, NotificationKind, isOwner ? "notify.subject_request.idle_household" : "notify.subject_request.idle_household_member",
+                        date, isOwner ? "/account/data" : "/account", $"subject_request.idle_household:{id:N}:{person:N}"), ct).ConfigureAwait(false);
+                }
+
+                booked++;
+            }
+
+            return booked;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// When an idle household's deletion falls due (D186): withdraws it, audited, if the owner or
+    /// anyone else in the household has signed in, or renewed a session, since it was booked.
+    /// True when it was withdrawn; a person's own deletion is never touched.
+    /// </summary>
+    public Task<bool> KeepIfUsedAsync(Guid requestId, UserId subject, CancellationToken cancellationToken = default)
+    {
+        DateTimeOffset now = clock.StoredNow();
+        return db.InTransactionAsync(async ct =>
+        {
+            int changed = await db.Database.ExecuteSqlAsync(
+                $"""
+                 update identity.subject_request q set state = 'withdrawn', closed_at = {now}, held_for = null
+                  where q.id = {requestId} and q.kind = 'delete' and q.state = 'received' and q.origin = {RetentionOrigin}
+                    and exists (select 1 from identity.app_user u
+                                 where (u.id = q.subject_user_id or u.id = any(coalesce(q.watched_user_ids, array[]::uuid[])))
+                                   and (u.last_login_at > q.verified_at
+                                        or exists (select 1 from identity.refresh_token r where r.user_id = u.id and r.issued_at > q.verified_at)))
+                 """, ct).ConfigureAwait(false);
+            if (changed > 0)
+            {
+                await AuditAsync(Withdrawn, requestId, subject, ct, ("by", BySignIn)).ConfigureAwait(false);
+            }
+
+            return changed > 0;
+        }, cancellationToken);
     }
 
     /// <summary>A deletion the worker should carry on with: received and due, or already begun; else null.</summary>
@@ -506,7 +643,8 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
         return [.. found.Select(q => new SubjectRequestQueueItem(
             q.Id, q.Kind, q.State, q.Requester, q.SubjectId != q.RequesterId ? q.SubjectName : null, q.Details, q.Note,
             q.CreatedAt, q.DueAt, q.ClosedAt, q.State is "received" or "in_progress" && q.DueAt < now,
-            q.HandledBy is not null, q.HandledBy == reader.Value, q.RequesterId == reader.Value || q.SubjectId == reader.Value, q.HeldFor))];
+            q.HandledBy is not null, q.HandledBy == reader.Value, q.RequesterId == reader.Value || q.SubjectId == reader.Value, q.HeldFor,
+            q.Origin == RetentionOrigin))];
     }
 
     /// <summary>Takes on a correction, so others on the list see someone has it.</summary>
@@ -609,7 +747,8 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
                coalesce(case when ru.account_kind = 'adult' then ru.email::text end, ru.user_name::text) as "Requester",
                (select c.claim_value from identity.app_user_claim c where c.user_id = q.subject_user_id and c.claim_type = 'given_name' limit 1) as "SubjectName",
                q.details as "Details", q.note as "Note", q.created_at as "CreatedAt", q.due_at as "DueAt", q.closed_at as "ClosedAt",
-               q.handled_by as "HandledBy", q.artifact is not null as "HasCopy", q.artifact_expires_at as "ExpiresAt", q.held_for as "HeldFor"
+               q.handled_by as "HandledBy", q.artifact is not null as "HasCopy", q.artifact_expires_at as "ExpiresAt", q.held_for as "HeldFor",
+               q.origin as "Origin"
           from identity.subject_request q
           join identity.app_user ru on ru.id = q.requested_by_user_id
         """;
@@ -646,7 +785,8 @@ public sealed class SubjectRequests(IdentityDbContext db, ITenantContext tenant,
 
     private sealed record StoredRequest(
         Guid Id, string Kind, string State, Guid SubjectId, Guid RequesterId, string Requester, string? SubjectName, string? Details, string? Note,
-        DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, Guid? HandledBy, bool HasCopy, DateTimeOffset? ExpiresAt, string[]? HeldFor);
+        DateTimeOffset CreatedAt, DateTimeOffset DueAt, DateTimeOffset? ClosedAt, Guid? HandledBy, bool HasCopy, DateTimeOffset? ExpiresAt, string[]? HeldFor,
+        string Origin);
 
     private sealed record CopyRow(Guid SubjectId, byte[] Bytes, DateTimeOffset CreatedAt);
 }
@@ -697,6 +837,12 @@ public sealed class EraseSubjectHandler(
         }
 
         UserId person = new(due.SubjectId);
+        if (due.State == "received" && await requests.KeepIfUsedAsync(due.Id, person, cancellationToken).ConfigureAwait(false))
+        {
+            // An idle household's (D186), and someone in it has signed in since: it's kept.
+            return;
+        }
+
         List<ISubjectErasure> modules = [.. erasures.OrderBy(e => e.Name == IdentitySubjectErasure.ModuleName).ThenBy(e => e.Name, StringComparer.Ordinal)];
         if (due.State == "received")
         {
@@ -771,6 +917,7 @@ public static class SubjectRequestModule
     public static IServiceCollection AddSubjectRequestJobs(this IServiceCollection services)
     {
         services.AddScoped<SubjectRequests>();
+        services.AddScoped<IHouseholdDeletions>(sp => sp.GetRequiredService<SubjectRequests>());
         services.AddJobHandler<CopyExpiresHandler>();
         services.AddJobHandler<EraseSubjectHandler>();
         services.AddScoped<ISubjectErasure, IdentitySubjectErasure>();

@@ -112,6 +112,21 @@ public sealed class YourDataScreenTests
     }
 
     [Fact]
+    public async Task An_idle_households_deletion_says_the_county_asked_and_can_be_kept()
+    {
+        const string Idle = """
+            [{"id":"da000000-0000-0000-0000-0000000000d3","kind":"delete","state":"received","forChild":false,"subjectName":null,"details":null,"note":null,
+              "createdAt":"2026-12-01T15:00:00Z","dueAt":"2026-12-31T15:00:00Z","closedAt":null,"availableUntil":null,"idle":true}]
+            """;
+        using FakeApi api = SignedIn(Idle);
+        string html = Shown(await RenderAsync<YourData>(api));
+
+        html.ShouldNotContain("app.data.");
+        html.ShouldContain("The county asked for this: nobody in your household had signed in, applied or been enrolled for three years.");
+        html.ShouldContain(">Keep my account</button>");
+    }
+
+    [Fact]
     public async Task Nothing_asked_yet_says_so()
     {
         using FakeApi api = SignedIn("[]");

@@ -98,7 +98,14 @@
         <div class="field">
             <label for="nearAddress">@T["finder.field.near_address"]</label>
             <input id="nearAddress" name="nearAddress" type="text" maxlength="200" autocomplete="street-address" value="@NearAddressText"
-                   aria-invalid="@InvalidMarker("nearAddress")" aria-describedby="@AddressDescribedBy" />
+                   aria-invalid="@InvalidMarker("nearAddress")" aria-describedby="@AddressDescribedBy"
+                   data-suggest="@(Geocoder.IsConfigured ? SuggestPath : null)" data-suggest-min="@(Geocoder.IsConfigured ? NearAddress.MinSuggestLength : null)" />
+            @if (Geocoder.IsConfigured)
+            {
+                @* Filled by address-suggest.js as the person types (D192); empty and hidden without it. *@
+                <ul class="address-suggestions" id="nearAddress-suggestions" aria-label="@T["finder.suggest.list"]" hidden></ul>
+                <p class="visually-hidden" role="status" id="nearAddress-suggested" data-count-text="@T["finder.suggest.count"]"></p>
+            }
             <p class="hint" id="nearAddress-hint">@T["finder.field.near_address_hint"]</p>
             @FieldError("nearAddress")
             @if (_addressChoices.Count > 0)
@@ -485,6 +492,12 @@
     private string? InvalidMarker(string field) => HasError(field) ? "true" : null;
 
     private string? DescribedBy(string field) => HasError(field) ? $"err-{field}" : null;
+
+    /// <summary>
+    /// The API's address suggestions (D192), on this site's own origin: the proxy sends
+    /// <c>/api/</c> to the API, as the email links need (D190).
+    /// </summary>
+    private const string SuggestPath = "/api/v1/geocode";
 
     private string AddressDescribedBy => HasError(NearAddress.Key) ? $"nearAddress-hint err-{NearAddress.Key}" : "nearAddress-hint";
 

@@ -695,7 +695,11 @@ person searched for or where they are.
   `POST /me/texts/phone/confirm` confirms it, `DELETE /me/texts/phone` removes it. The app uses
   them from 2026-12-05 (D189).
 - **Waiting:** sync and the tile and geocode proxies wait on offline attendance (M3) and Q7.
-  *Q7 is answered (D183): Nominatim, the county's own. The geocode proxy isn't built yet.*
+  *Q7 is answered (D183): Nominatim, the county's own.*
+- **Geocode** (2026-12-05, D192): `GET /geocode?q=` suggests the county's addresses matching
+  what's typed, for the app's and the website's address fields: anonymous, labels only (no
+  point), `no-store`, limited by network, and nothing under 6 characters. The search still
+  geocodes its own `nearAddress`; the tile proxy waits.
 
 *Changed (2026-10-20, D35):* the inbox comes back in words (`title`, `body`), in the
 request's language, worded as the push was. The web serves `/.well-known/apple-app-site-association`

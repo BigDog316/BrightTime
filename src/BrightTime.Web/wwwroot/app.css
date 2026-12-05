@@ -1505,3 +1505,20 @@ main.embed {
 .pre-line {
     white-space: pre-line;
 }
+
+/* Address suggestions under the finder's field (D192). */
+.address-suggestions {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+}
+
+.address-suggestions:not([hidden]) {
+    display: grid;
+    gap: 0.25rem;
+}
+
+.address-suggestions button.secondary-button {
+    text-align: start;
+    width: 100%;
+}

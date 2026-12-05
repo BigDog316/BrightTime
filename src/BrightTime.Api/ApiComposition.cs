@@ -279,6 +279,7 @@ public static class ApiComposition
         int perMinute = Math.Max(1, configuration.GetValue("Auth:SignInAttemptsPerMinute", 10));
         int reportsPerHour = Math.Max(1, configuration.GetValue("Moderation:PublicReportsPerHour", 10));
         int surveyAnswersPerHour = Math.Max(1, configuration.GetValue("Surveys:ResponsesPerHour", 30));
+        int suggestionsPerMinute = Math.Max(1, configuration.GetValue("Api:AddressSuggestionsPerMinute", 120));
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -301,6 +302,10 @@ public static class ApiComposition
             o.AddPolicy(PublicReportLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                 ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = reportsPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+            // Address suggestions (D192) reach the county's Nominatim on every call: by network, as the search is.
+            o.AddPolicy(Public.GeocodeEndpoints.RateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+                ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = suggestionsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.AddPolicy(SurveyResponseLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                 ClientNetwork.PartitionKey(http.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = surveyAnswersPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));

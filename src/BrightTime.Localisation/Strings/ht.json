@@ -3232,6 +3232,8 @@
   "finder.sort.newest": "Pi nouvo",
   "finder.sort.relevance": "Pi bon rezilta",
   "finder.sort.soonest": "Kòmanse pi vit",
+  "finder.suggest.count": "Adrès ki koresponn: {count}",
+  "finder.suggest.list": "Adrès ki koresponn",
   "finder.title": "Jwenn yon bagay pou fè",
   "finder.view.label": "Montre rezilta yo kòm",
   "finder.view.list": "Lis",

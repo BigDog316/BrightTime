@@ -67,6 +67,13 @@ public sealed class AppClientContractTests(ApiFixture api)
         {
             Ok(await client.SearchAsync(SearchFilters.StartingSoon, next, Ct)).Items.ShouldNotContain(i => i.Id == soon.Items[0].Id);
         }
+
+        // Address suggestions (D192): what the field will offer as it's typed.
+        string typed = $"{Guid.NewGuid():N}"[..10] + " Mill";
+        api.Geocoder.AnswerPlaces(typed, ("4 Mill Road, Millbrook", 42.0, -73.9));
+        AddressSuggestions suggested = Ok(await client.AddressSuggestionsAsync(typed, Ct));
+        suggested.Available.ShouldBeTrue();
+        suggested.Suggestions.ShouldBe(["4 Mill Road, Millbrook"]);
     }
 
     [Fact]

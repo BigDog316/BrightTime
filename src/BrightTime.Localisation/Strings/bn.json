@@ -3232,6 +3232,8 @@
   "finder.sort.newest": "সবচেয়ে নতুন",
   "finder.sort.relevance": "সবচেয়ে মানানসই",
   "finder.sort.soonest": "সবচেয়ে আগে শুরু",
+  "finder.suggest.count": "মিলে যাওয়া ঠিকানা: {count}",
+  "finder.suggest.list": "মিলে যাওয়া ঠিকানা",
   "finder.title": "করার মতো কিছু খুঁজুন",
   "finder.view.label": "ফলাফল দেখান",
   "finder.view.list": "তালিকা",

@@ -41,6 +41,13 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
     public Task<ApiResult<IReadOnlyList<SchoolSummary>>> SchoolsAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<SchoolSummary>>("public/schools", signedIn: false, ct);
 
+    /// <summary>
+    /// The county's addresses matching <paramref name="typed"/> (D192), from the server, which asks
+    /// the county's geocoder: the app never talks to one itself (D8).
+    /// </summary>
+    public Task<ApiResult<AddressSuggestions>> AddressSuggestionsAsync(string typed, CancellationToken ct = default) =>
+        GetAsync<AddressSuggestions>("geocode?q=" + Uri.EscapeDataString(typed ?? ""), signedIn: false, ct);
+
     /// <summary>A vocabulary's terms (<c>category</c>, <c>interest</c>, <c>accommodation</c>), named in the app's language.</summary>
     public Task<ApiResult<IReadOnlyList<Term>>> TermsAsync(string vocabulary, CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<Term>>("public/taxonomy/" + Uri.EscapeDataString(vocabulary), signedIn: false, ct);

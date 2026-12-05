@@ -3232,6 +3232,8 @@
   "finder.sort.newest": "الأحدث",
   "finder.sort.relevance": "الأنسب",
   "finder.sort.soonest": "يبدأ قريبًا",
+  "finder.suggest.count": "العناوين المطابقة: {count}",
+  "finder.suggest.list": "العناوين المطابقة",
   "finder.title": "ابحث عن شيء تفعله",
   "finder.view.label": "عرض النتائج على شكل",
   "finder.view.list": "قائمة",

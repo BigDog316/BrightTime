@@ -647,3 +647,17 @@ dl.facts dd {
         animation: none;
     }
 }
+
+/* Address suggestions under the finder's field (D192). */
+.address-suggestions {
+    display: grid;
+    gap: 0.25rem;
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+}
+
+.address-suggestions button {
+    text-align: start;
+    width: 100%;
+}

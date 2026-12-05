@@ -39,6 +39,17 @@ public sealed class SearchPageTests : IClassFixture<WebApplicationFactory<Progra
     }
 
     [Fact]
+    public async Task Without_a_geocoder_the_address_field_offers_no_suggestions()
+    {
+        // No geocoder in development (D183): the field asks nothing as it's typed in (D192).
+        string html = await GetAsync("/search");
+
+        html.ShouldContain("id=\"nearAddress\"");
+        html.ShouldNotContain("data-suggest");
+        html.ShouldNotContain("nearAddress-suggestions");
+    }
+
+    [Fact]
     public async Task Results_are_present_in_the_html_without_any_script()
     {
         string html = await GetAsync("/search");

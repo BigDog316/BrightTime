@@ -586,6 +586,10 @@ this at a hosted geocoder.
 4. Don't turn on Nominatim's query log (`NOMINATIM_LOG_DB` or `NOMINATIM_LOG_FILE`): it would
    keep the addresses families type. A proxy in front of the hosts must log no query strings,
    as `deploy/nginx/dev.conf` does.
+5. Address suggestions (D192) ask Nominatim as families type, once a pause in typing, through
+   `/api/v1/geocode`: size it for several lookups per search, not one. Each network gets
+   `Api:AddressSuggestionsPerMinute` (120); a school's or library's shared address may need more.
+   The website asks on its own origin, so the proxy must send `/api/` to the API.
 
 Without a base address, sites stay at their neighbourhoods' centres and the finder says address
 search isn't available. A site whose address isn't found, or is found outside the neighbourhood

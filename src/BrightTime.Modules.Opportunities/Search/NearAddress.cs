@@ -37,6 +37,15 @@ public sealed record NearAddressResult(NearAddressOutcome Outcome, Coordinate? O
 }
 
 /// <summary>
+/// Addresses in the county matching what's been typed so far (D192), as their labels, best first.
+/// <c>Available</c> is false when no geocoder is set up or it couldn't answer.
+/// </summary>
+public sealed record AddressSuggestions(bool Available, IReadOnlyList<string> Places)
+{
+    public static readonly AddressSuggestions None = new(true, []);
+}
+
+/// <summary>
 /// "Near an address" in the finder and the public API (D8, D183): the address is geocoded inside the
 /// request and nothing of it outlives the request.
 /// </summary>
@@ -65,6 +74,9 @@ public static class NearAddress
 
     public const int MaxLength = 200;
 
+    /// <summary>The fewest characters worth suggesting from: a house number and part of a street.</summary>
+    public const int MinSuggestLength = 6;
+
     /// <summary>A radius as typed: blank is none, and anything but whole metres in the search's range is refused.</summary>
     public static bool TryParseRadius(string? text, out Distance? radius)
     {
@@ -82,6 +94,48 @@ public static class NearAddress
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The county's addresses matching <paramref name="typed"/> so far (D192), for the person to
+    /// pick from while typing: the same lookup as a search's, kept as nowhere as a search's, and
+    /// only the labels come back, never a point. Each label is itself an address the search finds.
+    /// </summary>
+    /// <remarks>
+    /// The geocoder matches whole words, so a half-typed last word may find nothing until it's
+    /// finished. Fewer than <see cref="MinSuggestLength"/> characters asks nothing.
+    /// </remarks>
+    public static async Task<AddressSuggestions> SuggestAsync(
+        string? typed, IGeocoder geocoder, IGeographyQueries geography, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(geocoder);
+        ArgumentNullException.ThrowIfNull(geography);
+        string text = typed?.Trim() ?? "";
+        if (text.Length < MinSuggestLength)
+        {
+            return AddressSuggestions.None;
+        }
+
+        if (!geocoder.IsConfigured)
+        {
+            return new AddressSuggestions(false, []);
+        }
+
+        if (text.Length > MaxLength)
+        {
+            text = text[..MaxLength];
+        }
+
+        GeoBox? county = await geography.GetExtentAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            IReadOnlyList<GeocodeResult> places = GeocodePlaces.Distinct(await geocoder.GeocodeTransientAsync(text, county, cancellationToken).ConfigureAwait(false));
+            return new AddressSuggestions(true, [.. places.Select(p => p.Label!)]);
+        }
+        catch (GeocoderUnavailableException)
+        {
+            return new AddressSuggestions(false, []);
+        }
     }
 
     /// <summary>The address, near the place labelled <paramref name="choice"/> when it's found in more than one.</summary>

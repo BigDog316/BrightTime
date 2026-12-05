@@ -3232,6 +3232,8 @@
   "finder.sort.newest": "最新",
   "finder.sort.relevance": "最相关",
   "finder.sort.soonest": "最早开始",
+  "finder.suggest.count": "匹配的地址：{count}",
+  "finder.suggest.list": "匹配的地址",
   "finder.title": "找点事情做",
   "finder.view.label": "结果显示方式",
   "finder.view.list": "列表",

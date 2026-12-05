@@ -19,6 +19,9 @@ public sealed record SearchFilters
     /// <summary>The longest address the API takes.</summary>
     public const int MaxAddressLength = 200;
 
+    /// <summary>The fewest characters the server suggests addresses from (D192).</summary>
+    public const int MinSuggestLength = 6;
+
     public string? Text { get; init; }
 
     /// <summary>Listing kinds as the API names them: <c>program</c>, <c>event</c>, <c>job</c>, <c>resource</c>.</summary>

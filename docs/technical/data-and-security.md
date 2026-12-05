@@ -116,7 +116,9 @@ them:
   errors never carry the address, calendar feeds refuse one, and the deployment's nginx logs no
   query strings. The app sends a typed address the same way, with the search (D184). An address
   found in more than one place comes back with the places' labels to choose from, and the choice
-  rides with the address and is looked up again: no point is put in a URL (D187). Schools are
+  rides with the address and is looked up again: no point is put in a URL (D187). Suggestions
+  while typing (D192) go through `/api/v1/geocode` the same way: labels only, `no-store`, and
+  the website's script sends no cookie or referrer with them. Schools are
   reference data with a place and no student, so a search or a feed may name one (D184).
 - **Clearances are status and expiry only**, never a background-check report.
 - **No cardholder data.** Payment rows hold the gateway's ids and statuses.

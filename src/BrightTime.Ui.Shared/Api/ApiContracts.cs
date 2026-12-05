@@ -94,6 +94,12 @@ public sealed record NeighbourhoodSummary(string Code, string Name, int ListingC
 
 public sealed record SchoolSummary(Guid Id, string Name, Coordinate Location);
 
+/// <summary>
+/// The county's addresses matching what's been typed (D192), best first; <c>Available</c> is false
+/// when the server's geocoder couldn't answer.
+/// </summary>
+public sealed record AddressSuggestions(bool Available, IReadOnlyList<string> Suggestions);
+
 public sealed record Term(string Code, string Name, string? ParentCode, int SortOrder);
 
 public sealed record LocaleInfo(string Code, string NativeName, string Direction);

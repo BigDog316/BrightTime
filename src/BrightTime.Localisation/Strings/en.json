@@ -3232,6 +3232,8 @@
   "finder.sort.newest": "Newest",
   "finder.sort.relevance": "Best match",
   "finder.sort.soonest": "Starts soonest",
+  "finder.suggest.count": "Addresses that match: {count}",
+  "finder.suggest.list": "Addresses that match",
   "finder.title": "Find something to do",
   "finder.view.label": "Show results as",
   "finder.view.list": "List",

@@ -9125,6 +9125,55 @@ saved; the text reminders link only where offered); `UnsubscribePageTests` (the 
 to the settings).
 The whole suite, 1904 tests, passed here.
 
+### D192 — Address suggestions while typing (**proposed**)
+
+The address field had no suggestions: the plan's `/api/v1/geocode` proxy was never built, so a
+family typed a whole address, searched, and only then heard it was in two towns (D187). Sam
+chose on 2026-12-05 to suggest the county's addresses while typing, from the county's own
+Nominatim, in the app and on the website.
+
+**What Nominatim can do.** Nominatim matches whole words; it isn't built for autocomplete, so
+"12 Main St, Mill" finds nothing until "Millbrook" is typed out. Suggestions come once typing
+pauses (400 ms) with at least 6 characters, and improve as words are finished. Photon, which
+matches as you type, would be a second service for the county to run; it wasn't chosen.
+
+**The proxy.** `GET /api/v1/geocode?q=` (`GeocodeEndpoints`), anonymous as the search is, asks
+the same lookup a search does (`NearAddress.SuggestAsync`: inside the county, matches closer
+than a kilometre as one, a street or better) and answers `{ available, suggestions }`, labels
+only, best first, up to 5.
+- **Nothing kept.** No point comes back, the answer is `no-store`, the geocoder's client logs
+  nothing, and the proxy in front logs no query strings (D183).
+- **Limited by network,** `Api:AddressSuggestionsPerMinute` (120): each call reaches the
+  county's Nominatim. A partner's key is refused, as on any route without a scope (D149).
+- **Fewer than 6 characters** asks nothing; a geocoder not set up or not answering is
+  `available: false` with none, and the field just offers nothing.
+
+**In the app.** The search sheet's address field asks on a pause, drops any question still
+out when typing goes on, and lists the matches as buttons under the field; one tapped fills the
+field. Escape clears the list. A hidden status line says how many there are.
+
+**On the website.** `address-suggest.js` does the same on `/search`, asking `/api/v1/geocode`
+on the site's own origin (the proxy sends `/api/` to the API, as D190's links need), without
+cookies or a referrer. The field carries `data-suggest` only where a geocoder is set up.
+Without JavaScript the page is the plain form it was, and D187's choice after searching still
+applies.
+
+**Known gaps.**
+- **Not tried against a real Nominatim** or in a browser: the compose stack runs none, and the
+  seeded county is fictional. The tests use a fake geocoder; the website's script has no test
+  that runs it.
+- **The app's screen** has no test of its own: screen tests render, they don't type.
+- **Not a combobox.** The suggestions are a list of buttons after the field, reached with Tab;
+  the arrow keys don't move through them.
+- **Widgets** don't load the script, so an embedded finder has no suggestions.
+- **The new words are machine-drafted** in five languages (Q13).
+
+Tests: `GeocodeApiTests` (labels best first, `no-store`, no point; nothing asked under 6
+characters; a geocoder that can't answer says so); `AppClientContractTests` (the app's client
+reads them); `AddressSuggestionsWebTests` (the field, the empty list, the live count and the
+script on `/search`); `SearchPageTests` (no suggestions without a geocoder).
+The whole suite, 1908 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

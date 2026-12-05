@@ -3232,6 +3232,8 @@
   "finder.sort.newest": "Más nuevas",
   "finder.sort.relevance": "Más relevantes",
   "finder.sort.soonest": "Empiezan antes",
+  "finder.suggest.count": "Direcciones que coinciden: {count}",
+  "finder.suggest.list": "Direcciones que coinciden",
   "finder.title": "Encuentra algo que hacer",
   "finder.view.label": "Ver resultados como",
   "finder.view.list": "Lista",

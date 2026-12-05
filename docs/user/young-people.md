@@ -52,8 +52,8 @@ Signed in on the app, you also get:
 - An **inbox** and notifications, with **quiet hours** when your phone stays silent. You're told
   when a program checks your project or playlist step, and when you earn a badge. Turn either off
   under **Account → Notifications**.
-- **Reminders by text**, where your county has turned them on: on the website, under **Sign-in
-  and security**, **Get reminders by text**. If a parent or guardian manages your consents,
+- **Reminders by text**, where your county has turned them on: **Get reminders by text**, under
+  **Notification settings** in the app or **Sign-in and security** on the website. If a parent or guardian manages your consents,
   they need to have agreed to messages first.
 
 ## What your account can do

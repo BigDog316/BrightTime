@@ -8998,6 +8998,42 @@ guardian-managed teen refused; status and STOP and START callbacks, unsigned one
 window, a stop, the day's limit and the switch); `TextRemindersPageTests` (the page off and on, the terms to be agreed, a wrong code,
 choices saved, the phone removed). The whole suite, 1893 tests, passed here.
 
+### D189 — Reminders by text in the app (**proposed**)
+
+D188 built texts on the website and in the API, and left the app's screens for later. Sam chose
+them next on 2026-12-05.
+
+**The screen.** **Text reminders** (`/account/texts` in the app) does what the website's page does,
+through the same calls (`/me/texts`):
+- not offered, or not for this account, or waiting for a guardian: it says so, and asks for nothing;
+- no phone: the terms (the server's text, marked as English until they're translated), the number,
+  and the box to agree; **Text me a code** sends the number as typed with the terms' hash;
+- a code sent: the code, **Add my phone**, and **Use a different number**;
+- a phone on file: the number masked, which reminders come by text, **Save**, and **Remove my phone**.
+
+A refusal is said above the form, in the words the website uses (`error.texts.*`). One that changes
+what the screen should offer (switched off, not allowed, terms changed, no phone) loads it again.
+The number typed is kept on the screen only until it's confirmed, and is never kept on the device.
+
+**Getting there.** **Notification settings** shows **Get reminders by text** only where the county
+offers texts. If asking fails, the rest of the page is as it was. It isn't on the account menu:
+everywhere else, it would lead to a screen saying texts aren't offered.
+
+**Known gaps.**
+- **The code's lifetime** (10 minutes) is written into the screen as well as the server, since the
+  API's 202 answer to sending a code isn't read by the app's client.
+- **Too many codes** is said in the app's general words for too many tries (a 429), not the
+  website's.
+- **Not walked on a phone.** The compose stack has no Twilio, so texts aren't offered there; the
+  screen is checked by its tests and the client against the real API.
+
+Tests: `TextRemindersScreenTests` (nothing asked for until switched on; a young person told a
+guardian must agree; the terms before the number; a phone on file masked with its reminders; the
+link from notification settings only where offered, and the page unharmed when texts fail to load;
+what the client sends); `AppClientContractTests` (the app's client adds a phone with a real code,
+is refused stale terms, chooses reminders, and removes it). The whole suite, 1900 tests, passed
+here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

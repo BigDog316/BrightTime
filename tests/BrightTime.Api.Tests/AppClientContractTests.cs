@@ -174,6 +174,53 @@ public sealed class AppClientContractTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task A_parent_adds_a_phone_for_texts_in_the_app_chooses_reminders_and_removes_it()
+    {
+        RequireDatabase();
+        string email = await api.NewAdultAsync("apptexts");
+        string password = await api.SetPasswordAsync(email);
+        // A number of the test's own, so the per-number limit is never another test's.
+        string last = System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 10_000).ToString("D4", CultureInfo.InvariantCulture);
+        string exchange = System.Security.Cryptography.RandomNumberGenerator.GetInt32(200, 1000).ToString(CultureInfo.InvariantCulture);
+        string typed = $"(518) {exchange}-{last}";
+        await using ServiceProvider app = App();
+        await app.GetRequiredService<AppState>().StartAsync(Ct);
+        (await app.GetRequiredService<AppSession>().SignInAsync(email, password, Ct)).ShouldBeNull();
+        BrightTimeApi client = app.GetRequiredService<BrightTimeApi>();
+
+        await api.ExecuteAsync(
+            """
+            insert into platform.feature_flag (tenant_id, key, is_enabled) values (@t, 'notify.texts', true)
+            on conflict (tenant_id, key) do update set is_enabled = true
+            """, ("t", api.Data.TenantId));
+        try
+        {
+            TextSettings settings = Ok(await client.TextSettingsAsync(Ct));
+            (settings.Offered, settings.IsAllowed, settings.Phone).ShouldBe((true, true, (string?)null));
+            settings.Choices.Select(c => c.Kind).ShouldBe(["deadline_reminder", "session_reminder"], ignoreOrder: true);
+            settings.Terms.Hash.Length.ShouldBe(64);
+
+            (await client.SendTextCodeAsync(typed, new string('0', 64), Ct)).Problem!.Code.ShouldBe("texts.terms_stale");
+            Ok(await client.SendTextCodeAsync(typed, settings.Terms.Hash, Ct));
+            string code = api.Texts.LastCodeTo($"+1518{exchange}{last}");
+            TextSettings added = Ok(await client.ConfirmTextPhoneAsync(typed, code, Ct));
+            added.Phone.ShouldBe("••• ••• " + last);
+            added.Choices.ShouldAllBe(c => c.Enabled);
+
+            TextSettings chosen = Ok(await client.SetTextChoicesAsync([new TextChoice("deadline_reminder", false), new TextChoice("session_reminder", true)], Ct));
+            chosen.Choices.Single(c => c.Enabled).Kind.ShouldBe("session_reminder");
+
+            Ok(await client.RemoveTextPhoneAsync(Ct));
+            Ok(await client.TextSettingsAsync(Ct)).Phone.ShouldBeNull();
+            (await client.RemoveTextPhoneAsync(Ct)).Problem!.Status.ShouldBe(404);
+        }
+        finally
+        {
+            await api.ExecuteAsync("update platform.feature_flag set is_enabled = false where tenant_id = @t and key = 'notify.texts'", ("t", api.Data.TenantId));
+        }
+    }
+
+    [Fact]
     public async Task A_young_person_registers_signs_in_and_is_not_remembered_on_the_device()
     {
         RequireDatabase();

@@ -690,7 +690,8 @@ person searched for or where they are.
   channel, and one quiet window); `GET /me/notifications`; `POST /me/notifications/{id}/read`.
 - **Texts** (2026-12-05, D188): `GET` and `PUT /me/texts` (whether offered, eligibility, the
   masked phone, the choices, the terms); `POST /me/texts/phone` sends a code,
-  `POST /me/texts/phone/confirm` confirms it, `DELETE /me/texts/phone` removes it.
+  `POST /me/texts/phone/confirm` confirms it, `DELETE /me/texts/phone` removes it. The app uses
+  them from 2026-12-05 (D189).
 - **Waiting:** sync and the tile and geocode proxies wait on offline attendance (M3) and Q7.
   *Q7 is answered (D183): Nominatim, the county's own. The geocode proxy isn't built yet.*
 

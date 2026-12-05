@@ -1,5 +1,6 @@
 @page "/notifications/settings"
-@* Which kinds arrive where, and one quiet window for pushes (D33). *@
+@* Which kinds arrive where, and one quiet window for pushes (D33); and where the county offers
+   them, the way to reminders by text (D188). *@
 @inject BrightTimeApi Api
 @inject AppSession Session
 
@@ -56,6 +57,14 @@ else
                 <button type="submit" class="primary" disabled="@_busy">@T["app.save"]</button>
             </div>
         </form>
+
+        @if (_textsOffered)
+        {
+            <section aria-labelledby="texts-heading">
+                <h2 id="texts-heading">@T["account.texts.title"]</h2>
+                <p><a href="account/texts">@T["account.texts.link"]</a></p>
+            </section>
+        }
     }
 }
 
@@ -66,18 +75,23 @@ else
     private ApiProblem? _problem;
     private bool _busy;
     private bool _saved;
+    private bool _textsOffered;
 
     protected override Task OnInitializedAsync() => Session.IsSignedIn ? LoadAsync() : Task.CompletedTask;
 
     private async Task LoadAsync()
     {
         _problem = null;
+        Task<ApiResult<TextSettings>> texts = Api.TextSettingsAsync();
         ApiResult<NotificationSettings> settings = await Api.NotificationSettingsAsync();
         _problem = settings.Problem;
         if (settings.Value is { } s)
         {
             Accept(s);
         }
+
+        // Texts are an extra: if asking fails, the page goes on without the link.
+        _textsOffered = (await texts).Value?.Offered == true;
     }
 
     private void Accept(NotificationSettings s)

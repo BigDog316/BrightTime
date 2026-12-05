@@ -1,0 +1,274 @@
+@page "/account/texts"
+@* Reminders by text (D188), as on the website: add a phone, which a code texted to it confirms,
+   agreeing to the text terms; choose which reminders come by text; remove it. Offered only where
+   the county has switched texts on. The terms are the server's, in English until translated, and
+   agreed by their hash. *@
+@inject BrightTimeApi Api
+@inject AppSession Session
+
+<h1>@T["account.texts.title"]</h1>
+<p>@T["account.texts.intro"]</p>
+
+@if (!Session.IsSignedIn)
+{
+    <a class="button primary" href="sign-in?returnUrl=%2Faccount%2Ftexts">@T["account.sign_in.title"]</a>
+}
+else
+{
+    @if (_status is not null)
+    {
+        <p class="notice success" role="status">@_status</p>
+    }
+    @if (_refusal is not null)
+    {
+        <p class="notice error" role="alert" id="texts-error">@_refusal</p>
+    }
+    <ProblemNotice Problem="_problem" Retry="LoadAsync" />
+
+    @if (_settings is null && _problem is null)
+    {
+        <Busy />
+    }
+    else if (_settings is not null)
+    {
+        @if (!_settings.Offered)
+        {
+            <p>@T["account.texts.not_offered"]</p>
+        }
+        else if (!_settings.IsAllowed)
+        {
+            <p>@T[_settings.NeedsGuardian ? "account.texts.needs_guardian" : "account.texts.not_for_this_account"]</p>
+        }
+        else if (_settings.Phone is { } phone)
+        {
+            <p>@T.Format("account.texts.phone_on_file", ("phone", phone))</p>
+
+            <form class="stack" @onsubmit="SaveAsync">
+                <fieldset>
+                    <legend>@T["account.texts.choices_heading"]</legend>
+                    @foreach (TextChoice choice in _choices)
+                    {
+                        <label class="check">
+                            <input type="checkbox" checked="@choice.Enabled" @onchange="e => Set(choice, e)" />
+                            @T["account.texts.kind." + choice.Kind]
+                        </label>
+                    }
+                </fieldset>
+                <div class="actions">
+                    <button type="submit" class="primary" disabled="@_busy">@T["account.texts.save"]</button>
+                </div>
+            </form>
+
+            <div class="actions">
+                <button type="button" @onclick="RemoveAsync" disabled="@_busy">@T["account.texts.remove"]</button>
+            </div>
+        }
+        else if (_codeSentTo is not null)
+        {
+            <p>@T.Format("account.texts.code_sent", ("minutes", CodeLifetimeMinutes))</p>
+            <form class="stack" @onsubmit="ConfirmAsync">
+                <div class="field">
+                    <label for="code">@T["account.texts.code_label"]</label>
+                    <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required
+                           @bind="_code" aria-describedby="@(_refusal is null ? null : "texts-error")" />
+                </div>
+                <div class="actions">
+                    <button type="submit" class="primary" disabled="@_busy">@T["account.texts.confirm"]</button>
+                    <button type="button" @onclick="StartOver" disabled="@_busy">@T["account.texts.start_over"]</button>
+                </div>
+            </form>
+        }
+        else
+        {
+            <section aria-labelledby="terms-heading">
+                <h2 id="terms-heading">@T["account.texts.terms_heading"]</h2>
+                <div class="terms-text" lang="en" dir="ltr">
+                    @foreach (string paragraph in _settings.Terms.Text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        <p>@paragraph</p>
+                    }
+                </div>
+            </section>
+
+            <form class="stack" @onsubmit="SendCodeAsync">
+                <div class="field">
+                    <label for="phone">@T["account.texts.phone_label"]</label>
+                    <p class="hint" id="phone-hint">@T["account.texts.phone_hint"]</p>
+                    <input id="phone" type="tel" autocomplete="tel-national" maxlength="30" required dir="ltr"
+                           @bind="_phone" aria-describedby="phone-hint" />
+                </div>
+                <label class="check">
+                    <input type="checkbox" checked="@_agreed" @onchange="e => _agreed = e.Value is true" />
+                    @T["account.texts.agree"]
+                </label>
+                <div class="actions">
+                    <button type="submit" class="primary" disabled="@_busy">@T["account.texts.send_code"]</button>
+                </div>
+            </form>
+        }
+    }
+}
+
+@code {
+    /// <summary>How long a texted code works: the server's (D188), which says so in the text too.</summary>
+    private const int CodeLifetimeMinutes = 10;
+
+    private TextSettings? _settings;
+    private List<TextChoice> _choices = [];
+    private ApiProblem? _problem;
+    private string? _refusal;
+    private string? _status;
+    private string? _phone;
+    private string? _code;
+    private string? _codeSentTo;
+    private bool _agreed;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => Session.IsSignedIn ? LoadAsync() : Task.CompletedTask;
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        ApiResult<TextSettings> settings = await Api.TextSettingsAsync();
+        _problem = settings.Problem;
+        if (settings.Value is { } s)
+        {
+            Accept(s);
+        }
+    }
+
+    private void Accept(TextSettings s)
+    {
+        _settings = s;
+        _choices = [.. s.Choices];
+    }
+
+    private void Set(TextChoice choice, ChangeEventArgs e)
+    {
+        _status = null;
+        _choices[_choices.IndexOf(choice)] = choice with { Enabled = e.Value is true };
+    }
+
+    private async Task SendCodeAsync()
+    {
+        Clear();
+        if (!_agreed)
+        {
+            _refusal = T["account.texts.must_agree"];
+            return;
+        }
+
+        string typed = _phone?.Trim() ?? "";
+        await RunAsync(async () =>
+        {
+            ApiResult sent = await Api.SendTextCodeAsync(typed, _settings!.Terms.Hash);
+            if (sent.IsSuccess)
+            {
+                _codeSentTo = typed;
+                _code = null;
+            }
+            else
+            {
+                await RefusedAsync(sent.Problem!);
+            }
+        });
+    }
+
+    private async Task ConfirmAsync()
+    {
+        Clear();
+        await RunAsync(async () =>
+        {
+            ApiResult<TextSettings> confirmed = await Api.ConfirmTextPhoneAsync(_codeSentTo!, _code?.Trim() ?? "");
+            if (confirmed.Value is { } s)
+            {
+                Accept(s);
+                _codeSentTo = null;
+                _phone = null;
+                _agreed = false;
+                _status = T["account.texts.added"];
+            }
+            else
+            {
+                await RefusedAsync(confirmed.Problem!);
+            }
+        });
+    }
+
+    private async Task SaveAsync()
+    {
+        Clear();
+        await RunAsync(async () =>
+        {
+            ApiResult<TextSettings> saved = await Api.SetTextChoicesAsync(_choices);
+            if (saved.Value is { } s)
+            {
+                Accept(s);
+                _status = T["account.texts.saved"];
+            }
+            else
+            {
+                await RefusedAsync(saved.Problem!);
+            }
+        });
+    }
+
+    private async Task RemoveAsync()
+    {
+        Clear();
+        await RunAsync(async () =>
+        {
+            ApiResult removed = await Api.RemoveTextPhoneAsync();
+            // Already gone (404) is what was asked for.
+            if (removed.IsSuccess || removed.Problem!.Status == 404)
+            {
+                await LoadAsync();
+                _status = T["account.texts.removed"];
+            }
+            else
+            {
+                await RefusedAsync(removed.Problem!);
+            }
+        });
+    }
+
+    private void StartOver()
+    {
+        Clear();
+        _codeSentTo = null;
+        _code = null;
+    }
+
+    private void Clear()
+    {
+        _status = null;
+        _refusal = null;
+    }
+
+    private async Task RunAsync(Func<Task> work)
+    {
+        _busy = true;
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// What the server refused, in words beside the form. A refusal that changes what the page
+    /// should offer (switched off, or no longer allowed) loads it again.
+    /// </summary>
+    private async Task RefusedAsync(ApiProblem problem)
+    {
+        _refusal = Words.Problem(T, problem);
+        if (problem.Code is "texts.not_offered" or "texts.needs_guardian" or "texts.not_for_this_account" or "texts.terms_stale" or "texts.no_phone")
+        {
+            _codeSentTo = null;
+            await LoadAsync();
+        }
+    }
+}

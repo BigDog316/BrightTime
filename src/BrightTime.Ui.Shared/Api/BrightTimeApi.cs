@@ -190,6 +190,24 @@ public sealed class BrightTimeApi(HttpClient http, AppSession session, ITextCont
     public Task<ApiResult<NotificationSettings>> SetNotificationSettingsAsync(NotificationSettings settings, CancellationToken ct = default) =>
         SendAsync<NotificationSettings>(HttpMethod.Put, "me/notification-preferences", settings, signedIn: true, ct);
 
+    // ---- reminders by text (D188) ---------------------------------------------------------------
+
+    public Task<ApiResult<TextSettings>> TextSettingsAsync(CancellationToken ct = default) =>
+        GetAsync<TextSettings>("me/texts", signedIn: true, ct);
+
+    public Task<ApiResult<TextSettings>> SetTextChoicesAsync(IReadOnlyList<TextChoice> choices, CancellationToken ct = default) =>
+        SendAsync<TextSettings>(HttpMethod.Put, "me/texts", new { choices }, signedIn: true, ct);
+
+    /// <summary>Texts a code to the number as typed, agreeing to the terms with this hash. Accepted (202) with no more to say.</summary>
+    public Task<ApiResult> SendTextCodeAsync(string phone, string termsHash, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "me/texts/phone", new { phone, termsHash }, signedIn: true, ct);
+
+    public Task<ApiResult<TextSettings>> ConfirmTextPhoneAsync(string phone, string code, CancellationToken ct = default) =>
+        SendAsync<TextSettings>(HttpMethod.Post, "me/texts/phone/confirm", new { phone, code }, signedIn: true, ct);
+
+    public Task<ApiResult> RemoveTextPhoneAsync(CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, "me/texts/phone", null, signedIn: true, ct);
+
     /// <summary>Registers this phone for pushes, in the language its words should come in.</summary>
     public Task<ApiResult<RegisteredDevice>> RegisterDeviceAsync(string platform, string token, string? appVersion, string? osVersion, CancellationToken ct = default) =>
         SendAsync<RegisteredDevice>(HttpMethod.Post, "devices", new { platform, token, appVersion, osVersion, locale = language.Locale.Code }, signedIn: true, ct);

@@ -99,7 +99,8 @@ Email notifications aren't sent yet: for now, choose the inbox or your phone.
 ## Reminders by text
 
 Where your county has turned them on, deadline and session reminders can come **by text** to a
-US mobile number. On the website, go to **Sign-in and security**, then **Get reminders by text**:
+US mobile number. On the website, go to **Sign-in and security**, then **Get reminders by text**.
+In the app, go to **Account → Notification settings**, then **Get reminders by text**.
 1. Read the text terms, type your phone number, tick the box to agree and tap **Text me a code**.
 2. Type the 6-digit code we text you. It works for 10 minutes.
 3. Choose which reminders come by text. You can change this, or remove your phone, at any time.

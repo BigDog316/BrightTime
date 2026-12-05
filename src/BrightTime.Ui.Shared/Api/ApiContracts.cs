@@ -427,6 +427,24 @@ public sealed record ChannelChoice(string Kind, string Channel, bool Enabled);
 
 public sealed record NotificationSettings(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoice> Choices);
 
+/// <summary>A reminder that can come by text (D188), and whether it does.</summary>
+public sealed record TextChoice(string Kind, bool Enabled);
+
+/// <summary>The terms a person agrees to before a code is texted: English only for now, agreed by hash.</summary>
+public sealed record TextTerms(string Version, string Text, string Hash);
+
+/// <summary>
+/// Reminders by text (D188): whether the county offers them, whether this account may have them
+/// (<c>allowed</c>, <c>needs_guardian</c>, <c>not_for_this_account</c>), the phone masked once
+/// confirmed, and which reminders come by text.
+/// </summary>
+public sealed record TextSettings(bool Offered, string Eligibility, string? Phone, IReadOnlyList<TextChoice> Choices, TextTerms Terms)
+{
+    public bool IsAllowed => Eligibility == "allowed";
+
+    public bool NeedsGuardian => Eligibility == "needs_guardian";
+}
+
 public sealed record GuardianLink(Guid Id, string Relationship, string Status, string? VerificationMethod, DateTimeOffset? VerifiedAt);
 
 public sealed record GivenConsent(string Scope, string Method, DateTimeOffset GrantedAt);

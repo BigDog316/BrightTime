@@ -9091,7 +9091,7 @@ other choices; the one-click unsubscribe, anonymous, for that kind only, and a f
 refused); `UnsubscribePageTests` (the page asks first, then stops that kind; a bad link says so).
 The whole suite, 1903 tests, passed here.
 
-### D191 — Notification settings on the website (**proposed**)
+### D191 — Notification settings on the website (**accepted 2026-12-05**)
 
 D190 made email off until chosen, but only the app's **Notification settings** could turn it on,
 and the stop page sent people there. A family without the app had no way to choose email. Sam

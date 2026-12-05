@@ -8998,7 +8998,7 @@ guardian-managed teen refused; status and STOP and START callbacks, unsigned one
 window, a stop, the day's limit and the switch); `TextRemindersPageTests` (the page off and on, the terms to be agreed, a wrong code,
 choices saved, the phone removed). The whole suite, 1893 tests, passed here.
 
-### D189 — Reminders by text in the app (**proposed**)
+### D189 — Reminders by text in the app (**accepted 2026-12-05**)
 
 D188 built texts on the website and in the API, and left the app's screens for later. Sam chose
 them next on 2026-12-05.

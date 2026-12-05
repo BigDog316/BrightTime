@@ -68,6 +68,9 @@ public static class RegistrationServices
         services.AddBrightTimeDbContext<BrightTime.Modules.Notifications.Persistence.NotificationsDbContext>(connection,
             BrightTime.Modules.Notifications.Persistence.NotificationsDbContext.SchemaName,
             BrightTime.Modules.Notifications.Persistence.NotificationsDbContext.MigrationsHistoryTable);
+        // Reminders by text, on the account's page (D188).
+        services.AddScoped<BrightTime.Modules.Identity.Contracts.IAccountPhones, BrightTime.Modules.Identity.Consent.AccountPhoneStore>();
+        BrightTime.Modules.Notifications.NotificationsModule.AddTexts(services, configuration);
         AddSubjectErasures(services);
 
         // Workforce (M6): mentors' profiles, and the search organisations' staff make (D129).

@@ -8,6 +8,7 @@ children's profiles and consent. Young people with their own account have
 - [Saving activities and reminders](#saving-activities-and-reminders)
 - [Your feed, interests and area (app)](#your-feed-interests-and-area-app)
 - [Notifications (app)](#notifications-app)
+- [Reminders by text](#reminders-by-text)
 - [Your account](#your-account)
 - [Children's profiles and consent (app)](#childrens-profiles-and-consent-app)
 - [Giving a child their own sign-in at 13](#giving-a-child-their-own-sign-in-at-13)
@@ -94,6 +95,21 @@ new messages, and for young people their work being checked and badges they earn
 go to your inbox.
 
 Email notifications aren't sent yet: for now, choose the inbox or your phone.
+
+## Reminders by text
+
+Where your county has turned them on, deadline and session reminders can come **by text** to a
+US mobile number. On the website, go to **Sign-in and security**, then **Get reminders by text**:
+1. Read the text terms, type your phone number, tick the box to agree and tap **Text me a code**.
+2. Type the 6-digit code we text you. It works for 10 minutes.
+3. Choose which reminders come by text. You can change this, or remove your phone, at any time.
+
+Texts are sent between 8 am and 9 pm, and not in your quiet hours. You get at most 5 a day.
+Each one has only a link, never a child's name. Reply **STOP** to any text to stop them all, and
+**START** to have them again. Message and data rates may apply.
+
+Young people can have texts too, if a parent or guardian who manages their account has agreed to
+messages. Accounts for children under 13 can't.
 
 ## Your account
 

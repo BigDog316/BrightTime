@@ -222,6 +222,7 @@ After any rotation, keep the old secret somewhere safe until whatever it protect
 | Audit client hash | `Audit:ClientHashKey` (Web, Api) | Changing it breaks the link between old and new hashes of the same client. Change it only deliberately | Change it: what it hashes (addresses, browsers) is low value, and the break is the lesser harm |
 | Database logins | `ConnectionStrings:*` (each host) | Give the login a new password (`alter role … password`), update the host's connection string, restart it. One login per host and role, so one at a time | The same, and look at `pg_stat_activity` and the server's log for the login's sessions |
 | Stripe | `Payments:Stripe:SecretKey`, `:WebhookSecret` (Api) | Roll the key in Stripe's dashboard, which keeps the old one working for the time you choose; set the new one and restart. Roll the webhook secret the same way | Roll both in Stripe with no overlap |
+| Twilio | `Sms:Twilio:AuthToken` (Api, Web, worker) | Make a secondary auth token in Twilio's console, promote it, set it, restart. Callbacks signed with the old token are refused once it's gone | Promote a new token at once; the old one stops |
 | Firebase | `Push:Fcm:ServiceAccountJson` (worker) | Add a key to the service account in Google Cloud, set it, restart, then delete the old key there | Delete the leaked key in Google Cloud first |
 | Mail | `Email:UserName`, `Email:Password` (Web, Api, worker) | Change it with the mail provider, then here | The same |
 | Sign-in providers | `Auth:External:<name>:ClientSecret` (Web) | Add a second secret at the provider, set it, restart, delete the old one there | Delete it at the provider first |
@@ -521,6 +522,25 @@ Set `Push:Fcm:ProjectId` and `Push:Fcm:ServiceAccountJson` in the worker to send
 Cloud Messaging (D40). Without them, pushes are written to the log. Devices that FCM reports as gone
 are revoked. The app's push registration also needs the Firebase project's config files in the app
 build. Apple delivery goes through FCM as well, which needs the Apple developer account.
+
+## Texts
+
+Reminders by text (D188) need, on Api, Web and the worker, `Sms:Twilio:AccountSid`,
+`Sms:Twilio:AuthToken` and `Sms:Twilio:MessagingServiceSid`, and for each county the feature flag
+`notify.texts` on. Without either, texts aren't offered and nothing is sent.
+
+In Twilio:
+- **A2P 10DLC** (Q9): register the county's brand and a campaign for reminders, and put its
+  numbers in a **Messaging Service**. Carriers block unregistered texts. This takes weeks.
+- Turn on the Messaging Service's **Advanced Opt-Out**, which answers STOP and HELP.
+- Set its incoming-message webhook to `https://<tenant host>/api/v1/webhooks/sms/twilio/inbound`
+  (POST). The status callback is sent with each text, to the same host's
+  `/api/v1/webhooks/sms/twilio/status`.
+
+Callbacks are believed only by their signature, which covers the URL Twilio called. The proxy
+must pass the original `Host` and `X-Forwarded-Proto`, or every callback is refused (403).
+Delivery rows for texts are `notify.delivery` with channel `sms`; stopped and unreachable
+numbers are in `notify.suppression_list`, by hash.
 
 ## Mail
 

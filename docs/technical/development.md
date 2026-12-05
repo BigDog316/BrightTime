@@ -69,7 +69,7 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
   (`tests/Shared`, in every test project). It reads every 50 ms for up to 30 seconds and then
   throws, naming what it waited for and the last value it read (D175).
 
-The full suite is 1857 tests (at D187), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1893 tests (at D188), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 
 **Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
 native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a

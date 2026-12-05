@@ -1,0 +1,208 @@
+@page "/account/texts"
+@using BrightTime.Modules.Identity.Contracts
+@using BrightTime.Modules.Notifications.Contracts
+@using BrightTime.Modules.Notifications.Texts
+@using BrightTime.SharedKernel.Primitives
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inherits ConsoleComponent
+
+@* Reminders by text (D188): add a phone, which a code texted to it confirms, agreeing to the text
+   terms; choose which reminders come by text; remove it. Offered only where the county has
+   switched texts on and Twilio is configured. The code step isn't a redirect: the number it was
+   sent to rides in the form, never in the address. *@
+
+<PageTitle>@T["account.texts.title"] · BrightTime</PageTitle>
+
+<h1>@T["account.texts.title"]</h1>
+<p>@T["account.texts.intro"]</p>
+
+@if (!Availability.CanSignIn || _settings is null)
+{
+    <p>@T["account.unavailable"]</p>
+}
+else if (!_settings.Offered)
+{
+    <p>@T["account.texts.not_offered"]</p>
+}
+else if (_settings.Eligibility != TextEligibility.Allowed)
+{
+    <p>@T[_settings.Eligibility == TextEligibility.NeedsGuardian ? "account.texts.needs_guardian" : "account.texts.not_for_this_account"]</p>
+}
+else
+{
+    @if (DoneMessage is { } done)
+    {
+        <p class="notice success" role="status">@done</p>
+    }
+    @if (_problem is not null)
+    {
+        <p class="notice error" role="alert" id="texts-error">@_problem</p>
+    }
+
+    @if (_settings.Phone is { } phone)
+    {
+        <p>@T.Format("account.texts.phone_on_file", ("phone", phone))</p>
+
+        <form method="post" class="editor" @formname="choices" @onsubmit="SaveAsync">
+            <AntiforgeryToken />
+            <fieldset>
+                <legend>@T["account.texts.choices_heading"]</legend>
+                @foreach (TextChoice choice in _settings.Choices)
+                {
+                    <div class="field checkbox">
+                        <input id="kind-@choice.Kind" name="kind-@choice.Kind" type="checkbox" value="yes" checked="@choice.Enabled" />
+                        <label for="kind-@choice.Kind">@T["account.texts.kind." + choice.Kind]</label>
+                    </div>
+                }
+            </fieldset>
+            <div class="actions">
+                <button type="submit">@T["account.texts.save"]</button>
+            </div>
+        </form>
+
+        <form method="post" class="editor" @formname="remove" @onsubmit="RemoveAsync">
+            <AntiforgeryToken />
+            <div class="actions">
+                <button type="submit" class="secondary-button">@T["account.texts.remove"]</button>
+            </div>
+        </form>
+    }
+    else if (_codeFor is { } number)
+    {
+        <p>@T.Format("account.texts.code_sent", ("minutes", TextMessages.CodeLifetimeMinutes))</p>
+        <form method="post" class="editor" @formname="confirm" @onsubmit="ConfirmAsync">
+            <AntiforgeryToken />
+            <input type="hidden" name="phone" value="@number" />
+            <div class="field">
+                <label for="code">@T["account.texts.code_label"]</label>
+                <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required
+                       aria-describedby="@(_problem is null ? null : "texts-error")" />
+            </div>
+            <div class="actions">
+                <button type="submit">@T["account.texts.confirm"]</button>
+            </div>
+        </form>
+        <p><a href="/account/texts">@T["account.texts.start_over"]</a></p>
+    }
+    else
+    {
+        <section aria-labelledby="terms-heading">
+            <h2 id="terms-heading">@T["account.texts.terms_heading"]</h2>
+            <div class="terms-text" lang="en">
+                @foreach (string paragraph in TextTerms.Text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    <p>@paragraph</p>
+                }
+            </div>
+        </section>
+
+        <form method="post" class="editor" @formname="add" @onsubmit="AddAsync">
+            <AntiforgeryToken />
+            <input type="hidden" name="terms" value="@TextTerms.HashHex" />
+            <div class="field">
+                <label for="phone">@T["account.texts.phone_label"]</label>
+                <p class="hint" id="phone-hint">@T["account.texts.phone_hint"]</p>
+                <input id="phone" name="phone" type="tel" autocomplete="tel-national" maxlength="@UsPhoneNumber.MaxLength" required
+                       value="@_typed" aria-describedby="phone-hint" />
+            </div>
+            <div class="field checkbox">
+                <input id="agree" name="agree" type="checkbox" value="yes" required />
+                <label for="agree">@T["account.texts.agree"]</label>
+            </div>
+            <div class="actions">
+                <button type="submit">@T["account.texts.send_code"]</button>
+            </div>
+        </form>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
+
+    private TextSettings? _settings;
+    private string? _problem;
+    private string? _codeFor;
+    private string? _typed;
+
+    private string? DoneMessage => Done switch
+    {
+        "added" => T["account.texts.added"],
+        "removed" => T["account.texts.removed"],
+        "saved" => T["account.texts.saved"],
+        _ => null,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.CanSignIn)
+        {
+            _settings = await Get<TextMessages>().GetAsync(Actor, HttpContext.RequestAborted);
+
+            // The form being answered has to be on the page to receive it.
+            if (IsPost && FormValue("_handler") == "confirm" && UsPhoneNumber.TryNormalise(FormValue("phone"), out string number))
+            {
+                _codeFor = number;
+            }
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        _typed = FormValue("phone");
+        if (FormValue("agree") != "yes")
+        {
+            _problem = T["account.texts.must_agree"];
+            return;
+        }
+
+        Result<TextCodeSent> sent = await Get<TextMessages>().StartAsync(Actor, _typed, FormValue("terms"), T, HttpContext.RequestAborted);
+        if (sent.IsSuccess && UsPhoneNumber.TryNormalise(_typed, out string number))
+        {
+            _codeFor = number;
+            return;
+        }
+
+        _problem = Problem(sent.Error);
+    }
+
+    private async Task ConfirmAsync()
+    {
+        string phone = FormValue("phone");
+        Result<TextSettings> confirmed = await Get<TextMessages>().ConfirmAsync(Actor, phone, FormValue("code"), HttpContext.RequestAborted);
+        if (confirmed.IsSuccess)
+        {
+            Navigation.NavigateTo("/account/texts?done=added");
+            return;
+        }
+
+        _problem = Problem(confirmed.Error);
+        // A code that ran out, or took too many tries, needs a new one: back to the number.
+        bool again = confirmed.Error.Code is "texts.code" or "texts.code_wrong";
+        _codeFor = again && UsPhoneNumber.TryNormalise(phone, out string number) ? number : null;
+        _typed = again ? null : phone;
+    }
+
+    private async Task SaveAsync()
+    {
+        Result<TextSettings> saved = await Get<TextMessages>().SetChoicesAsync(Actor,
+            [.. NotificationKinds.Textable.Select(k => new TextChoice(k, FormValue("kind-" + k) == "yes"))], HttpContext.RequestAborted);
+        if (saved.IsSuccess)
+        {
+            Navigation.NavigateTo("/account/texts?done=saved");
+            return;
+        }
+
+        _problem = Problem(saved.Error);
+    }
+
+    private async Task RemoveAsync()
+    {
+        await Get<TextMessages>().RemoveAsync(Actor, HttpContext.RequestAborted);
+        Navigation.NavigateTo("/account/texts?done=removed");
+    }
+
+    /// <summary>The error in the page's words, as every module error has them (<c>error.&lt;code&gt;</c>).</summary>
+    private string Problem(Error? error) =>
+        error is not null && T.Has("error." + error.Code) ? T["error." + error.Code] : T["account.texts.went_wrong"];
+}

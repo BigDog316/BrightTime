@@ -8918,6 +8918,86 @@ own neighbourhood taken over a better one elsewhere, two in it left at the centr
 and cleared); `ProviderManagementTests` (the reason on the list and the site, gone with a new
 address). The whole suite, 1857 tests, passed here.
 
+### D188 — Reminders by text, through Twilio, behind the county's switch (**proposed**)
+
+Q9 asked whether texts ship and through whom. Sam chose on 2026-12-05: Twilio, behind a switch the
+county turns on, for the two reminders a family asks for on a listing (a day before the deadline,
+an hour before it starts), with the phone added and managed on the website and in the API. The
+app's screens come in a later slice. Nothing else is texted.
+
+**The switch.** Texts are offered only when the deployment has Twilio's settings
+(`Sms:Twilio:AccountSid`, `:AuthToken`, `:MessagingServiceSid`) and the tenant's feature flag
+`notify.texts` is on. Without either, the page says texts aren't offered, the API answers
+`texts.not_offered`, and reminders already booked aren't sent.
+
+**Who may.** The capability calculator decides, as for everything else a young person may do: an
+adult may; a child profile or an under-13 account never may; a young person whose guardian manages
+their consents may once the guardian has agreed to messages (`texts.needs_guardian` until then).
+`IAccountPhones` asks it with the phone taken as confirmed, and a young person's
+`can_receive_sms` is worked out again when the phone is set or removed.
+
+**Adding a phone.** A US number, typed however (`UsPhoneNumber`: ten digits, an optional 1 or +1,
+punctuation allowed), with the text terms shown and agreed. A 6-digit code is texted; it works
+for 10 minutes and 5 tries, and is kept only as a keyed hash. At most 3 codes an hour and 6 a
+day, per account and per number. A number on the stop list isn't texted. The right code puts
+the number on the account (`identity.app_user.phone_enc`, encrypted, with its blind index), records
+the person's agreement to the terms (`consent_record`, kind `sms_terms`, version, hash, address
+hash), and turns on both reminders by text. Removing the phone turns them off and cancels any
+waiting.
+
+**The terms** (`TextTerms`) say who sends, what, how often (at most 5 a day), that rates may apply,
+STOP and HELP, that numbers aren't sold, and that carriers aren't liable. They're an English draft,
+version `2026-12-05.draft`, agreed by hash like the other terms; a page showing older terms is
+refused (`texts.terms_stale`).
+
+**Sending.** When a deadline or session reminder is made and the person has it on by text, a job
+(`notify.send_text`) is booked for the first time allowed: 8 am to 9 pm in the county's time zone,
+and outside the person's own quiet hours. If that's after the reminder stops mattering, none is
+booked. The job checks again (switch, permission, phone, choice), keeps a `notify.delivery` row
+(`sms`), and sends `sms.<kind>` in the person's language with the link, from the Messaging Service
+with a status callback. At most 5 texts a day reach a person; more are cancelled
+(`daily_limit`). Twilio too busy or out of reach: tried again, up to 5 times. Refused as opted out
+or not a mobile number: the number goes on the suppression list.
+
+**Hearing back.** Two anonymous webhooks, each believed only with `X-Twilio-Signature` for its URL
+and fields:
+- `/webhooks/sms/twilio/status`: delivered, undelivered or failed, applied by the worker (the
+  delivery rows are behind row-level security, as with payments) and only forward. 30005 and 30006
+  (unknown or unreachable) put the number on the suppression list.
+- `/webhooks/sms/twilio/inbound`: STOP (and its synonyms) puts the number on it, START takes it
+  off. Twilio's Advanced Opt-Out answers the person.
+
+The suppression list is by keyed hash of the number, per tenant, so a stopped number stays stopped
+when it's removed and added again, or added to another account. Deliveries are looked up by
+Twilio's id (`ix_delivery_provider_ref`, migration `0008-delivery-provider-ref`).
+
+**API.** `GET /me/texts` (whether offered, eligibility, the phone masked, the choices, the
+terms); `PUT /me/texts` (the choices); `POST /me/texts/phone` (send a code) and
+`/me/texts/phone/confirm`, both under the sign-in rate limit; `DELETE /me/texts/phone`.
+
+**Website.** **Sign-in and security** links to **Text reminders** (`/account/texts`): add a phone,
+type the code, choose the reminders, remove it. It works without JavaScript; the number rides in
+the form, never in the address.
+
+**Known gaps.**
+- **One Twilio account per deployment**, not per county.
+- **The app's screens** come later; the API is ready for them.
+- **The terms are an English draft** waiting on counsel, and the texts are machine-drafted in five
+  languages (Q13).
+- **A2P 10DLC registration** (Q9) is the county's: the brand, the campaign and the Messaging
+  Service, with Advanced Opt-Out on. Until then carriers may block the texts.
+- **HELP** is answered by Twilio's Advanced Opt-Out, not by BrightTime.
+- **The status callback needs the tenant's public address**; behind a proxy, the forwarded scheme
+  and host must reach the API, or signatures won't match and callbacks are refused.
+
+Tests: `TwilioSmsSenderTests` (the request Twilio gets, what each answer means, the signature,
+numbers taken and refused, the daytime and quiet-hours window across a clock change);
+`TextApiTests` (adding, confirming, choosing and removing a phone; the code limits and a
+guardian-managed teen refused; status and STOP and START callbacks, unsigned ones refused);
+`TextReminderTests` (a reminder texted once by the worker with only a link, and held by the
+window, a stop, the day's limit and the switch); `TextRemindersPageTests` (the page off and on, the terms to be agreed, a wrong code,
+choices saved, the phone removed). The whole suite, 1893 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming
@@ -9007,6 +9087,9 @@ people write. The hosted abuse classifier, and who provides it, is still open.
 **Q9 — SMS provider and A2P registration.** US A2P 10DLC registration takes
 weeks and requires a brand and campaign. If SMS is in scope for M3 this needs
 starting now. Confirm whether SMS ships in M3 or slips to M8.
+
+*Answered in part (2026-12-05, D188):* Twilio, for reminders, behind the county's switch. The
+A2P 10DLC brand and campaign are the county's to register before the switch goes on.
 
 **Q10 — Who are the three concrete reporting consumers?** "Reports for the
 provider and for its funders" is the vaguest requirement in the prompt and

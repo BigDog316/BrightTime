@@ -621,29 +621,8 @@ public sealed class Guardianship(IdentityDbContext db, ITenantContext tenant, Au
     {
         DateTimeOffset now = clock.UtcNow;
         AppUser user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct).ConfigureAwait(false);
-        bool verifiedGuardian = await db.GuardianLinks.AsNoTracking()
-            .AnyAsync(l => l.ChildUserId == userId && l.Status == GuardianLinkStatus.Verified && l.RevokedAt == null, ct).ConfigureAwait(false);
-        List<string> scopes = await db.ParentalConsents.AsNoTracking()
-            .Where(c => c.ChildUserId == userId && c.RevokedAt == null && (c.ExpiresAt == null || c.ExpiresAt > now))
-            .Select(c => c.Scope)
-            .ToListAsync(ct).ConfigureAwait(false);
-
-        AgeBand band = user.BirthMonth is { } month ? Age.BandFromBirthMonth(month, clock.TodayIn(Zone)) : AgeBand.Unknown;
-        byte[] currentTerms = AccountTerms.Current.Hash;
-        YouthCapabilities capabilities = YouthCapabilityCalculator.Calculate(new CapabilityInputs
-        {
-            UserId = user.UserId,
-            AccountKind = user.AccountKind,
-            Status = user.Status,
-            AgeBand = band,
-            HasVerifiedGuardian = verifiedGuardian,
-            LiveConsents = scopes.Select(s => ConsentScopeExtensions.TryFromDbValue(s, out ConsentScope c) ? (ConsentScope?)c : null)
-                .OfType<ConsentScope>().ToHashSet(),
-            PhoneConfirmed = user.PhoneConfirmed,
-            // The current terms, by their hash: a new version is agreed to afresh (D37).
-            TermsAccepted = await db.ConsentRecords.AsNoTracking().AnyAsync(
-                r => r.UserId == userId && r.DocumentKind == ConsentDocumentKind.Terms && r.DocumentHash == currentTerms, ct).ConfigureAwait(false),
-        });
+        (CapabilityInputs inputs, AgeBand band) = await CapabilityInputsAsync(user, ct).ConfigureAwait(false);
+        YouthCapabilities capabilities = YouthCapabilityCalculator.Calculate(inputs);
 
         YouthCapabilityRecord? record = await db.YouthCapabilities.FirstOrDefaultAsync(c => c.UserId == userId, ct).ConfigureAwait(false);
         bool turned13 = AgeBandExtensions.FromDbValue(user.AgeBand).IsCoppaProtected() && !band.IsCoppaProtected();
@@ -674,6 +653,37 @@ public sealed class Guardianship(IdentityDbContext db, ITenantContext tenant, Au
         }
 
         return capabilities;
+    }
+
+    /// <summary>What a young person's capabilities are worked out from, as they stand, with the age band they're in today.</summary>
+    internal async Task<(CapabilityInputs Inputs, AgeBand Band)> CapabilityInputsAsync(AppUser user, CancellationToken ct)
+    {
+        Guid userId = user.Id;
+        DateTimeOffset now = clock.UtcNow;
+        bool verifiedGuardian = await db.GuardianLinks.AsNoTracking()
+            .AnyAsync(l => l.ChildUserId == userId && l.Status == GuardianLinkStatus.Verified && l.RevokedAt == null, ct).ConfigureAwait(false);
+        List<string> scopes = await db.ParentalConsents.AsNoTracking()
+            .Where(c => c.ChildUserId == userId && c.RevokedAt == null && (c.ExpiresAt == null || c.ExpiresAt > now))
+            .Select(c => c.Scope)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        AgeBand band = user.BirthMonth is { } month ? Age.BandFromBirthMonth(month, clock.TodayIn(Zone)) : AgeBand.Unknown;
+        byte[] currentTerms = AccountTerms.Current.Hash;
+        CapabilityInputs inputs = new()
+        {
+            UserId = user.UserId,
+            AccountKind = user.AccountKind,
+            Status = user.Status,
+            AgeBand = band,
+            HasVerifiedGuardian = verifiedGuardian,
+            LiveConsents = scopes.Select(s => ConsentScopeExtensions.TryFromDbValue(s, out ConsentScope c) ? (ConsentScope?)c : null)
+                .OfType<ConsentScope>().ToHashSet(),
+            PhoneConfirmed = user.PhoneConfirmed,
+            // The current terms, by their hash: a new version is agreed to afresh (D37).
+            TermsAccepted = await db.ConsentRecords.AsNoTracking().AnyAsync(
+                r => r.UserId == userId && r.DocumentKind == ConsentDocumentKind.Terms && r.DocumentHash == currentTerms, ct).ConfigureAwait(false),
+        };
+        return (inputs, band);
     }
 
     /// <summary>

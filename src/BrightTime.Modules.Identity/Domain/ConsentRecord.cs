@@ -31,4 +31,7 @@ public sealed class ConsentRecord
 public static class ConsentDocumentKind
 {
     public const string Terms = "terms";
+
+    /// <summary>The text terms, agreed to when a phone is added (D188).</summary>
+    public const string SmsTerms = Contracts.TextTerms.Kind;
 }

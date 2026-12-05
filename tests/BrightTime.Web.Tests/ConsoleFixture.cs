@@ -65,6 +65,9 @@ public sealed partial class ConsoleFixture : IAsyncLifetime
     /// <summary>The finder's geocoder (D183): it finds only what a test tells it to.</summary>
     public BrightTime.TestDoubles.FakeGeocoder Geocoder { get; } = new();
 
+    /// <summary>The site's texts (D188): kept to be read back, never sent.</summary>
+    public BrightTime.TestDoubles.FakeSmsSender Texts { get; } = new();
+
     public string? SuperuserConnection { get; } = Environment.GetEnvironmentVariable("BRIGHTTIME_TEST_CONNECTION");
 
     /// <summary>The test deployment's client-hash key (base64), so a test can recompute a hash.</summary>
@@ -125,6 +128,7 @@ public sealed partial class ConsoleFixture : IAsyncLifetime
             {
                 s.AddSingleton<IEmailSender>(Mail);
                 s.AddSingleton<BrightTime.Abstractions.Geocoding.IGeocoder>(Geocoder);
+                s.AddSingleton<BrightTime.Modules.Notifications.Texts.ISmsSender>(Texts);
 
                 // The fake provider stands in for discovery and the back channel; everything
                 // else about the handler is as configured for production.

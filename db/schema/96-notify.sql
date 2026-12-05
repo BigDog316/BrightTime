@@ -130,6 +130,8 @@ create table delivery (
 create index ix_delivery_pending on delivery (queued_at) where state in ('queued','sending');
 create index ix_delivery_notification on delivery (notification_id);
 create index ix_delivery_address on delivery (tenant_id, address_hash, queued_at desc);
+-- A provider reports what became of a message by its own id (D188).
+create index ix_delivery_provider_ref on delivery (provider, provider_ref) where provider_ref is not null;
 
 create table suppression_list (
   tenant_id    uuid not null references platform.tenant(id) on delete cascade,

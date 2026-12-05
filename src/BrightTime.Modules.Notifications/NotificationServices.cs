@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BrightTime.Abstractions.Security;
+using BrightTime.Infrastructure.Jobs;
 using BrightTime.Infrastructure.Outbox;
 using BrightTime.Infrastructure.Security;
 using BrightTime.Infrastructure.Tenancy;
@@ -9,6 +10,7 @@ using BrightTime.Localisation;
 using BrightTime.Modules.Identity.Contracts;
 using BrightTime.Modules.Notifications.Contracts;
 using BrightTime.Modules.Notifications.Persistence;
+using BrightTime.Modules.Notifications.Texts;
 using BrightTime.Modules.Platform.Contracts.Messages;
 using BrightTime.SharedKernel.Ids;
 using BrightTime.SharedKernel.Messaging;
@@ -257,7 +259,8 @@ public sealed class NotificationInbox(NotificationsDbContext db, IClock clock)
 /// <summary>
 /// Delivers <see cref="NotificationRequested"/>: the inbox always, unless the person switched the
 /// kind off there; a push to each open device when push is on, outside quiet hours, and the
-/// account may be messaged at all.
+/// account may be messaged at all; and a text, for a reminder the person wants by text (D188),
+/// booked for when the text window and their quiet hours allow, unless that's too late.
 /// </summary>
 /// <remarks>
 /// Idempotent: the notification's id is derived from the tenant and the request's dedupe key, so
@@ -307,6 +310,27 @@ public sealed class NotificationRequestedHandler(
             }
 
             PreferenceRecord? pushPref = prefs.FirstOrDefault(p => p.Channel == NotificationChannels.Push);
+
+            // Texts are off unless chosen; the job checks everything else when it runs.
+            if (NotificationKinds.Textable.Contains(message.Kind) && prefs.Any(p => p.Channel == NotificationChannels.Sms && p.IsEnabled))
+            {
+                DateTimeOffset at = TextWindow.NextAllowed(clock.UtcNow, tenant.TimeZone, pushPref?.QuietFromLocal, pushPref?.QuietToLocal);
+                if (message.ExpiresAt is not { } expires || at < expires)
+                {
+                    await db.EnqueueJobAsync(new JobRequest
+                    {
+                        JobType = TextReminderJob.JobType,
+                        TenantId = tenant.TenantId,
+                        Payload = new TextReminderJob.Payload(IdFor(tenant.TenantId.Value, "sms\n" + message.DedupeKey), message.UserId, message.Kind,
+                            message.DeepLink, On(NotificationChannels.InApp) ? id : null, message.ExpiresAt),
+                        UniqueKey = $"{TextReminderJob.JobType}:{message.DedupeKey}",
+                        RunAfter = at,
+                        // A few tries over a few minutes: a reminder late by an hour is no use.
+                        MaxAttempts = 5,
+                    }, ct).ConfigureAwait(false);
+                }
+            }
+
             if (!On(NotificationChannels.Push) || InQuietHours(pushPref, tenant.TimeZone, clock.UtcNow))
             {
                 return (true, new List<PushDeviceRecord>());
@@ -389,6 +413,36 @@ public static class NotificationsModule
     }
 
     /// <summary>
+    /// Reminders by text on the person's side, and the provider's callbacks (D188). Needs
+    /// <c>IAccountPhones</c> and <c>IFeatureFlags</c>, and field encryption for the keyed hashes.
+    /// </summary>
+    public static IServiceCollection AddTexts(this IServiceCollection services, IConfiguration? configuration = null)
+    {
+        services.AddSmsSender(configuration);
+        services.AddScoped<TextMessages>();
+        services.AddScoped<TextWebhooks>();
+        return services;
+    }
+
+    /// <summary>Twilio when <c>Sms:Twilio</c> is configured, else no texts at all.</summary>
+    public static IServiceCollection AddSmsSender(this IServiceCollection services, IConfiguration? configuration = null)
+    {
+        TwilioOptions twilio = configuration?.GetSection(TwilioOptions.SectionName).Get<TwilioOptions>() ?? new();
+        if (twilio.IsConfigured)
+        {
+            services.AddHttpClient(nameof(TwilioSmsSender), c => c.Timeout = TimeSpan.FromSeconds(15));
+            services.TryAddSingleton<ISmsSender>(sp => new TwilioSmsSender(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(TwilioSmsSender)), twilio));
+        }
+        else
+        {
+            services.TryAddSingleton<ISmsSender, NoSmsSender>();
+        }
+
+        return services;
+    }
+
+    /// <summary>
     /// The worker side: delivering requested notifications. Needs the shared catalogue and wording
     /// overrides. Pushes go through FCM when <c>Push:Fcm</c> is configured (D40), else are logged.
     /// </summary>
@@ -412,6 +466,11 @@ public static class NotificationsModule
         }
 
         services.AddMessageHandler<NotificationRequested, NotificationRequestedHandler>();
+
+        // Reminders by text (D188), booked by the handler above.
+        services.AddSmsSender(configuration);
+        services.AddJobHandler<TextReminderJob>();
+        services.AddJobHandler<TextStatusJob>();
         return services;
     }
 }

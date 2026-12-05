@@ -349,6 +349,9 @@ and `GET /payments/intents/{id}`; `GET /org/{orgId}/listings/{id}/payments`;
 *Built (2026-10-21, D56):* `POST /webhooks/payments/{provider}` for Stripe: anonymous,
 believed only with a valid `Stripe-Signature` no more than 5 minutes old, and applied by the
 worker so the status only moves forward. Waiving stays under `/org/{orgId}` (D55).
+*Built (2026-12-05, D188):* `POST /webhooks/sms/twilio/status` and `/inbound`: anonymous,
+believed only with a valid `X-Twilio-Signature`; status applied by the worker, STOP and START
+kept by the number's hash.
 
 ---
 
@@ -685,6 +688,9 @@ person searched for or where they are.
 - **Devices:** `POST /devices` and `DELETE /devices/{id}`.
 - **Settings and inbox:** `GET` and `PUT /me/notification-preferences` (choices by kind and
   channel, and one quiet window); `GET /me/notifications`; `POST /me/notifications/{id}/read`.
+- **Texts** (2026-12-05, D188): `GET` and `PUT /me/texts` (whether offered, eligibility, the
+  masked phone, the choices, the terms); `POST /me/texts/phone` sends a code,
+  `POST /me/texts/phone/confirm` confirms it, `DELETE /me/texts/phone` removes it.
 - **Waiting:** sync and the tile and geocode proxies wait on offline attendance (M3) and Q7.
   *Q7 is answered (D183): Nominatim, the county's own. The geocode proxy isn't built yet.*
 

@@ -134,6 +134,9 @@ public static class ApiComposition
         services.AddBrightTimeDbContext<NotificationsDbContext>(app, NotificationsDbContext.SchemaName, NotificationsDbContext.MigrationsHistoryTable);
         services.AddFieldEncryption(configuration, environment.IsDevelopment());
         services.AddNotifications();
+        // Reminders by text (D188): the phone is Identity's, the rest is here; Twilio's callbacks too.
+        services.AddScoped<IAccountPhones, BrightTime.Modules.Identity.Consent.AccountPhoneStore>();
+        services.AddTexts(configuration);
 
         // Enrollment (M3a): the family profile, owned by its account and encrypted under the
         // tenant's data key (D32, D43).

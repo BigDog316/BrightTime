@@ -49,6 +49,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>The API's geocoder (D183): it finds only what a test tells it to.</summary>
     public BrightTime.TestDoubles.FakeGeocoder Geocoder { get; } = new();
 
+    /// <summary>The API's texts (D188): kept to be read back, never sent.</summary>
+    public BrightTime.TestDoubles.FakeSmsSender Texts { get; } = new();
+
     public string JobsConnection => new NpgsqlConnectionStringBuilder(Connection) { Username = "bt_api_jobs_login", Password = Password }.ConnectionString;
 
     public WebApplicationFactory<Program> Factory => _factory ?? throw new InvalidOperationException("No database.");
@@ -91,6 +94,7 @@ public sealed class ApiFixture : IAsyncLifetime
             {
                 s.AddSingleton<IEmailSender>(Mail);
                 s.AddSingleton<BrightTime.Abstractions.Geocoding.IGeocoder>(Geocoder);
+                s.AddSingleton<BrightTime.Modules.Notifications.Texts.ISmsSender>(Texts);
             });
         });
     }

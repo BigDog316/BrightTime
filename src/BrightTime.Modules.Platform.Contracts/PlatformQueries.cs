@@ -154,4 +154,11 @@ public static class FeatureFlagKeys
     /// connections people made stay but sign nobody in.
     /// </summary>
     public const string SchoolSignIn = "integrations.school_sign_in";
+
+    /// <summary>
+    /// Reminders by text (D188). Off until the county's number is registered for texting (A2P
+    /// 10DLC, Q9) and Twilio is configured. While it's off, no phone can be added, nothing is
+    /// texted, and the phones people added stay but are sent nothing.
+    /// </summary>
+    public const string Texts = "notify.texts";
 }

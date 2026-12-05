@@ -26,6 +26,12 @@ public static class NotificationKinds
     /// (applications, waitlist offers).
     /// </summary>
     public static readonly IReadOnlyList<string> UserConfigurable = [DeadlineReminder, SessionReminder, SavedItemUpdate, NewMessage, WorkReviewed, BadgeAwarded, ShowcaseRequest];
+
+    /// <summary>
+    /// The kinds that may come by text (D188): the reminders a person asks for on a listing. Off
+    /// until the person adds a phone, and then on until they switch them off.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Textable = [DeadlineReminder, SessionReminder];
 }
 
 /// <summary>Delivery channels, as in <c>ck_preference_channel</c>.</summary>
@@ -35,7 +41,10 @@ public static class NotificationChannels
     public const string Email = "email";
     public const string InApp = "in_app";
 
-    /// <summary>SMS waits on Q9 (A2P registration); under-13 accounts never receive it.</summary>
+    /// <summary>
+    /// Texts (D188): only for <see cref="NotificationKinds.Textable"/>, to a confirmed phone, where
+    /// the tenant has switched them on. Under-13 accounts never receive them.
+    /// </summary>
     public const string Sms = "sms";
 
     /// <summary>The channels a person can choose in M2.</summary>

@@ -104,6 +104,8 @@ public static class JobsComposition
         // When the terms change, the self-enrolment they allowed waits for agreement again (D37).
         services.AddHostedService<TermsSweep>();
         services.AddScoped<IIdentityQueries, IdentityQueries>();
+        // The phone a reminder is texted to (D188).
+        services.AddScoped<IAccountPhones, BrightTime.Modules.Identity.Consent.AccountPhoneStore>();
 
         // Reminders, and delivering what modules ask to be told: the inbox and pushes. Push tokens are
         // decrypted under the tenant's data key (D32), and pushes are worded from the shared catalogues.

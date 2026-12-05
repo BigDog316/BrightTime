@@ -74,6 +74,7 @@ v1.MapCalendarFeedEndpoints();
 v1.MapConsentEndpoints();
 v1.MapMeFinderEndpoints();
 v1.MapNotificationEndpoints();
+v1.MapTextEndpoints();
 v1.MapFamilyEndpoints();
 v1.MapFormEndpoints();
 v1.MapEligibilityEndpoints();

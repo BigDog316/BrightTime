@@ -9034,7 +9034,7 @@ what the client sends); `AppClientContractTests` (the app's client adds a phone 
 is refused stale terms, chooses reminders, and removes it). The whole suite, 1900 tests, passed
 here.
 
-### D190 — Notification emails, off until chosen, with one-click unsubscribe (**proposed**)
+### D190 — Notification emails, off until chosen, with one-click unsubscribe (**accepted 2026-12-05**)
 
 Notification settings have offered **By email** for every kind since D33, but nothing was sent,
 and the guides told families to choose the inbox or their phone. Sam chose on 2026-12-05 to send

@@ -8858,7 +8858,7 @@ household erased with its owner and another withdrawn because its other grown-up
 county asked); `RetentionApiTests` (the new default period). The whole suite, 1843 tests,
 passed here.
 
-### D187 — An address in more than one place: the person chooses, and a site isn't guessed (**proposed**)
+### D187 — An address in more than one place: the person chooses, and a site isn't guessed (**accepted 2026-12-04**)
 
 D183 asked Nominatim for one match (`limit=1`) and took it. "12 Main St" in a county with three
 Main Streets searched near whichever Nominatim ranked first, and said nothing; a site whose best

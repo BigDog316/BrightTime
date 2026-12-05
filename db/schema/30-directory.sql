@@ -97,6 +97,10 @@ create table site (
   country_code     char(2) not null default 'US',
   location         geography(Point, 4326),
   geocode_accuracy text,
+  -- Why the placement job left it at its neighbourhood's centre (D187), shown to its organisation:
+  -- not found, found outside the neighbourhood chosen, or found in more than one place in it.
+  -- Cleared when it's placed or its address changes.
+  placement_problem text,
   neighbourhood_id uuid references platform.neighbourhood(id),
   nearest_school_id uuid references platform.school(id),
   is_address_public boolean not null default true,
@@ -112,6 +116,8 @@ create table site (
   updated_at       timestamptz not null default now(),
   constraint ck_site_geocode check (geocode_accuracy is null or geocode_accuracy in
     ('rooftop','parcel','interpolated','street','locality','manual')),
+  constraint ck_site_placement_problem check (placement_problem is null or placement_problem in
+    ('not_found','elsewhere','ambiguous')),
   constraint ck_site_country check (country_code ~ '^[A-Z]{2}$'),
   -- A non-public address must still be geocoded for distance search, but the
   -- API serialiser only emits the neighbourhood when is_address_public = false.

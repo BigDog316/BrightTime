@@ -114,7 +114,9 @@ them:
   search near is geocoded inside the request, by the county's own Nominatim, and only the point
   goes on, as the search's origin (D8, D183). The geocoder's HTTP client has no loggers, its
   errors never carry the address, calendar feeds refuse one, and the deployment's nginx logs no
-  query strings. The app sends a typed address the same way, with the search (D184). Schools are
+  query strings. The app sends a typed address the same way, with the search (D184). An address
+  found in more than one place comes back with the places' labels to choose from, and the choice
+  rides with the address and is looked up again: no point is put in a URL (D187). Schools are
   reference data with a place and no student, so a search or a feed may name one (D184).
 - **Clearances are status and expiry only**, never a background-check report.
 - **No cardholder data.** Payment rows hold the gateway's ids and statuses.

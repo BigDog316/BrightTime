@@ -90,6 +90,38 @@ public sealed class UiTests
     }
 
     [Fact]
+    public async Task An_address_in_two_places_comes_back_to_choose_from_and_the_choice_goes_with_the_address()
+    {
+        using FakeApi api = new FakeApi()
+            .Json(HttpMethod.Get, "public/tenant", FakeApi.Tenant)
+            .Json(HttpMethod.Get, "public/listings", """
+                {"type":"urn:brighttime:problem:validation","title":"Some values are not valid.","status":400,
+                 "errors":{"nearAddress":["Found in more than one place in the county."]},
+                 "nearAddressChoices":["12 Main Street, Millbrook","Main Street, Eastfield"],"traceId":"00-abc"}
+                """, HttpStatusCode.BadRequest);
+        await using ServiceProvider app = api.Services();
+        await app.GetRequiredService<AppState>().StartAsync(Ct);
+
+        PlaceChoice place = new();
+        place.ChooseAddress("12 Main St");
+        ApiResult<Page<ListingSummary>> asked = await app.GetRequiredService<BrightTimeApi>().SearchAsync(place.ApplyTo(new SearchFilters()), ct: Ct);
+
+        SearchFilters.IsAddressRefused(asked.Problem).ShouldBeTrue();
+        string[] choices = [.. SearchFilters.AddressChoices(asked.Problem)];
+        choices.ShouldBe(["12 Main Street, Millbrook", "Main Street, Eastfield"]);
+        SearchFilters.AddressChoices(new ApiProblem("about:blank", "Bad", 400, new Dictionary<string, string[]> { ["nearAddress"] = ["Not found."] })).ShouldBeEmpty();
+
+        place.ChooseAddressPlace(choices[0]);
+        place.ApplyTo(new SearchFilters()).ToQuery().ShouldBe("nearAddress=12%20Main%20St&addressChoice=12%20Main%20Street%2C%20Millbrook");
+
+        // The same address kept, as the field rebinds it, keeps the choice; another address forgets it.
+        place.ChooseAddress("12 Main St ");
+        place.AddressChoice.ShouldBe(choices[0]);
+        place.ChooseAddress("14 Main St");
+        place.ApplyTo(new SearchFilters()).ToQuery().ShouldBe("nearAddress=14%20Main%20St");
+    }
+
+    [Fact]
     public async Task The_search_screen_asks_for_the_county_schools_and_searches_near_no_place_at_first()
     {
         using FakeApi api = new FakeApi()

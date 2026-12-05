@@ -20,6 +20,9 @@ public sealed record PublicSearchParse(
 {
     public string? NearAddress { get; init; }
 
+    /// <summary>Which of the address's places was meant, by its label (D187).</summary>
+    public string? AddressChoice { get; init; }
+
     public Distance? Radius { get; init; }
 }
 
@@ -29,8 +32,8 @@ public sealed record PublicSearchParse(
 /// <remarks>
 /// <para>
 /// Supported: <c>q, kind[], category[], accommodation[], age, grade, from, to, free, maxCost,
-/// mealsProvided, transportProvided, dropIn, nearNeighbourhood, nearSchool, nearAddress, radiusM,
-/// orgId, sort, cursor, limit</c>.
+/// mealsProvided, transportProvided, dropIn, nearNeighbourhood, nearSchool, nearAddress,
+/// addressChoice, radiusM, orgId, sort, cursor, limit</c>.
 /// Repeated values of <c>category</c> match any of them; repeated <c>accommodation</c> values
 /// must all be met. <c>maxCost</c> is whole dollars, as on the web.
 /// </para>
@@ -39,7 +42,9 @@ public sealed record PublicSearchParse(
 /// which <c>category</c> uses). Unknown parameters are ignored, as the plan's additive versioning
 /// expects. A search is near one place at most: <c>nearNeighbourhood</c>, <c>nearSchool</c> (a
 /// school's id, from <c>/public/schools</c>) or <c>nearAddress</c>; <c>radiusM</c> needs a school
-/// or an address (D183, D184).
+/// or an address (D183, D184). An address found in more than one place is refused with the places'
+/// labels in <c>nearAddressChoices</c>; <c>addressChoice</c>, sent with the same address, says
+/// which was meant (D187).
 /// </para>
 /// <para>
 /// Strict about values: a malformed number or date is an error, never coerced. Lenient about
@@ -175,6 +180,20 @@ public static partial class PublicSearchRequest
             errors[NearAddress.Key] = [OnePlace];
         }
 
+        string? addressChoice = First(values, NearAddress.ChoiceKey)?.Trim();
+        if (string.IsNullOrEmpty(addressChoice))
+        {
+            addressChoice = null;
+        }
+        else if (addressChoice.Length > NearAddress.MaxLength)
+        {
+            errors[NearAddress.ChoiceKey] = [$"At most {NearAddress.MaxLength} characters."];
+        }
+        else if (nearAddress is null)
+        {
+            errors[NearAddress.ChoiceKey] = ["Needs nearAddress."];
+        }
+
         Distance? radius = Whole(values, NearAddress.RadiusKey, Distance.MinSearchRadiusMetres, Distance.MaxSearchRadiusMetres, errors) is { } metres
             ? new Distance(metres)
             : null;
@@ -260,6 +279,7 @@ public static partial class PublicSearchRequest
             notices)
         {
             NearAddress = nearAddress,
+            AddressChoice = addressChoice,
             Radius = radius,
         };
     }

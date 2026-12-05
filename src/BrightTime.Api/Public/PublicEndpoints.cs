@@ -70,6 +70,9 @@ public static class PublicEndpoints
         return api;
     }
 
+    /// <summary>The problem member listing an address's places to choose from (D187).</summary>
+    public const string AddressChoices = "nearAddressChoices";
+
     private static async Task<IResult> SearchAsync(
         HttpRequest request, ITenantContext tenant, IListingFinder finder, IGeographyQueries geography,
         IOrganisationProfiles organisations, IGeocoder geocoder, CancellationToken ct)
@@ -85,7 +88,7 @@ public static class PublicEndpoints
         // Geocoded here and forgotten with the request (D8, D183): only the point goes on.
         SearchQuery query = parsed.Query with { DistanceUnit = tenant.DistanceUnit };
         List<Phrase> notices = [.. parsed.Notices];
-        NearAddressResult near = await NearAddress.ResolveAsync(parsed.NearAddress, geocoder, geography, ct).ConfigureAwait(false);
+        NearAddressResult near = await NearAddress.ResolveAsync(parsed.NearAddress, parsed.AddressChoice, geocoder, geography, ct).ConfigureAwait(false);
         switch (near.Outcome)
         {
             case NearAddressOutcome.Found:
@@ -96,6 +99,14 @@ public static class PublicEndpoints
                 {
                     [NearAddress.Key] = ["Not found in the county closely enough: give a street, and its number if it has one."],
                 });
+            case NearAddressOutcome.Choose:
+                // The places are the county's map, not the person's: their labels go back to choose from (D187).
+                return ApiProblems.Validation(
+                    new Dictionary<string, string[]>(StringComparer.Ordinal)
+                    {
+                        [NearAddress.Key] = [$"Found in more than one place in the county: send one of {AddressChoices} as {NearAddress.ChoiceKey}."],
+                    },
+                    new Dictionary<string, object?>(StringComparer.Ordinal) { [AddressChoices] = near.Choices });
             case NearAddressOutcome.Unavailable:
                 notices.Add(Phrase.Of("finder.notice.address_unavailable"));
                 break;

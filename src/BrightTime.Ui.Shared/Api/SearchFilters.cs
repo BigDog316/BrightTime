@@ -49,6 +49,9 @@ public sealed record SearchFilters
     /// <summary>A typed address: the server geocodes it for the one request and keeps nothing (D183).</summary>
     public string? NearAddress { get; init; }
 
+    /// <summary>Which of the address's places was meant, by its label, when the server found it in more than one (D187).</summary>
+    public string? AddressChoice { get; init; }
+
     /// <summary>How far from the school or the address, in metres; sent only with one of them.</summary>
     public int? RadiusMetres { get; init; }
 
@@ -62,9 +65,13 @@ public sealed record SearchFilters
         + (MealsProvided ? 1 : 0) + (TransportProvided ? 1 : 0) + (DropIn ? 1 : 0) + (NearNeighbourhood is null ? 0 : 1)
         + (NearSchool is null ? 0 : 1) + (string.IsNullOrWhiteSpace(NearAddress) ? 0 : 1);
 
-    /// <summary>Whether the server refused the search's address: not found in the county closely enough.</summary>
+    /// <summary>Whether the server refused the search's address: not found in the county closely enough, or found in more than one place.</summary>
     public static bool IsAddressRefused(ApiProblem? problem) =>
         problem is { Status: 400, Errors: { } errors } && errors.ContainsKey("nearAddress");
+
+    /// <summary>The places the server found the address in, to choose from (D187); none when it wasn't that.</summary>
+    public static IReadOnlyList<string> AddressChoices(ApiProblem? problem) =>
+        problem is not null && IsAddressRefused(problem) ? problem.Argument("nearAddressChoices") : [];
 
     /// <summary>The query string, without the leading <c>?</c>.</summary>
     public string ToQuery(string? cursor = null, int? limit = null)
@@ -91,6 +98,7 @@ public sealed record SearchFilters
         Add("nearSchool", NearSchool?.ToString());
         string? address = string.IsNullOrWhiteSpace(NearAddress) ? null : NearAddress.Trim();
         Add("nearAddress", address);
+        Add("addressChoice", address is null || string.IsNullOrWhiteSpace(AddressChoice) ? null : AddressChoice.Trim());
         Add("radiusM", NearSchool is null && address is null ? null : RadiusMetres?.ToString(CultureInfo.InvariantCulture));
         Add("sort", Sort == Relevance ? null : Sort);
         Add("cursor", cursor);

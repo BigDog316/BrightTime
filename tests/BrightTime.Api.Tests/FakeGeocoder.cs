@@ -10,7 +10,7 @@ namespace BrightTime.TestDoubles;
 /// </summary>
 public sealed class FakeGeocoder : IGeocoder
 {
-    private readonly ConcurrentDictionary<string, GeocodeResult> _answers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, GeocodeResult[]> _answers = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsConfigured => true;
 
@@ -22,16 +22,24 @@ public sealed class FakeGeocoder : IGeocoder
     public void Answer(string query, double latitude, double longitude, GeocodeAccuracy accuracy = GeocodeAccuracy.Parcel)
     {
         ArgumentNullException.ThrowIfNull(query);
-        _answers[query.Trim()] = new GeocodeResult(new Coordinate(latitude, longitude), accuracy, null);
+        _answers[query.Trim()] = [new GeocodeResult(new Coordinate(latitude, longitude), accuracy, null)];
     }
 
-    public Task<GeocodeResult?> GeocodeTransientAsync(string query, GeoBox? within, CancellationToken cancellationToken = default) =>
+    /// <summary>Several matches for one query, best first, each with its label (D187).</summary>
+    public void AnswerPlaces(string query, params (string Label, double Latitude, double Longitude)[] places)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(places);
+        _answers[query.Trim()] = [.. places.Select(p => new GeocodeResult(new Coordinate(p.Latitude, p.Longitude), GeocodeAccuracy.Parcel, p.Label + ", NY", p.Label))];
+    }
+
+    public Task<IReadOnlyList<GeocodeResult>> GeocodeTransientAsync(string query, GeoBox? within, CancellationToken cancellationToken = default) =>
         Find(query, within);
 
-    public Task<GeocodeResult?> GeocodeCacheableAsync(string query, GeoBox? within, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<GeocodeResult>> GeocodeCacheableAsync(string query, GeoBox? within, CancellationToken cancellationToken = default) =>
         Find(query, within);
 
-    private Task<GeocodeResult?> Find(string query, GeoBox? within)
+    private Task<IReadOnlyList<GeocodeResult>> Find(string query, GeoBox? within)
     {
         ArgumentNullException.ThrowIfNull(query);
         LastWithin = within;
@@ -40,6 +48,6 @@ public sealed class FakeGeocoder : IGeocoder
             throw new GeocoderUnavailableException("The fake geocoder is down.");
         }
 
-        return Task.FromResult(_answers.TryGetValue(query.Trim(), out GeocodeResult? found) ? found : null);
+        return Task.FromResult<IReadOnlyList<GeocodeResult>>(_answers.TryGetValue(query.Trim(), out GeocodeResult[]? found) ? found : []);
     }
 }

@@ -92,9 +92,24 @@
                    @bind:get="_place.Address" @bind:set="_place.ChooseAddress"
                    aria-invalid="@(_addressRefused ? "true" : null)" aria-describedby="@(_addressRefused ? "nearAddress-hint err-nearAddress" : "nearAddress-hint")" />
             <p class="hint" id="nearAddress-hint">@T["finder.field.near_address_hint"]</p>
-            @if (_addressRefused)
+            @if (_addressChoices.Count > 0)
+            {
+                @* Found in more than one place in the county (D187): the person says which. *@
+                <p class="field-error" id="err-nearAddress">@T["finder.error.address_choose"]</p>
+                <ul class="address-choices" aria-label="@T["finder.field.address_choices"]">
+                    @foreach (string place in _addressChoices)
+                    {
+                        <li><button type="button" class="secondary" @onclick="() => ChooseAddressPlaceAsync(place)">@place</button></li>
+                    }
+                </ul>
+            }
+            else if (_addressRefused)
             {
                 <p class="field-error" id="err-nearAddress">@T["finder.error.address_not_found"]</p>
+            }
+            else if (_filters.AddressChoice is { } chosen)
+            {
+                <p class="hint">@T.Format("finder.field.address_chosen", ("place", chosen))</p>
             }
         </div>
 
@@ -175,6 +190,7 @@ else if (_items is not null)
     private bool _dropIn;
     private readonly PlaceChoice _place = new();
     private bool _addressRefused;
+    private IReadOnlyList<string> _addressChoices = [];
     private string _sort = SearchFilters.Relevance;
 
     private bool _sheetOpen;
@@ -244,6 +260,7 @@ else if (_items is not null)
 
         // An address not found is the filter sheet's to say, beside the field, in the app's words.
         _addressRefused = SearchFilters.IsAddressRefused(page.Problem);
+        _addressChoices = SearchFilters.AddressChoices(page.Problem);
         if (_addressRefused)
         {
             _problem = null;
@@ -257,6 +274,12 @@ else if (_items is not null)
             _next = page.Value!.NextCursor;
             _notices = page.Value!.Notices ?? [];
         }
+    }
+
+    private Task ChooseAddressPlaceAsync(string place)
+    {
+        _place.ChooseAddressPlace(place);
+        return SearchAsync();
     }
 
     private async Task NearMeAsync()

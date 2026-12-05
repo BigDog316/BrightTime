@@ -40,6 +40,9 @@ public sealed class Site
 
     public string? GeocodeAccuracy { get; set; }
 
+    /// <summary>Why the placement job left it at its neighbourhood's centre (D187): a <see cref="PlacementProblems"/> value, or none.</summary>
+    public string? PlacementProblem { get; set; }
+
     public Guid? NeighbourhoodId { get; set; }
 
     public Guid? NearestSchoolId { get; set; }
@@ -65,6 +68,19 @@ public sealed class Site
     public DateTimeOffset CreatedAt { get; init; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>Why a site's address didn't place it (D187), for its organisation to put right.</summary>
+public static class PlacementProblems
+{
+    /// <summary>Not found in the county, or only as a town or a ZIP code.</summary>
+    public const string NotFound = "not_found";
+
+    /// <summary>Found, but outside the neighbourhood the organisation chose.</summary>
+    public const string Elsewhere = "elsewhere";
+
+    /// <summary>Found in more than one place in the neighbourhood chosen.</summary>
+    public const string Ambiguous = "ambiguous";
 }
 
 public static class GeocodeAccuracyValues

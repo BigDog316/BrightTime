@@ -62,6 +62,10 @@ else if (_name is not null)
                         @if (site.AtNeighbourhoodCentre)
                         {
                             <span> · @T["provider.sites.at_centre"]</span>
+                            @if (site.PlacementProblem is { } problem)
+                            {
+                                <span> · <strong>@T["provider.sites.problem." + problem]</strong></span>
+                            }
                         }
                         @if (!site.IsActive)
                         {

@@ -561,9 +561,14 @@ this at a hosted geocoder.
 
 Without a base address, sites stay at their neighbourhoods' centres and the finder says address
 search isn't available. A site whose address isn't found, or is found outside the neighbourhood
-its organisation chose (event 4352, a warning), stays at that neighbourhood's centre, and the
-organisation's sites list says so. A geocoder that can't answer fails the placement job, which
-retries with backoff.
+its organisation chose (event 4352, a warning), or in more than one place in it (event 4354, a
+warning, D187), stays at that neighbourhood's centre. The organisation's sites list and the site
+itself say which (`directory.site.placement_problem`), and saving the site tries again. A
+geocoder that can't answer fails the placement job, which retries with backoff.
+
+Nominatim is asked for five matches with their addresses. A family's address found in places more
+than a kilometre apart is theirs to choose from, by each place's street and town (D187), so a
+county whose map lacks hamlets and villages shows longer lines to choose from.
 
 ## Not yet in place
 

@@ -309,6 +309,20 @@ public sealed partial class ProviderManagementTests(ConsoleFixture db)
             ("k", Modules.Directory.Provider.SitePlacement.KeyFor(site)))).ShouldBe(1);
         await owner.GetAsync($"/provider/orgs/{org.Id}/sites");
         owner.Html.ShouldContain("at its neighbourhood&#x27;s centre on the map");
+
+        // Once the job has tried, the list and the site say why it wasn't placed (D187).
+        await db.ScalarAsync<int>("update directory.site set placement_problem = 'ambiguous' where id = @s; select 1;", ("s", site));
+        await owner.GetAsync($"/provider/orgs/{org.Id}/sites");
+        owner.Html.ShouldContain("<strong>address found in more than one place</strong>");
+        await owner.GetAsync($"/provider/orgs/{org.Id}/sites/{site}");
+        owner.Html.ShouldContain("This address matches more than one place in the neighbourhood you chose");
+
+        // A new address is looked up afresh, so the reason goes with the old one.
+        HttpResponseMessage edited = await owner.PostAsync($"/provider/orgs/{org.Id}/sites/{site}", "site",
+            ("Name", name), ("AddressLine1", "6 Lens Lane"), ("Locality", "Fenwick Hollow"), ("PostalCode", "10598"),
+            ("NeighbourhoodId", hood.ToString()), ("IsAddressPublic", "true"));
+        edited.StatusCode.ShouldBe(HttpStatusCode.Redirect, owner.Html);
+        (await db.ScalarAsync<bool>("select placement_problem is null from directory.site where id = @s", ("s", site))).ShouldBeTrue();
     }
 
     [Fact]

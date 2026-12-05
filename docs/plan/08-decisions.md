@@ -8858,6 +8858,66 @@ household erased with its owner and another withdrawn because its other grown-up
 county asked); `RetentionApiTests` (the new default period). The whole suite, 1843 tests,
 passed here.
 
+### D187 — An address in more than one place: the person chooses, and a site isn't guessed (**proposed**)
+
+D183 asked Nominatim for one match (`limit=1`) and took it. "12 Main St" in a county with three
+Main Streets searched near whichever Nominatim ranked first, and said nothing; a site whose best
+match was in another neighbourhood stayed at its centre even when the second match was in its own,
+and its organisation was never told why it wasn't on the map. Sam chose this over typeahead on
+2026-12-04: Nominatim doesn't match half-typed words, so suggestions while typing would need
+another service (Photon), which stays a gap.
+
+**Matches and places.** `IGeocoder` returns up to five matches inside the county, best first
+(`GeocodePlaces.MaxMatches`), each with a short label of its number and street, or its name, then
+the most local place a neighbour would name it by (hamlet, village, city, town), from Nominatim's
+`addressdetails`. `GeocodePlaces.Distinct` keeps those close enough to measure distance from and
+drops any within a kilometre of a better one (`SamePlaceMetres`): an address and its building, or
+two pieces of one road, are one place. Two places whose labels would read alike take Nominatim's
+whole line instead.
+
+**Searching near an address.** One place: searched from, as before. Several: the search doesn't
+run, and the person chooses.
+- On the website, the field says the address is in more than one place and lists each as a link:
+  the same search with `addressChoice` set to that place's label, so it works without JavaScript.
+  The page then says which place it searched near, and carries the choice in the form, the map
+  link and the next page, never in the calendar feed.
+- In the API, `GET /public/listings` answers 400 with the error on `nearAddress` and the labels in
+  `nearAddressChoices`; the client sends the same address with `addressChoice`. A choice without
+  an address is refused.
+- In the app, the filter sheet shows the places as buttons; one searches again with it. Typing
+  another address forgets the choice.
+
+The address is looked up again with the choice and the match with that label (in any case) is
+taken, so no point rides in a URL and nothing is kept between requests (D8). A choice that no
+longer matches anything, because the map data changed, asks again.
+
+**Placing a site.** The job now takes the one place in the neighbourhood the organisation chose,
+whatever its rank. None there: it stays at the centre, as before. Two or more there: neither is
+guessed, and it stays at the centre (`SitePlaced.Ambiguous`, logged as event 4354). Why it wasn't
+placed is kept in `directory.site.placement_problem` (`not_found`, `elsewhere` or `ambiguous`,
+migration `0007-site-placement-problem`) and shown beside the site in the organisation's list, and
+on the site with what to check. It's cleared when the site is placed or its address changes; saving
+the site books another try.
+
+**Known gaps.**
+- **No suggestions while typing** (above).
+- **A label is only as good as the map.** Where OpenStreetMap has no hamlet, village or town for
+  two matches, they're told apart by Nominatim's whole line, which is long.
+- **Matches within a kilometre are one place**, so two different addresses that close (a street
+  that changes name across a town line, say) are searched from the better one.
+
+Tests: `GeocodePlacesTests` (a kilometre measured, near matches merged and a town dropped,
+labels that read alike given the whole line); `NominatimGeocoderTests` (five matches with
+addresses asked for, every match in the county returned best first, labels); `AddressSearchApiTests`
+(the choices returned and the chosen place searched from, a stale choice asking again, matches
+under a kilometre apart taken as one, a choice without an address refused);
+`AddressSearchPagesTests` (the choices as links, the chosen place searched from and carried by
+the map link but not the feed); `UiTests` (the app reads the choices and sends the choice with
+its address, and forgets it for another address); `SitePlacementTests` (the match in the site's
+own neighbourhood taken over a better one elsewhere, two in it left at the centre, the reason kept
+and cleared); `ProviderManagementTests` (the reason on the list and the site, gone with a new
+address). The whole suite, 1857 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

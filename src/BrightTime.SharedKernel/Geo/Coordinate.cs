@@ -44,6 +44,18 @@ public readonly record struct Coordinate
         return true;
     }
 
+    /// <summary>The great-circle distance to <paramref name="other"/>, in metres, on a sphere of the Earth's mean radius.</summary>
+    public double MetresTo(Coordinate other)
+    {
+        const double EarthMetres = 6_371_008.8;
+        double lat1 = double.DegreesToRadians(Latitude);
+        double lat2 = double.DegreesToRadians(other.Latitude);
+        double dLat = lat2 - lat1;
+        double dLon = double.DegreesToRadians(other.Longitude - Longitude);
+        double h = (Math.Sin(dLat / 2) * Math.Sin(dLat / 2)) + (Math.Cos(lat1) * Math.Cos(lat2) * Math.Sin(dLon / 2) * Math.Sin(dLon / 2));
+        return 2 * EarthMetres * Math.Asin(Math.Min(1, Math.Sqrt(h)));
+    }
+
     public override string ToString() =>
         string.Create(CultureInfo.InvariantCulture, $"{Latitude:0.######},{Longitude:0.######}");
 }

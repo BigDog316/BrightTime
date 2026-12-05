@@ -101,6 +101,21 @@
                    aria-invalid="@InvalidMarker("nearAddress")" aria-describedby="@AddressDescribedBy" />
             <p class="hint" id="nearAddress-hint">@T["finder.field.near_address_hint"]</p>
             @FieldError("nearAddress")
+            @if (_addressChoices.Count > 0)
+            {
+                @* The county's places by the name of the address typed (D187): links, so choosing works without JavaScript. *@
+                <ul class="address-choices" aria-label="@T["finder.field.address_choices"]">
+                    @foreach (string place in _addressChoices)
+                    {
+                        <li><a href="@Href(choice: place)">@place</a></li>
+                    }
+                </ul>
+            }
+            else if (_chosen is not null)
+            {
+                <input type="hidden" name="@NearAddress.ChoiceKey" value="@_chosen" />
+                <p class="hint">@T.Format("finder.field.address_chosen", ("place", _chosen))</p>
+            }
         </div>
 
         <div class="field">
@@ -259,6 +274,13 @@
     /// <summary>An address to search near: geocoded for this request and kept nowhere (D183).</summary>
     [SupplyParameterFromQuery(Name = NearAddress.Key)] public string? NearAddressText { get; set; }
 
+    /// <summary>Which of the address's places was meant, by its label, when it's in more than one (D187).</summary>
+    [SupplyParameterFromQuery(Name = NearAddress.ChoiceKey)] public string? AddressChoiceText { get; set; }
+
+    private IReadOnlyList<string> _addressChoices = [];
+
+    private string? _chosen;
+
     /// <summary>A school to search near, by its id (D184).</summary>
     [SupplyParameterFromQuery(Name = NearSchool.Key)] public string? SchoolText { get; set; }
 
@@ -301,10 +323,15 @@
         NearAddressResult near = NearAddressResult.None;
         if (Parse.IsValid && addressErrors.Count == 0)
         {
-            near = await NearAddress.ResolveAsync(NearAddressText, Geocoder, Geography);
+            near = await NearAddress.ResolveAsync(NearAddressText, AddressChoiceText, Geocoder, Geography);
             if (near.Outcome == NearAddressOutcome.NotFound)
             {
                 addressErrors[NearAddress.Key] = Phrase.Of("finder.error.address_not_found");
+            }
+            else if (near.Outcome == NearAddressOutcome.Choose)
+            {
+                addressErrors[NearAddress.Key] = Phrase.Of("finder.error.address_choose");
+                _addressChoices = near.Choices;
             }
             else if (near.Outcome == NearAddressOutcome.Unavailable)
             {
@@ -327,6 +354,7 @@
         SearchQuery query = (near.Origin is { } origin ? narrowed.Query with { Origin = origin, Radius = _radius } : narrowed.Query)
             with { DistanceUnit = Tenant.DistanceUnit };
         _near = near.Outcome == NearAddressOutcome.Found;
+        _chosen = near.Chosen;
         _hood = narrowed.Hood;
         _school = narrowed.School;
         _organisation = narrowed.Organisation;
@@ -365,6 +393,7 @@
         Add("lang", Lang);
         Add(NearSchool.Key, SchoolText?.Trim());
         Add(NearAddress.Key, NearAddressText?.Trim());
+        Add(NearAddress.ChoiceKey, string.IsNullOrWhiteSpace(NearAddressText) ? null : AddressChoiceText?.Trim());
         Add(NearAddress.RadiusKey, string.IsNullOrWhiteSpace(NearAddressText) && string.IsNullOrWhiteSpace(SchoolText) ? null : RadiusText);
 
         if (Kind is { Length: > 0 } kinds)
@@ -387,7 +416,7 @@
     /// </summary>
     private string FeedPath => QueryHelpers.AddQueryString(BrightTime.Web.Finder.CalendarFeeds.SearchPath,
         RawValues(includeAfter: false)
-            .Where(p => p.Key is not ("sort" or NearAddress.Key) && (p.Key != NearAddress.RadiusKey || _school is not null))
+            .Where(p => p.Key is not ("sort" or NearAddress.Key or NearAddress.ChoiceKey) && (p.Key != NearAddress.RadiusKey || _school is not null))
             .Where(p => p.Key != NearSchool.Key || _school is not null)
             .SelectMany(p => p.Value.Select(v => new KeyValuePair<string, string?>(p.Key, v)))
             .Concat(new (string, string?)[] { ("hood", _hood?.Code), ("org", _organisation is null ? null : Org?.Trim()) }
@@ -395,14 +424,22 @@
 
     private const string Keep = "\u0000keep";
 
-    /// <summary>This search with some parameters changed. A cursor applies only to the page it came from.</summary>
-    private string Href(string? hood = Keep, string? org = Keep, string? view = Keep, string? after = null)
+    /// <summary>
+    /// This search with some parameters changed. A cursor applies only to the page it came from.
+    /// <paramref name="choice"/> is which of the address's places was meant (D187).
+    /// </summary>
+    private string Href(string? hood = Keep, string? org = Keep, string? view = Keep, string? after = null, string? choice = Keep)
     {
         List<KeyValuePair<string, string?>> query = [];
         foreach ((string key, string[] vals) in RawValues(includeAfter: false))
         {
             // Choosing a neighbourhood, from the map, replaces a school or an address: it's one place.
-            if (hood is not (Keep or null) && key is NearAddress.Key or NearAddress.RadiusKey or NearSchool.Key)
+            if (hood is not (Keep or null) && key is NearAddress.Key or NearAddress.RadiusKey or NearAddress.ChoiceKey or NearSchool.Key)
+            {
+                continue;
+            }
+
+            if (choice != Keep && key == NearAddress.ChoiceKey)
             {
                 continue;
             }
@@ -422,6 +459,11 @@
         Set("hood", hood, _hood?.Code);
         Set("org", org, _organisation is null ? null : Org);
         Set("view", view, IsMap ? "map" : null);
+        if (choice is not (Keep or null))
+        {
+            query.Add(new(NearAddress.ChoiceKey, choice));
+        }
+
         if (after is not null)
         {
             query.Add(new("after", after));

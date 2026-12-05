@@ -8,7 +8,7 @@ server work: D30 to D41; M3 from D42).
 
 ## State
 
-**Where things stand (2026-12-04, through D186).** M1 to M7 are built.
+**Where things stand (2026-12-04, through D187).** M1 to M7 are built.
 - **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
 - **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
 - **M8 is under way:**
@@ -43,11 +43,12 @@ server work: D30 to D41; M3 from D42).
     at their addresses, and families searching near an address that's kept nowhere (D183), and
     near a school, with the address and the school in the app too (D184), and distances in
     miles unless a county chooses kilometres (D185), and households nobody has used for three
-    years deleted after a month's notice (D186);
+    years deleted after a month's notice (D186), and an address in more than one place: the family
+    chooses, and a site isn't placed at a guess (D187);
   - left: counsel's review of the notice, rights and terms, the manual accessibility audit and
     screen-reader pass (`docs/accessibility/audit.md`), the store checklists, and the vendor pen
     test (plan/09).
-- **The full suite** is 1804 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 1857 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -755,6 +756,13 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   D164's deletion of the owner's account (`origin = 'retention'`), due 30 days on, emailing the
   household's grown-ups (`IdleHouseholdMailHandler`). Keep my account, or anyone in the household
   signing in before the day, keeps it; the sign-in is checked when it falls due.
+- **An address in more than one place** (D187): the geocoder returns up to five matches with
+  labels (street and town), and `GeocodePlaces.Distinct` merges those within a kilometre. Several
+  places: the website lists them as links, the API answers 400 with `nearAddressChoices`, the app
+  shows buttons; `addressChoice` (a label) goes with the same address. A site is placed at the one
+  match in its own neighbourhood; none or two leave it at the centre, with the reason in
+  `directory.site.placement_problem` (migration `0007-site-placement-problem`) on the sites list
+  and the site.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -998,6 +1006,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D186 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D162 on 2026-12-02, D163 to D172 on 2026-12-03, D173 to D186 on 2026-12-04).
+D187 (an address in more than one place: the family chooses, and a site isn't placed at a guess) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

@@ -33,6 +33,9 @@ public enum SitePlaced
 
     /// <summary>Found, but outside the neighbourhood the organisation chose, so one of the two is wrong.</summary>
     Elsewhere,
+
+    /// <summary>Found in more than one place in the neighbourhood chosen (D187): which one isn't guessed.</summary>
+    Ambiguous,
 }
 
 public sealed record SitePlacementPayload(Guid SiteId);
@@ -48,8 +51,11 @@ public sealed record SitePlacementPayload(Guid SiteId);
 /// <see cref="SiteChanged"/> so its listings are re-projected with the new place.
 /// </para>
 /// <para>
-/// A match must land in the neighbourhood the organisation chose: if it doesn't, the address or
-/// the neighbourhood is wrong, and the centre of the one they chose is the safer guess. A geocoder
+/// A match must land in the neighbourhood the organisation chose: if none does, the address or
+/// the neighbourhood is wrong, and the centre of the one they chose is the safer guess. Of the
+/// geocoder's different places (D187), the one in that neighbourhood is taken; if two are, neither
+/// is. Whichever of these it comes to is kept as the site's <c>placement_problem</c>, which its
+/// organisation sees beside the site, until it's placed or its address changes. A geocoder
 /// that can't answer fails the job, which the runner retries; one that isn't set up leaves the
 /// site where it is, and <see cref="SitePlacementScheduler"/> books every waiting site again when
 /// the worker next starts.
@@ -120,21 +126,38 @@ public sealed partial class SitePlacement(
 
         // Outside any transaction: nothing is held open while the geocoder thinks.
         GeoBox? county = await geography.GetExtentAsync(cancellationToken).ConfigureAwait(false);
-        GeocodeResult? found = await geocoder.GeocodeCacheableAsync(QueryFor(before), county, cancellationToken).ConfigureAwait(false);
-        if (found is null || !found.IsUsableForDistance)
+        IReadOnlyList<GeocodeResult> places = GeocodePlaces.Distinct(
+            await geocoder.GeocodeCacheableAsync(QueryFor(before), county, cancellationToken).ConfigureAwait(false));
+        if (places.Count == 0)
         {
             LogNotFound(logger, siteId);
-            return SitePlaced.NotFound;
+            return await NoteAsync(siteId, before, SitePlaced.NotFound, PlacementProblems.NotFound, cancellationToken).ConfigureAwait(false);
         }
 
-        Guid? hood = await geography.GetNeighbourhoodAtAsync(found.Coordinate.Longitude, found.Coordinate.Latitude, cancellationToken)
-            .ConfigureAwait(false);
-        if (hood is null || hood != before.NeighbourhoodId)
+        List<GeocodeResult> inHood = [];
+        foreach (GeocodeResult place in places)
+        {
+            Guid? hood = await geography.GetNeighbourhoodAtAsync(place.Coordinate.Longitude, place.Coordinate.Latitude, cancellationToken)
+                .ConfigureAwait(false);
+            if (hood is not null && hood == before.NeighbourhoodId)
+            {
+                inHood.Add(place);
+            }
+        }
+
+        if (inHood.Count == 0)
         {
             LogElsewhere(logger, siteId);
-            return SitePlaced.Elsewhere;
+            return await NoteAsync(siteId, before, SitePlaced.Elsewhere, PlacementProblems.Elsewhere, cancellationToken).ConfigureAwait(false);
         }
 
+        if (inHood.Count > 1)
+        {
+            LogAmbiguous(logger, siteId, inHood.Count);
+            return await NoteAsync(siteId, before, SitePlaced.Ambiguous, PlacementProblems.Ambiguous, cancellationToken).ConfigureAwait(false);
+        }
+
+        GeocodeResult found = inHood[0];
         string accuracy = ValueOf(found.Accuracy);
         return await db.InTransactionAsync(async ct =>
         {
@@ -148,6 +171,7 @@ public sealed partial class SitePlacement(
 
             site.Location = OrganisationApplications.PointAt(found.Coordinate);
             site.GeocodeAccuracy = accuracy;
+            site.PlacementProblem = null;
             site.UpdatedAt = clock.UtcNow;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             await db.PublishAsync(tenant.TenantId,
@@ -163,6 +187,29 @@ public sealed partial class SitePlacement(
             return SitePlaced.Placed;
         }, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Keeps why the site wasn't placed, for its organisation to see, unless it was edited while
+    /// the geocoder looked: that edit booked its own placement.
+    /// </summary>
+    private Task<SitePlaced> NoteAsync(Guid siteId, Site before, SitePlaced outcome, string problem, CancellationToken cancellationToken) =>
+        db.InTransactionAsync(async ct =>
+        {
+            Site? site = await db.Sites.FirstOrDefaultAsync(s => s.Id == siteId, ct).ConfigureAwait(false);
+            if (site is null || !NeedsPlacing(site) || SiteEditor.AddressKey(site) != SiteEditor.AddressKey(before))
+            {
+                return SitePlaced.Skipped;
+            }
+
+            if (site.PlacementProblem != problem)
+            {
+                site.PlacementProblem = problem;
+                site.UpdatedAt = clock.UtcNow;
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            }
+
+            return outcome;
+        }, cancellationToken);
 
     /// <summary>The column's word for an accuracy good enough to place a site.</summary>
     public static string ValueOf(GeocodeAccuracy accuracy) => accuracy switch
@@ -181,6 +228,10 @@ public sealed partial class SitePlacement(
     [LoggerMessage(EventId = 4352, Level = LogLevel.Warning,
         Message = "Site {Site}'s address was found outside the neighbourhood its organisation chose; it stays at that neighbourhood's centre.")]
     private static partial void LogElsewhere(ILogger logger, Guid site);
+
+    [LoggerMessage(EventId = 4354, Level = LogLevel.Warning,
+        Message = "Site {Site}'s address was found in {Places} places in the neighbourhood its organisation chose; it stays at that neighbourhood's centre.")]
+    private static partial void LogAmbiguous(ILogger logger, Guid site, int places);
 }
 
 /// <summary>

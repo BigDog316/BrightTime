@@ -13,10 +13,64 @@ public enum GeocodeAccuracy
     Rooftop,
 }
 
-public sealed record GeocodeResult(Coordinate Coordinate, GeocodeAccuracy Accuracy, string? FormattedAddress)
+/// <summary>
+/// One match. <c>Label</c> is a short line to tell it from other matches by, such as
+/// "12 Main Street, Millbrook" (D187); <c>FormattedAddress</c> is the geocoder's whole line.
+/// </summary>
+public sealed record GeocodeResult(Coordinate Coordinate, GeocodeAccuracy Accuracy, string? FormattedAddress, string? Label = null)
 {
     /// <summary>Close enough to measure a distance from: a street or better (D183).</summary>
     public bool IsUsableForDistance => Accuracy >= GeocodeAccuracy.Street;
+}
+
+/// <summary>
+/// The different places a geocoder's matches name (D187): "12 Main St" may be in three towns.
+/// </summary>
+public static class GeocodePlaces
+{
+    /// <summary>The most matches a geocoder returns for one query.</summary>
+    public const int MaxMatches = 5;
+
+    /// <summary>
+    /// Matches closer than this are one place: an address and its building, or two pieces of
+    /// one road. Further apart, they may be in different towns, and the person has to say which.
+    /// </summary>
+    public const double SamePlaceMetres = 1000;
+
+    /// <summary>The longest label, as long as an address may be.</summary>
+    public const int MaxLabelLength = 200;
+
+    /// <summary>
+    /// The matches close enough to measure distance from, best first, with any within
+    /// <see cref="SamePlaceMetres"/> of a better one left out. Each has a label of its own: two
+    /// that would read alike take the geocoder's whole line instead.
+    /// </summary>
+    public static IReadOnlyList<GeocodeResult> Distinct(IEnumerable<GeocodeResult> matches)
+    {
+        ArgumentNullException.ThrowIfNull(matches);
+        List<GeocodeResult> kept = [];
+        foreach (GeocodeResult match in matches)
+        {
+            if (match.IsUsableForDistance && !kept.Exists(k => k.Coordinate.MetresTo(match.Coordinate) < SamePlaceMetres))
+            {
+                kept.Add(match);
+            }
+        }
+
+        string[] shortLabels = [.. kept.Select(m => Clip(m.Label ?? m.FormattedAddress ?? m.Coordinate.ToString()))];
+        return [.. kept.Select((m, i) => m with
+        {
+            Label = shortLabels.Count(l => string.Equals(l, shortLabels[i], StringComparison.OrdinalIgnoreCase)) == 1 || m.FormattedAddress is null
+                ? shortLabels[i]
+                : Clip(m.FormattedAddress),
+        })];
+    }
+
+    private static string Clip(string text)
+    {
+        string trimmed = text.Trim();
+        return trimmed.Length <= MaxLabelLength ? trimmed : trimmed[..MaxLabelLength].TrimEnd();
+    }
 }
 
 /// <summary>
@@ -29,7 +83,8 @@ public sealed record GeocodeResult(Coordinate Coordinate, GeocodeAccuracy Accura
 /// Provider sites and schools are public locations and may be cached, which is
 /// what <see cref="GeocodeCacheableAsync"/> is for.
 /// <para>
-/// Both return null when nothing matched inside <c>within</c>, and throw
+/// Both return the matches inside <c>within</c>, best first and at most
+/// <see cref="GeocodePlaces.MaxMatches"/>, or none, and throw
 /// <see cref="GeocoderUnavailableException"/> when the geocoder couldn't answer, so a caller can
 /// tell "no such address" from "try again later".
 /// </para>
@@ -43,10 +98,10 @@ public interface IGeocoder
     /// Geocodes a value that must not be retained anywhere. Implementations must not cache, log or
     /// persist the query. Pass the county as <c>within</c>, so "12 Main St" isn't found three states away.
     /// </summary>
-    Task<GeocodeResult?> GeocodeTransientAsync(string query, GeoBox? within, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<GeocodeResult>> GeocodeTransientAsync(string query, GeoBox? within, CancellationToken cancellationToken = default);
 
     /// <summary>Geocodes a public location, which may be cached.</summary>
-    Task<GeocodeResult?> GeocodeCacheableAsync(string query, GeoBox? within, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<GeocodeResult>> GeocodeCacheableAsync(string query, GeoBox? within, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -78,9 +133,9 @@ public sealed class NoGeocoder : IGeocoder
 
     public bool IsConfigured => false;
 
-    public Task<GeocodeResult?> GeocodeTransientAsync(string query, GeoBox? within, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<GeocodeResult>> GeocodeTransientAsync(string query, GeoBox? within, CancellationToken cancellationToken = default) =>
         throw new GeocoderUnavailableException("No geocoder is set up.");
 
-    public Task<GeocodeResult?> GeocodeCacheableAsync(string query, GeoBox? within, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<GeocodeResult>> GeocodeCacheableAsync(string query, GeoBox? within, CancellationToken cancellationToken = default) =>
         throw new GeocoderUnavailableException("No geocoder is set up.");
 }

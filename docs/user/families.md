@@ -28,8 +28,11 @@ You don't need an account to search.
   mistakes are forgiven.
 - Narrow the results by **age**, **kind of listing** (programs, events, drop-in resources, jobs
   and internships), **neighbourhood**, **highest price** or **free only**.
-- Sort by **best match**, **starts soonest**, **nearest** (once you've chosen a neighbourhood) or
-  **newest**.
+- Search **near a school** or **near an address**, within a distance if you like. An address is
+  used for that one search and never kept. If it's in more than one place in the county, such as
+  a Main Street in two towns, you're shown each one to pick from.
+- Sort by **best match**, **starts soonest**, **nearest** (once you've chosen a neighbourhood, a
+  school or an address) or **newest**.
 - Show the results as a **list** or a **map** of the county's neighbourhoods.
 
 Every filter is in the page's address, so you can bookmark a search or send it to someone. The
@@ -37,8 +40,9 @@ site also has **collections** (activities a network organiser has grouped, such 
 camps*), a page for each **neighbourhood** with what's on there this week, and a page for each
 **organisation**.
 
-**In the app**, tap the search box, then the filters. The app adds a few more filters: **drop in,
-no sign-up**, **food provided** and **transport provided**. **Near me** uses your phone's
+**In the app**, tap the search box, then the filters. They include a school or an address to search
+near, as on the website. The app adds a few more filters: **drop in, no sign-up**, **food
+provided** and **transport provided**. **Near me** uses your phone's
 location once to pick the closest neighbourhood. Your location isn't kept.
 
 **A listing's page** tells you what it is, who it's for (ages and grades), when it meets (in local

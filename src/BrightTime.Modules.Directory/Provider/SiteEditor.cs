@@ -11,9 +11,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BrightTime.Modules.Directory.Provider;
 
-/// <summary>A site in an organisation's list. <c>AtNeighbourhoodCentre</c>: its address isn't found yet, or couldn't be (D183).</summary>
+/// <summary>
+/// A site in an organisation's list. <c>AtNeighbourhoodCentre</c>: its address isn't found yet, or
+/// couldn't be (D183); <c>PlacementProblem</c> says why not, once the job has tried (D187).
+/// </summary>
 public sealed record SiteRow(
-    Guid Id, string Name, string? AddressLine1, string? Locality, Guid? NeighbourhoodId, bool IsAddressPublic, bool IsActive, bool AtNeighbourhoodCentre);
+    Guid Id, string Name, string? AddressLine1, string? Locality, Guid? NeighbourhoodId, bool IsAddressPublic, bool IsActive, bool AtNeighbourhoodCentre,
+    string? PlacementProblem = null);
 
 /// <summary>
 /// An organisation's sites, edited by its own staff. Every change is audited in its own
@@ -35,8 +39,15 @@ public sealed class SiteEditor(DirectoryDbContext db, ITenantContext tenant, ICl
                 .Where(s => s.OrgId == organisation)
                 .OrderByDescending(s => s.IsActive).ThenBy(s => s.Name)
                 .Select(s => new SiteRow(s.Id, s.Name, s.AddressLine1, s.Locality, s.NeighbourhoodId, s.IsAddressPublic, s.IsActive,
-                    s.GeocodeAccuracy == GeocodeAccuracyValues.Locality))
+                    s.GeocodeAccuracy == GeocodeAccuracyValues.Locality, s.PlacementProblem))
                 .ToListAsync(ct).ConfigureAwait(false), cancellationToken);
+
+    /// <summary>Why the placement job couldn't place the site (D187), or none; none too when it's not this organisation's.</summary>
+    public Task<string?> PlacementProblemAsync(Guid organisation, Guid site, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(ct => db.Sites.AsNoTracking()
+            .Where(s => s.Id == site && s.OrgId == organisation)
+            .Select(s => s.PlacementProblem)
+            .FirstOrDefaultAsync(ct), cancellationToken);
 
     /// <summary>The site as a form, or null when it is not this organisation's.</summary>
     public Task<SiteForm?> LoadAsync(Guid organisation, Guid site, CancellationToken cancellationToken = default) =>
@@ -184,6 +195,7 @@ public sealed class SiteEditor(DirectoryDbContext db, ITenantContext tenant, ICl
     {
         s.Location = OrganisationApplications.PointAt(location);
         s.GeocodeAccuracy = GeocodeAccuracyValues.Locality;
+        s.PlacementProblem = null;
     }
 
     private static void Apply(Site s, SiteForm f)

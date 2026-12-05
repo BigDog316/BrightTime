@@ -23,13 +23,14 @@ public sealed class NominatimGeocoderTests
     private const string Address = "14 Quarry Hill Road, Fenwick Hollow";
 
     [Fact]
-    public void The_request_asks_for_one_match_inside_the_county_with_the_address_escaped()
+    public void The_request_asks_for_five_matches_with_their_addresses_inside_the_county_with_the_address_escaped()
     {
         string path = NominatimGeocoder.PathFor("  14 Quarry Hill Rd & Co #2 ", County);
 
         path.ShouldStartWith("search?");
         path.ShouldContain("format=jsonv2");
-        path.ShouldContain("limit=1");
+        path.ShouldContain("limit=5");
+        path.ShouldContain("addressdetails=1");
         path.ShouldContain("countrycodes=us");
         path.ShouldContain("q=14%20Quarry%20Hill%20Rd%20%26%20Co%20%232&");
         path.ShouldContain("bounded=1");
@@ -52,30 +53,65 @@ public sealed class NominatimGeocoderTests
         NominatimGeocoder.AccuracyOf(rank, category, type, osmType).ShouldBe(expected);
 
     [Fact]
-    public async Task The_best_match_comes_back_as_a_point_with_its_accuracy()
+    public async Task The_best_match_comes_back_as_a_point_with_its_accuracy_and_label()
     {
         Stub stub = new(HttpStatusCode.OK,
-            """[{"lat":"41.2001","lon":"-73.7002","place_rank":30,"category":"building","type":"yes","osm_type":"way","display_name":"14, Quarry Hill Road"}]""");
+            """[{"lat":"41.2001","lon":"-73.7002","place_rank":30,"category":"building","type":"yes","osm_type":"way","display_name":"14, Quarry Hill Road, Fenwick Hollow, Kettle County, New York, 10599, United States","name":"","address":{"house_number":"14","road":"Quarry Hill Road","hamlet":"Fenwick Hollow","town":"Kettle","county":"Kettle County","state":"New York","postcode":"10599"}}]""");
         NominatimGeocoder geocoder = new(stub.Client());
 
-        GeocodeResult? found = await geocoder.GeocodeTransientAsync(Address, County, Ct);
+        GeocodeResult found = (await geocoder.GeocodeTransientAsync(Address, County, Ct)).ShouldHaveSingleItem();
 
-        found.ShouldNotBeNull();
         found.Coordinate.ShouldBe(new Coordinate(41.2001, -73.7002));
         found.Accuracy.ShouldBe(GeocodeAccuracy.Rooftop);
         found.IsUsableForDistance.ShouldBeTrue();
+        found.Label.ShouldBe("14 Quarry Hill Road, Fenwick Hollow");
         stub.Requests.ShouldHaveSingleItem().ShouldContain("q=14%20Quarry%20Hill%20Road");
+    }
+
+    [Fact]
+    public async Task Every_match_inside_the_county_comes_back_best_first_and_one_outside_it_is_left_out()
+    {
+        NominatimGeocoder geocoder = new(new Stub(HttpStatusCode.OK,
+            """
+            [{"lat":"41.10","lon":"-73.90","place_rank":30,"category":"place","type":"house","osm_type":"node","address":{"house_number":"12","road":"Main Street","village":"Millbrook"}},
+             {"lat":"40.70","lon":"-74.00","place_rank":30,"category":"place","type":"house","osm_type":"node","address":{"house_number":"12","road":"Main Street","city":"New York"}},
+             {"lat":"41.30","lon":"-73.60","place_rank":26,"category":"highway","type":"residential","osm_type":"way","address":{"road":"Main Street","town":"Eastfield"}}]
+            """).Client());
+
+        IReadOnlyList<GeocodeResult> found = await geocoder.GeocodeCacheableAsync("12 Main St", County, Ct);
+
+        found.Select(f => f.Label).ShouldBe(["12 Main Street, Millbrook", "Main Street, Eastfield"]);
+        found[1].Accuracy.ShouldBe(GeocodeAccuracy.Street);
+    }
+
+    [Theory]
+    [InlineData(null, "Quarry Hill Road", "14", "Fenwick Hollow", "14 Quarry Hill Road, Fenwick Hollow")]
+    [InlineData("Kettle Library", null, null, "Millbrook", "Kettle Library, Millbrook")]
+    [InlineData("", "Main Street", null, null, "Main Street")]
+    [InlineData("", null, null, null, null)]
+    public void A_label_is_the_street_or_the_name_then_the_town(string? name, string? road, string? number, string? village, string? expected)
+    {
+        Dictionary<string, string> address = new(StringComparer.Ordinal);
+        foreach ((string key, string? value) in new[] { ("road", road), ("house_number", number), ("village", village) })
+        {
+            if (value is not null)
+            {
+                address[key] = value;
+            }
+        }
+
+        NominatimGeocoder.LabelOf(name, address).ShouldBe(expected);
     }
 
     [Theory]
     [InlineData("[]")]
     [InlineData("""[{"lat":"40.7","lon":"-74.0","place_rank":30,"category":"building","type":"yes","osm_type":"way"}]""")]
     [InlineData("""[{"lat":"north","lon":"-73.7","place_rank":30}]""")]
-    public async Task Nothing_found_or_found_outside_the_county_is_null(string body)
+    public async Task Nothing_found_or_found_outside_the_county_is_nothing(string body)
     {
         NominatimGeocoder geocoder = new(new Stub(HttpStatusCode.OK, body).Client());
 
-        (await geocoder.GeocodeCacheableAsync(Address, County, Ct)).ShouldBeNull();
+        (await geocoder.GeocodeCacheableAsync(Address, County, Ct)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -84,9 +120,9 @@ public sealed class NominatimGeocoderTests
         NominatimGeocoder geocoder = new(new Stub(HttpStatusCode.OK,
             """[{"lat":"41.2","lon":"-73.7","place_rank":16,"category":"boundary","type":"administrative","osm_type":"relation"}]""").Client());
 
-        GeocodeResult? found = await geocoder.GeocodeTransientAsync("Fenwick Hollow", County, Ct);
+        GeocodeResult found = (await geocoder.GeocodeTransientAsync("Fenwick Hollow", County, Ct)).ShouldHaveSingleItem();
 
-        found.ShouldNotBeNull().IsUsableForDistance.ShouldBeFalse();
+        found.IsUsableForDistance.ShouldBeFalse();
     }
 
     [Fact]
@@ -138,7 +174,7 @@ public sealed class NominatimGeocoderTests
 
         IGeocoder geocoder = provider.GetRequiredService<IGeocoder>();
         geocoder.ShouldBeOfType<NominatimGeocoder>();
-        (await geocoder.GeocodeTransientAsync(Address, County, Ct)).ShouldBeNull();
+        (await geocoder.GeocodeTransientAsync(Address, County, Ct)).ShouldBeEmpty();
 
         stub.Requests.ShouldHaveSingleItem().ShouldStartWith("http://nominatim:8080/search?");
         logs.Lines.ShouldNotContain(line => line.Contains("Quarry", StringComparison.OrdinalIgnoreCase) || line.Contains("search?", StringComparison.Ordinal));

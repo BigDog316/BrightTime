@@ -89,8 +89,11 @@ the old. Network organisers can take down a logo that isn't fit to show.
 - **access**: wheelchair access, an elevator, an accessible restroom, a quiet space, finding the
   entrance, parking, and getting there by bus or train.
 
-Until street-level locations are available, the map places a site at the centre of its
-neighbourhood. **Close the site** keeps it on record but stops listings showing it; **Reopen the
+After you save, BrightTime looks for the site on the map from its street address. Until it's
+found, the site sits at the centre of its neighbourhood, and searches by distance skip it. If it
+can't be placed, the sites list and the site say why: the address wasn't found, it was found
+outside the neighbourhood you chose, or it matches more than one place in that neighbourhood.
+Check the address and the neighbourhood, then save to try again. **Close the site** keeps it on record but stops listings showing it; **Reopen the
 site** brings it back.
 
 **Staff.** **Invite someone** by email with a role and an optional job title. They get a link

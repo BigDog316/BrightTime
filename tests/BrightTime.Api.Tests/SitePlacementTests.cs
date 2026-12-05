@@ -75,6 +75,9 @@ public sealed class SitePlacementTests(ApiFixture api)
             "select geocode_accuracy || ' ' || round(st_y(location::geometry)::numeric, 5) || ' ' || round(st_x(location::geometry)::numeric, 5) from directory.site where id = @s",
             ("s", site));
 
+    private async Task<string> ProblemAsync(Guid site) =>
+        await api.ScalarAsync<string>("select coalesce(placement_problem, 'none') from directory.site where id = @s", ("s", site));
+
     private static string At(string accuracy, double lat, double lon) =>
         string.Create(CultureInfo.InvariantCulture, $"{accuracy} {Math.Round(lat, 5):0.00000} {Math.Round(lon, 5):0.00000}");
 
@@ -146,13 +149,56 @@ public sealed class SitePlacementTests(ApiFixture api)
         (await PlaceAsync(geocoder, town)).ShouldBe(SitePlaced.NotFound);
         (await PlaceAsync(geocoder, unknown)).ShouldBe(SitePlaced.NotFound);
 
-        foreach (Guid site in new[] { elsewhere, town, unknown })
+        foreach ((Guid site, string problem) in new[] { (elsewhere, "elsewhere"), (town, "not_found"), (unknown, "not_found") })
         {
             (await SiteAsync(site)).ShouldStartWith("locality ");
+            (await ProblemAsync(site)).ShouldBe(problem, "kept for its organisation to see (D187)");
             (await api.ScalarAsync<bool>(
                 "select st_dwithin(s.location, n.centroid, 1) from directory.site s join platform.neighbourhood n on n.id = s.neighbourhood_id where s.id = @s",
                 ("s", site))).ShouldBeTrue();
         }
+    }
+
+    [Fact]
+    public async Task Of_several_places_the_one_in_its_neighbourhood_is_taken_and_two_in_it_are_left_for_the_organisation()
+    {
+        RequireDatabase();
+        (Spot here, Spot there) = await SpotsAsync();
+        FakeGeocoder geocoder = new();
+
+        // The best match is in another neighbourhood; the second is in the site's own.
+        (Guid second, string secondQuery) = await WaitingSiteAsync(here);
+        geocoder.AnswerPlaces(secondQuery, ("Placement Way, Eastfield", there.Lat, there.Lon), ("Placement Way, Fenwick Hollow", here.Lat, here.Lon));
+        (await PlaceAsync(geocoder, second)).ShouldBe(SitePlaced.Placed);
+        (await SiteAsync(second)).ShouldBe(At("parcel", here.Lat, here.Lon));
+        (await ProblemAsync(second)).ShouldBe("none");
+
+        // Two places in its own neighbourhood, more than a kilometre apart: neither is guessed.
+        string pair = await api.ScalarAsync<string>(
+            """
+            with h as (
+              select id, boundary::geometry as g from platform.neighbourhood
+               where tenant_id = @t and kind = 'neighbourhood' order by st_area(boundary) desc limit 1),
+            p as (select h.id, (st_dump(st_generatepoints(h.g, 40, 7))).geom as pt from h)
+            select a.id || ' ' || st_y(a.pt) || ' ' || st_x(a.pt) || ' ' || st_y(b.pt) || ' ' || st_x(b.pt)
+              from p a cross join p b
+             order by st_distance(a.pt::geography, b.pt::geography) desc limit 1
+            """, ("t", api.Data.TenantId));
+        string[] parts = pair.Split(' ');
+        double[] at = [.. parts[1..].Select(v => double.Parse(v, CultureInfo.InvariantCulture))];
+        new SharedKernel.Geo.Coordinate(at[0], at[1]).MetresTo(new SharedKernel.Geo.Coordinate(at[2], at[3])).ShouldBeGreaterThan(GeocodePlaces.SamePlaceMetres);
+        Spot big = here with { Hood = Guid.Parse(parts[0]) };
+        (Guid twice, string twiceQuery) = await WaitingSiteAsync(big);
+        geocoder.AnswerPlaces(twiceQuery, ("Placement Way, North", at[0], at[1]), ("Placement Way, South", at[2], at[3]));
+
+        (await PlaceAsync(geocoder, twice)).ShouldBe(SitePlaced.Ambiguous);
+        (await SiteAsync(twice)).ShouldStartWith("locality ");
+        (await ProblemAsync(twice)).ShouldBe("ambiguous");
+
+        // Found in its neighbourhood once the address is put right: placed, and the reason goes.
+        geocoder.AnswerPlaces(twiceQuery, ("Placement Way, North", at[0], at[1]));
+        (await PlaceAsync(geocoder, twice)).ShouldBe(SitePlaced.Placed);
+        (await ProblemAsync(twice)).ShouldBe("none");
     }
 
     [Fact]

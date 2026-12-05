@@ -71,6 +71,40 @@ public sealed partial class AddressSearchPagesTests(ConsoleFixture db)
     }
 
     [Fact]
+    public async Task An_address_in_two_places_lists_them_as_links_and_the_one_followed_is_searched_from()
+    {
+        RequireDatabase();
+        string point = await db.ScalarAsync<string>(
+            "select st_y(location::geometry)::text || ' ' || st_x(location::geometry)::text from opportunity.listing_search where location is not null order by listing_id limit 1");
+        string[] parts = point.Split(' ');
+        (double lat, double lon) = (double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
+        string address = $"{System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, 999)} Choice Lane {Guid.NewGuid():N}"[..30];
+        db.Geocoder.AnswerPlaces(address, ("Choice Lane, Eastfield", lat + 0.05, lon), ("Choice Lane, Millbrook", lat, lon));
+
+        string asked = await PageAsync($"/search?nearAddress={Uri.EscapeDataString(address)}&radiusM=3219&sort=nearest");
+
+        asked.ShouldContain("That address is in more than one place in the county. Which one do you mean?");
+        asked.ShouldContain("aria-invalid=\"true\" aria-describedby=\"nearAddress-hint err-nearAddress\"");
+        asked.ShouldNotContain("class=\"listing\"");
+        string[] choices = [.. Href().Matches(asked).Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).Where(h => h.Contains("addressChoice=", StringComparison.Ordinal))];
+        choices.Length.ShouldBe(2);
+        string millbrook = choices.Single(h => h.Contains("Millbrook", StringComparison.Ordinal));
+        millbrook.ShouldContain("radiusM=3219");
+        millbrook.ShouldContain("nearAddress=");
+
+        string chosen = await PageAsync(millbrook);
+
+        chosen.ShouldContain("class=\"listing\"");
+        chosen.ShouldContain("Searching near Choice Lane, Millbrook.");
+        chosen.ShouldContain("name=\"addressChoice\" value=\"Choice Lane, Millbrook\"");
+        chosen.ShouldNotContain("aria-invalid=\"true\"");
+        string[] feeds = [.. Href().Matches(chosen).Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).Where(h => h.Contains("calendar.ics", StringComparison.Ordinal))];
+        feeds.ShouldAllBe(h => !h.Contains("addressChoice", StringComparison.Ordinal));
+        string map = WebUtility.HtmlDecode(Href().Matches(chosen).Select(m => m.Groups[1].Value).First(h => h.Contains("view=map", StringComparison.Ordinal)));
+        map.ShouldContain("addressChoice=");
+    }
+
+    [Fact]
     public async Task An_address_with_a_neighbourhood_or_a_wrong_radius_is_refused()
     {
         RequireDatabase();

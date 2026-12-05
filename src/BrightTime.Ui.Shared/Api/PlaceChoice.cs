@@ -15,6 +15,9 @@ public sealed class PlaceChoice
     /// <summary>A typed address, or empty.</summary>
     public string Address { get; private set; } = "";
 
+    /// <summary>Which of the address's places was meant (D187), or empty; typing another address forgets it.</summary>
+    public string AddressChoice { get; private set; } = "";
+
     /// <summary>The radius as the select holds it, in metres, or empty for any distance.</summary>
     public string Radius { get; set; } = "";
 
@@ -41,6 +44,11 @@ public sealed class PlaceChoice
 
     public void ChooseAddress(string? address)
     {
+        if (!string.Equals(Address.Trim(), address?.Trim(), StringComparison.Ordinal))
+        {
+            AddressChoice = "";
+        }
+
         Address = address ?? "";
         if (Address.Trim().Length > 0)
         {
@@ -48,7 +56,10 @@ public sealed class PlaceChoice
         }
     }
 
-    public void Clear() => (Neighbourhood, School, Address, Radius) = ("", "", "", "");
+    /// <summary>One of the places the server found the address in (D187).</summary>
+    public void ChooseAddressPlace(string? place) => AddressChoice = place?.Trim() ?? "";
+
+    public void Clear() => (Neighbourhood, School, Address, AddressChoice, Radius) = ("", "", "", "", "");
 
     /// <summary>These choices, onto a search.</summary>
     public SearchFilters ApplyTo(SearchFilters filters)
@@ -60,6 +71,7 @@ public sealed class PlaceChoice
             NearNeighbourhood = Neighbourhood.Length == 0 ? null : Neighbourhood,
             NearSchool = Guid.TryParse(School, out Guid school) ? school : null,
             NearAddress = address.Length == 0 ? null : address,
+            AddressChoice = address.Length == 0 || AddressChoice.Length == 0 ? null : AddressChoice,
             RadiusMetres = TakesRadius && int.TryParse(Radius, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int metres)
                 ? metres
                 : null,

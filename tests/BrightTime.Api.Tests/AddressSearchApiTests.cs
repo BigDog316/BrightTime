@@ -83,8 +83,55 @@ public sealed class AddressSearchApiTests(ApiFixture api)
         }
     }
 
+    [Fact]
+    public async Task An_address_in_two_places_asks_which_and_the_one_chosen_is_searched_from()
+    {
+        RequireDatabase();
+        (double lat, double lon) = await AListingsPlaceAsync();
+        string address = Address();
+        string tag = address[..6].Trim();
+        string far = $"{tag} Main Street, Eastfield";
+        string near = $"{tag} Main Street, Millbrook";
+        api.Geocoder.AnswerPlaces(address, (far, lat + 0.05, lon), (near, lat, lon));
+        string path = $"api/v1/public/listings?nearAddress={Uri.EscapeDataString(address)}&radiusM=1500&sort=nearest&limit=100";
+
+        (HttpResponseMessage asked, JsonElement problem) = await GetAsync(path);
+
+        asked.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        problem.GetProperty("errors").TryGetProperty("nearAddress", out _).ShouldBeTrue();
+        problem.GetProperty("nearAddressChoices").EnumerateArray().Select(c => c.GetString()).ShouldBe([far, near]);
+
+        (HttpResponseMessage chosen, JsonElement body) = await GetAsync(path + "&addressChoice=" + Uri.EscapeDataString(near.ToUpperInvariant()));
+
+        chosen.StatusCode.ShouldBe(HttpStatusCode.OK);
+        double[] distances = [.. body.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("distanceMetres").GetDouble())];
+        distances.ShouldNotBeEmpty();
+        distances[0].ShouldBeLessThan(1, "searched from the place chosen, not the first match");
+
+        // A choice that matches none of the places asks again.
+        (HttpResponseMessage stale, JsonElement again) = await GetAsync(path + "&addressChoice=" + Uri.EscapeDataString("1 Elsewhere Road"));
+        stale.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        again.GetProperty("nearAddressChoices").GetArrayLength().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Matches_less_than_a_kilometre_apart_are_one_place_and_the_best_is_taken()
+    {
+        RequireDatabase();
+        (double lat, double lon) = await AListingsPlaceAsync();
+        string address = Address();
+        api.Geocoder.AnswerPlaces(address, ("Its building", lat, lon), ("Its street", lat + 0.005, lon));
+
+        (HttpResponseMessage response, JsonElement body) = await GetAsync(
+            $"api/v1/public/listings?nearAddress={Uri.EscapeDataString(address)}&radiusM=1500&sort=nearest&limit=100");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        body.GetProperty("items")[0].GetProperty("distanceMetres").GetDouble().ShouldBeLessThan(1);
+    }
+
     [Theory]
     [InlineData("nearAddress=1%20Main%20St&nearNeighbourhood=hood-downtown", "nearAddress")]
+    [InlineData("addressChoice=1%20Main%20Street%2C%20Millbrook", "addressChoice")]
     [InlineData("radiusM=2000", "radiusM")]
     [InlineData("nearAddress=1%20Main%20St&radiusM=50", "radiusM")]
     [InlineData("nearAddress=1%20Main%20St&radiusM=far", "radiusM")]

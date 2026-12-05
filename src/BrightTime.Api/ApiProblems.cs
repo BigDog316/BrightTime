@@ -9,12 +9,13 @@ public static class ApiProblems
     public const string ValidationType = "urn:brighttime:problem:validation";
     public const string NotFoundType = "urn:brighttime:problem:not-found";
 
-    /// <summary>A request whose values are wrong, with what is wrong keyed by parameter.</summary>
-    public static IResult Validation(IReadOnlyDictionary<string, string[]> errors) =>
+    /// <summary>A request whose values are wrong, with what is wrong keyed by parameter, and any other members to act on.</summary>
+    public static IResult Validation(IReadOnlyDictionary<string, string[]> errors, IReadOnlyDictionary<string, object?>? extensions = null) =>
         Results.ValidationProblem(
             errors.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal),
             title: "Some values are not valid.",
-            type: ValidationType);
+            type: ValidationType,
+            extensions: extensions?.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal));
 
     public static IResult NotFound(string detail) =>
         Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found.", detail: detail, type: NotFoundType);

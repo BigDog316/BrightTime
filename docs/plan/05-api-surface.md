@@ -96,6 +96,11 @@ placeless school is a validation problem. `listings.ics` takes `nearSchool` and 
 the reasons on each result (`finder.reason.miles_away`, `feet_away`, `km_away`, `metres_away`)
 are in the tenant's unit.
 
+*Added (2026-12-04, D187):* an address found in more than one place in the county (matches more
+than a kilometre apart) is a validation problem on `nearAddress` with the places' labels in
+`nearAddressChoices`; the client sends the same address with `addressChoice`, one of those
+labels, and the search runs from that place. `addressChoice` needs `nearAddress`.
+
 ---
 
 ## Identity & consent

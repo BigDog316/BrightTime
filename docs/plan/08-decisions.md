@@ -8918,7 +8918,7 @@ own neighbourhood taken over a better one elsewhere, two in it left at the centr
 and cleared); `ProviderManagementTests` (the reason on the list and the site, gone with a new
 address). The whole suite, 1857 tests, passed here.
 
-### D188 — Reminders by text, through Twilio, behind the county's switch (**proposed**)
+### D188 — Reminders by text, through Twilio, behind the county's switch (**accepted 2026-12-05**)
 
 Q9 asked whether texts ship and through whom. Sam chose on 2026-12-05: Twilio, behind a switch the
 county turns on, for the two reminders a family asks for on a listing (a day before the deadline,

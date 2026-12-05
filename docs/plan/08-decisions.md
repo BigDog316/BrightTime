@@ -9125,7 +9125,7 @@ saved; the text reminders link only where offered); `UnsubscribePageTests` (the 
 to the settings).
 The whole suite, 1904 tests, passed here.
 
-### D192 — Address suggestions while typing (**proposed**)
+### D192 — Address suggestions while typing (**accepted 2026-12-05**)
 
 The address field had no suggestions: the plan's `/api/v1/geocode` proxy was never built, so a
 family typed a whole address, searched, and only then heard it was in two towns (D187). Sam

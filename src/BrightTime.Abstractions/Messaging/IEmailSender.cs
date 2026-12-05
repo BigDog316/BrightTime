@@ -2,14 +2,19 @@ using BrightTime.SharedKernel.Primitives;
 
 namespace BrightTime.Abstractions.Messaging;
 
-/// <summary>An outbound email. <paramref name="To"/> is a real address; it is hashed before it reaches <c>notify.delivery</c>.</summary>
+/// <summary>
+/// An outbound email. <paramref name="To"/> is a real address; it is hashed before it reaches
+/// <c>notify.delivery</c>. <paramref name="Headers"/> are added as given, such as a notification
+/// email's <c>List-Unsubscribe</c> (D190).
+/// </summary>
 public sealed record EmailMessage(
     string To,
     string Subject,
     string HtmlBody,
     string TextBody,
     Locale Locale,
-    string? ReplyTo = null);
+    string? ReplyTo = null,
+    IReadOnlyDictionary<string, string>? Headers = null);
 
 public interface IEmailSender
 {

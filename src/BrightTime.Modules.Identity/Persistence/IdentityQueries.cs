@@ -103,6 +103,13 @@ public sealed class IdentityQueries(IdentityDbContext db, IClock clock) : IIdent
                 .ToDictionary(u => u.Id, u => u.Email!), cancellationToken);
     }
 
+    public Task<NotificationAddress?> GetNotificationAddressAsync(UserId userId, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(ct => db.Users.AsNoTracking()
+            .Where(u => u.Id == userId.Value && (u.AccountKind == AccountKind.Adult || u.AccountKind == AccountKind.Youth)
+                        && u.Status == UserStatus.Active && u.DeletedAt == null && u.EmailConfirmed && u.Email != null)
+            .Select(u => new NotificationAddress(u.Email!, u.Locale))
+            .FirstOrDefaultAsync(ct), cancellationToken);
+
     public Task<IReadOnlyDictionary<string, Guid>> FindAdultsByConfirmedEmailAsync(IReadOnlyCollection<string> emails, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(emails);

@@ -157,6 +157,11 @@ The code texted to confirm it is kept as a keyed hash, and numbers that said STO
 reached are kept on the suppression list as a keyed hash only. Agreeing to the text terms is a
 `consent_record` (`sms_terms`) with the terms' hash.
 
+A notification email (D190) records its address as a keyed hash in `notify.delivery`, and its
+words aren't kept. Its unsubscribe link names the person (their id) and the kind, signed with a
+keyed hash under the tenant's data key; it can only turn that kind's email off, and it's sent
+with no referrer and kept out of search engines.
+
 Lookups on an encrypted value use a keyed **blind index** (for example
 `identity.app_user.phone_blind_index`), and exact tokens such as a phone's push token a keyed
 hash. Both keys are derived from one fixed data-key version, `Security:IndexKeyVersion` (1 unless

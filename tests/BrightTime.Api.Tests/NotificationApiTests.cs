@@ -2,11 +2,16 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using BrightTime.Infrastructure.Tenancy;
+using BrightTime.Modules.Notifications.Emails;
 using BrightTime.Seed;
+using BrightTime.SharedKernel.Ids;
+using BrightTime.SharedKernel.Primitives;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BrightTime.Api.Tests;
 
-/// <summary>Push devices, notification preferences and quiet hours, reminders and the inbox, through the API.</summary>
+/// <summary>Push devices, notification preferences and quiet hours, reminders and the inbox, and stopping notification emails from their link, through the API.</summary>
 /// <remarks>Admins 45 to 49, one per test.</remarks>
 [Collection(ApiDatabase.Name)]
 public sealed class NotificationApiTests(ApiFixture api)
@@ -55,14 +60,61 @@ public sealed class NotificationApiTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Preferences_default_to_on_and_hold_one_quiet_window()
+    public async Task A_notification_email_is_stopped_from_its_link_with_nobody_signed_in()
+    {
+        RequireDatabase();
+        string email = await api.NewAdultAsync("unsubscribe");
+        Guid user = await api.RegisteredIdAsync(email);
+        using HttpClient me = await SignedInAsync(email);
+        (await me.PutAsJsonAsync("api/v1/me/notification-preferences", new
+        {
+            choices = new[]
+            {
+                new { kind = "session_reminder", channel = "email", enabled = true },
+                new { kind = "new_message", channel = "email", enabled = true },
+            },
+        }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        string token;
+        await using (AsyncServiceScope scope = api.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(new TenantId(api.Data.TenantId), TimeZoneInfo.Utc, Locale.English);
+            token = await scope.ServiceProvider.GetRequiredService<EmailUnsubscribe>().TokenAsync(user, "session_reminder", Ct);
+        }
+
+        Task<string> EmailChoicesAsync() => api.ScalarAsync<string>(
+            "select string_agg(notification_kind || '=' || is_enabled::text, ',' order by notification_kind) from notify.preference where user_id = @u and channel = 'email' and notification_kind in ('new_message', 'session_reminder')",
+            ("u", user));
+
+        // A mail provider's one-click: anonymous, the body RFC 8058 gives.
+        using HttpClient provider = api.Client();
+        string address = "api/v1/email/unsubscribe?t=" + Uri.EscapeDataString(token);
+        (await provider.GetAsync(new Uri(address, UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed, "opening the link changes nothing");
+        (await EmailChoicesAsync()).ShouldBe("new_message=true,session_reminder=true");
+
+        using FormUrlEncodedContent oneClick = new([new("List-Unsubscribe", "One-Click")]);
+        (await provider.PostAsync(new Uri(address, UriKind.Relative), oneClick, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await EmailChoicesAsync()).ShouldBe("new_message=true,session_reminder=false", "that kind only");
+
+        // Again is the same; a link altered or made up stops nothing.
+        using FormUrlEncodedContent again = new([new("List-Unsubscribe", "One-Click")]);
+        (await provider.PostAsync(new Uri(address, UriKind.Relative), again, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        string other = token.Replace("session_reminder", "new_message", StringComparison.Ordinal);
+        using FormUrlEncodedContent forged = new([new("List-Unsubscribe", "One-Click")]);
+        (await provider.PostAsync(new Uri("api/v1/email/unsubscribe?t=" + Uri.EscapeDataString(other), UriKind.Relative), forged, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await EmailChoicesAsync()).ShouldBe("new_message=true,session_reminder=false");
+    }
+
+    [Fact]
+    public async Task Preferences_default_to_on_but_email_and_hold_one_quiet_window()
     {
         RequireDatabase();
         using HttpClient me = await SignedInAsync(Admin(47));
 
         JsonElement defaults = await me.GetFromJsonAsync<JsonElement>("api/v1/me/notification-preferences", Ct);
         defaults.GetProperty("quietFrom").ValueKind.ShouldBe(JsonValueKind.Null);
-        defaults.GetProperty("choices").EnumerateArray().ShouldAllBe(c => c.GetProperty("enabled").GetBoolean());
+        // Everything on but email, which waits to be chosen (D190).
+        defaults.GetProperty("choices").EnumerateArray().ShouldAllBe(c => c.GetProperty("enabled").GetBoolean() == (c.GetProperty("channel").GetString() != "email"));
 
         HttpResponseMessage set = await me.PutAsJsonAsync("api/v1/me/notification-preferences", new
         {
@@ -78,6 +130,8 @@ public sealed class NotificationApiTests(ApiFixture api)
         mine.GetProperty("choices").EnumerateArray()
             .Single(c => c.GetProperty("kind").GetString() == "deadline_reminder" && c.GetProperty("channel").GetString() == "push")
             .GetProperty("enabled").GetBoolean().ShouldBeFalse();
+        mine.GetProperty("choices").EnumerateArray().Where(c => c.GetProperty("channel").GetString() == "email")
+            .ShouldAllBe(c => !c.GetProperty("enabled").GetBoolean(), "saving other choices doesn't choose email");
 
         HttpResponseMessage half = await me.PutAsJsonAsync("api/v1/me/notification-preferences", new { quietFrom = "21:30" }, Ct);
         half.StatusCode.ShouldBe(HttpStatusCode.BadRequest);

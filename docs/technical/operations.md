@@ -545,8 +545,16 @@ numbers are in `notify.suppression_list`, by hash.
 ## Mail
 
 Web, Api and the worker send account mail (registration, reset, consent, claim, invitations)
-through SMTP (`Email:*`). Locally it lands in mailpit. Notification emails aren't built yet: notifications reach
-the inbox and push only.
+through SMTP (`Email:*`). Locally it lands in mailpit.
+
+The worker also sends notification emails (D190), for the kinds a person switched on by email:
+job `notify.send_email`, at most 20 a person a day, rows in `notify.delivery` with channel `email`
+and provider `smtp`. Each carries `List-Unsubscribe` and `List-Unsubscribe-Post`, pointing at
+`https://<tenant host>/api/v1/email/unsubscribe`, so the proxy must route `/api/` there. Mail
+providers expect bulk senders to have SPF, DKIM and DMARC set up for the `Email:From` domain; that
+is the deployment's to do. SMTP reports no bounces or complaints after it accepts a message, so
+none are recorded; to stop mail to an address, add its keyed hash to `notify.suppression_list`
+with channel `email`.
 
 ## Badges
 

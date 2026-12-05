@@ -9,6 +9,7 @@ using BrightTime.Infrastructure.Tenancy;
 using BrightTime.Localisation;
 using BrightTime.Modules.Identity.Contracts;
 using BrightTime.Modules.Notifications.Contracts;
+using BrightTime.Modules.Notifications.Emails;
 using BrightTime.Modules.Notifications.Persistence;
 using BrightTime.Modules.Notifications.Texts;
 using BrightTime.Modules.Platform.Contracts.Messages;
@@ -150,7 +151,10 @@ public sealed class PushDevices(NotificationsDbContext db, IFieldCipher cipher, 
 /// <summary>Which kinds of notification arrive on which channels, and when to stay quiet.</summary>
 public sealed class NotificationPreferences(NotificationsDbContext db, ITenantContext tenant)
 {
-    /// <summary>Every choice the person can make, with theirs applied over the defaults (everything on).</summary>
+    /// <summary>
+    /// Every choice the person can make, with theirs applied over the defaults: everything on but
+    /// email, which is off until they choose it (D190).
+    /// </summary>
     public Task<NotificationSettings> GetAsync(UserId user, CancellationToken cancellationToken = default) =>
         db.InTransactionAsync(async ct =>
         {
@@ -185,7 +189,14 @@ public sealed class NotificationPreferences(NotificationsDbContext db, ITenantCo
                     PreferenceRecord? row = mine.FirstOrDefault(p => p.NotificationKind == kind && p.Channel == channel);
                     if (row is null)
                     {
-                        row = new PreferenceRecord { UserId = user.Value, TenantId = tenant.TenantId.Value, NotificationKind = kind, Channel = channel };
+                        row = new PreferenceRecord
+                        {
+                            UserId = user.Value,
+                            TenantId = tenant.TenantId.Value,
+                            NotificationKind = kind,
+                            Channel = channel,
+                            IsEnabled = DefaultOn(channel),
+                        };
                         db.Preferences.Add(row);
                         mine.Add(row);
                     }
@@ -214,8 +225,11 @@ public sealed class NotificationPreferences(NotificationsDbContext db, ITenantCo
             [.. from kind in NotificationKinds.UserConfigurable
                 from channel in NotificationChannels.UserConfigurable
                 select new ChannelChoice(kind, channel,
-                    mine.FirstOrDefault(p => p.NotificationKind == kind && p.Channel == channel)?.IsEnabled ?? true)]);
+                    mine.FirstOrDefault(p => p.NotificationKind == kind && p.Channel == channel)?.IsEnabled ?? DefaultOn(channel))]);
     }
+
+    /// <summary>A channel's setting before the person makes one: email only once they choose it (D190).</summary>
+    internal static bool DefaultOn(string channel) => channel != NotificationChannels.Email;
 }
 
 /// <summary>The person's inbox: what they were told, newest first.</summary>
@@ -290,7 +304,7 @@ public sealed class NotificationRequestedHandler(
             List<PreferenceRecord> prefs = await db.Preferences.AsNoTracking()
                 .Where(p => p.UserId == message.UserId && p.NotificationKind == message.Kind)
                 .ToListAsync(ct).ConfigureAwait(false);
-            bool On(string channel) => prefs.FirstOrDefault(p => p.Channel == channel)?.IsEnabled ?? true;
+            bool On(string channel) => prefs.FirstOrDefault(p => p.Channel == channel)?.IsEnabled ?? NotificationPreferences.DefaultOn(channel);
 
             if (On(NotificationChannels.InApp))
             {
@@ -329,6 +343,21 @@ public sealed class NotificationRequestedHandler(
                         MaxAttempts = 5,
                     }, ct).ConfigureAwait(false);
                 }
+            }
+
+            // Email, when the person chose this kind by email (D190): at once, since an email
+            // wakes nobody; the job checks the rest when it runs.
+            if (NotificationKinds.UserConfigurable.Contains(message.Kind) && On(NotificationChannels.Email))
+            {
+                await db.EnqueueJobAsync(new JobRequest
+                {
+                    JobType = NotificationEmailJob.JobType,
+                    TenantId = tenant.TenantId,
+                    Payload = new NotificationEmailJob.Payload(IdFor(tenant.TenantId.Value, "email\n" + message.DedupeKey), message.UserId, message.Kind,
+                        message.TitleKey, message.Arguments, message.DeepLink, On(NotificationChannels.InApp) ? id : null, message.ExpiresAt),
+                    UniqueKey = $"{NotificationEmailJob.JobType}:{message.DedupeKey}",
+                    MaxAttempts = 5,
+                }, ct).ConfigureAwait(false);
             }
 
             if (!On(NotificationChannels.Push) || InQuietHours(pushPref, tenant.TimeZone, clock.UtcNow))
@@ -409,6 +438,7 @@ public static class NotificationsModule
         services.AddScoped<PushDevices>();
         services.AddScoped<NotificationPreferences>();
         services.AddScoped<NotificationInbox>();
+        services.AddScoped<EmailUnsubscribe>();
         return services;
     }
 
@@ -471,6 +501,10 @@ public static class NotificationsModule
         services.AddSmsSender(configuration);
         services.AddJobHandler<TextReminderJob>();
         services.AddJobHandler<TextStatusJob>();
+
+        // Notification emails (D190), booked by the handler above, with their unsubscribe links.
+        services.AddScoped<EmailUnsubscribe>();
+        services.AddJobHandler<NotificationEmailJob>();
         return services;
     }
 }

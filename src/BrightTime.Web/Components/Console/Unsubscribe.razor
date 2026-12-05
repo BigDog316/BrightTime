@@ -1,0 +1,62 @@
+@page "/unsubscribe"
+@using BrightTime.Modules.Notifications.Emails
+@inherits ConsoleComponent
+
+@* Where a notification email's "Stop these emails" link leads (D190), with nobody signed in: the
+   link says whose email of which kind. Opening it changes nothing, since mail scanners open links;
+   the button does. A mail provider's own unsubscribe button posts to the API instead. *@
+
+<PageTitle>@T["site.unsubscribe.title"] · BrightTime</PageTitle>
+<HeadContent>
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+</HeadContent>
+
+<h1>@T["site.unsubscribe.title"]</h1>
+
+@if (!Availability.CanSignIn)
+{
+    <p>@T["account.unavailable"]</p>
+}
+else if (_stopped is { } stopped)
+{
+    <p class="notice success" role="status">@T.Format("site.unsubscribe.done", ("kind", KindName(stopped.Kind)))</p>
+}
+else if (_link is null)
+{
+    <p>@T["site.unsubscribe.bad_link"]</p>
+}
+else
+{
+    <p>@T.Format("site.unsubscribe.ask", ("kind", KindName(_link.Kind)))</p>
+    <form method="post" class="editor" @formname="unsubscribe" @onsubmit="StopAsync">
+        <AntiforgeryToken />
+        <input type="hidden" name="@EmailUnsubscribe.TokenParameter" value="@Token" />
+        <div class="actions">
+            <button type="submit">@T["site.unsubscribe.button"]</button>
+        </div>
+    </form>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = EmailUnsubscribe.TokenParameter)] public string? Token { get; set; }
+
+    private UnsubscribeLink? _link;
+    private UnsubscribeLink? _stopped;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Availability.CanSignIn)
+        {
+            // On the post the token rides in the form; the address still has it too.
+            _link = await Get<EmailUnsubscribe>().ReadAsync(IsPost ? FormValue(EmailUnsubscribe.TokenParameter) : Token, HttpContext.RequestAborted);
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        _stopped = await Get<EmailUnsubscribe>().ApplyAsync(FormValue(EmailUnsubscribe.TokenParameter), HttpContext.RequestAborted);
+    }
+
+    private string KindName(string kind) => T["app.notify_kind." + kind];
+}

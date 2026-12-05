@@ -38,6 +38,10 @@ public sealed partial class SmtpEmailSender(IOptions<EmailOptions> options, ILog
         mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(message.TextBody, System.Text.Encoding.UTF8, MediaTypeNames.Text.Plain));
         mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(message.HtmlBody, System.Text.Encoding.UTF8, MediaTypeNames.Text.Html));
         mail.Headers.Add("Content-Language", message.Locale.Code);
+        foreach ((string name, string value) in message.Headers ?? new Dictionary<string, string>())
+        {
+            mail.Headers.Add(name, value);
+        }
 
         using SmtpClient client = Client(o);
         try

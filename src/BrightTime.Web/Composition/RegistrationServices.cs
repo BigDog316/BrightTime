@@ -71,6 +71,8 @@ public static class RegistrationServices
         // Reminders by text, on the account's page (D188).
         services.AddScoped<BrightTime.Modules.Identity.Contracts.IAccountPhones, BrightTime.Modules.Identity.Consent.AccountPhoneStore>();
         BrightTime.Modules.Notifications.NotificationsModule.AddTexts(services, configuration);
+        // Stopping a kind of notification email from the link in it (D190).
+        services.AddScoped<BrightTime.Modules.Notifications.Emails.EmailUnsubscribe>();
         AddSubjectErasures(services);
 
         // Workforce (M6): mentors' profiles, and the search organisations' staff make (D129).

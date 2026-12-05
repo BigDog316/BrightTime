@@ -352,6 +352,8 @@ worker so the status only moves forward. Waiving stays under `/org/{orgId}` (D55
 *Built (2026-12-05, D188):* `POST /webhooks/sms/twilio/status` and `/inbound`: anonymous,
 believed only with a valid `X-Twilio-Signature`; status applied by the worker, STOP and START
 kept by the number's hash.
+*Built (2026-12-05, D190):* `POST /email/unsubscribe?t=…`, a notification email's one-click
+unsubscribe: anonymous, believed only by the link's keyed hash, and it only turns email off.
 
 ---
 

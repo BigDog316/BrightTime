@@ -9034,6 +9034,63 @@ what the client sends); `AppClientContractTests` (the app's client adds a phone 
 is refused stale terms, chooses reminders, and removes it). The whole suite, 1900 tests, passed
 here.
 
+### D190 — Notification emails, off until chosen, with one-click unsubscribe (**proposed**)
+
+Notification settings have offered **By email** for every kind since D33, but nothing was sent,
+and the guides told families to choose the inbox or their phone. Sam chose on 2026-12-05 to send
+them, with three calls: email starts **off until chosen**; **every kind a person can set** may
+come by email; and stopping is **one click, without signing in**.
+
+**Off until chosen.** The default for email is now off (`NotificationPreferences.DefaultOn`); the
+inbox and push stay on. Every email setting stored before now was saved while nothing was sent,
+and the app's settings screen saves every choice as shown, so none was anyone's choice: migration
+`0009-email-notifications-opt-in` turns them all off. Nobody gets mail on the day this ships
+without having chosen it since.
+
+**Sending.** When a notification of a kind the person can set is made and they have that kind on
+by email, a job (`notify.send_email`) is booked at once: an email wakes nobody, so quiet hours
+don't hold it. The job checks again: the choice; the account (adult or young person, active,
+with a confirmed address); not under 13, and with account consent where a guardian gives it, as
+for pushes (D31); the address not on the suppression list; and at most **20 a day**
+(`daily_limit`, then cancelled). It keeps a `notify.delivery` row (`email`, provider `smtp`,
+the address as a keyed hash) and sends through the hosts' SMTP (`Email:*`).
+- **What it says:** what the push says and no more, in the account's language: the title as the
+  subject, the words, **Open in BrightTime** with the link, then why it came ("email is on for:
+  Session reminders") and **Stop these emails**. Every value is encoded; the direction is set for
+  Arabic.
+- **The mail server busy or out of reach** (`GeneralFailure`, `ServiceNotAvailable`, `MailboxBusy`,
+  `LocalErrorInProcessing`, `InsufficientStorage`, `ClientNotPermitted`): the row goes back to
+  queued and the job tries again, up to 5 times. **Refused for good:** failed, with the code.
+  Sent at most once, as texts are (D188).
+
+**Stopping.** Each email carries a link that stops that kind of email for that person, and
+nothing else: `{user}.{kind}.{mac}`, the mac a keyed hash of both under the tenant's data key
+(`EmailUnsubscribe`). Nothing is kept to check it, and it doesn't run out.
+- **`List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`** (RFC 8058, which
+  Gmail and Yahoo ask of bulk senders) point at `POST /api/v1/email/unsubscribe?t=…`, anonymous:
+  200, or 404 for a link that isn't good. A `GET` there does nothing.
+- **The footer link** opens `/unsubscribe?t=…` on the website, which asks first ("Stop emails
+  for: Deadline reminders?"), since mail scanners open links, and stops it on the button. It
+  isn't indexed and sends no referrer.
+
+Turning email back on is in the app's **Notification settings**; the website has none.
+
+**Known gaps.**
+- **No bounce or complaint handling.** SMTP reports nothing after it accepts a message, so
+  `bounced`, `hard_bounce` and `complaint` stay unused until a mail provider that reports them is
+  chosen. The suppression list is checked, but only an operator adds to it.
+- **No digest.** Each notification is its own email, up to 20 a day.
+- **The website has no notification settings**, so a person turns email on in the app.
+- **The new words are machine-drafted** in five languages (Q13).
+
+Tests: `NotificationEmailTests` (nothing booked until chosen, only the kind chosen; sent once in
+the account's language with the link, the one-click headers and the footer link; a token that
+stops only its kind and person; an unconfirmed address, the suppression list, a refusal, a busy
+server and the day's limit); `NotificationApiTests` (email off by default and not chosen by saving
+other choices; the one-click unsubscribe, anonymous, for that kind only, and a forged link
+refused); `UnsubscribePageTests` (the page asks first, then stops that kind; a bad link says so).
+The whole suite, 1903 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

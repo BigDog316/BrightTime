@@ -94,7 +94,11 @@ new messages, and for young people their work being checked and badges they earn
 **Quiet hours** stop your phone showing notifications between two times you choose. They still
 go to your inbox.
 
-Email notifications aren't sent yet: for now, choose the inbox or your phone.
+**By email** is off until you switch it on for a kind. Each email says only what the notification
+says, with a link to it. You get at most 20 a day, and quiet hours don't hold them back.
+**Stop these emails** at the bottom of each one stops that kind of email, without signing in;
+your mail app's own unsubscribe button does the same. To have them again, switch email back on
+here. Children under 13 don't get notification emails.
 
 ## Reminders by text
 

@@ -31,6 +31,13 @@ public sealed record YouthAccessGrantSummary(
 /// </summary>
 public sealed record ConsentBasis(bool GuardianManaged, Guid? ConsentId);
 
+/// <summary>Where a notification email goes (D190): the account's confirmed address, and its language.</summary>
+public sealed record NotificationAddress(string Email, string? Locale)
+{
+    /// <summary>The address is personal data: kept out of logs and test output.</summary>
+    public override string ToString() => $"NotificationAddress {{ Locale = {Locale} }}";
+}
+
 /// <summary>
 /// What other modules may ask Identity. Deliberately narrow: this is the whole
 /// surface, and every method on it is a question the authorisation layer needs
@@ -77,6 +84,14 @@ public interface IIdentityQueries
 
     /// <summary>The addresses of these adult accounts, for a notice by email (D98). Young people and children are left out.</summary>
     Task<IReadOnlyDictionary<Guid, string>> GetAdultEmailsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The confirmed address of a live adult or young person's account, for a notification they
+    /// chose to have by email (D190); null for a child profile, an account that isn't active, or
+    /// an address never confirmed. Whether an account under 13 may have one is the caller's to
+    /// ask of its capabilities.
+    /// </summary>
+    Task<NotificationAddress?> GetNotificationAddressAsync(UserId userId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The live adult accounts whose address is one of <paramref name="emails"/> and has been

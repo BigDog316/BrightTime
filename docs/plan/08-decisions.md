@@ -9320,7 +9320,7 @@ and a `PUT` without it keeping it); `TextRemindersScreenTests` (the app's radios
 `UnsubscribePageTests` (a link for every kind).
 The whole suite, 1920 tests, passed here.
 
-### D196 — Notification email tidy-up (**proposed**)
+### D196 — Notification email tidy-up (**accepted 2026-12-06**)
 
 D193 and D195 left three gaps in notification email. Sam chose on 2026-12-06 to close them.
 

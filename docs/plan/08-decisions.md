@@ -9587,7 +9587,7 @@ Tests: `AccountPressTests` (10), `HouseholdPressTests` (13), `LearningPressTests
 `ApplicationPressTests` (7). The fixtures of the render tests they share are now `internal`.
 The whole suite, 1981 tests, passed here.
 
-### D200 — Every screen in the app pressed in tests, and what they found (**proposed**)
+### D200 — Every screen in the app pressed in tests, and what they found (**accepted 2026-12-06**)
 
 D199 pressed every screen with a form and left the 23 that act by buttons alone as render-only.
 Sam chose on 2026-12-06 to press all 23, each for its action and a refusal, and to fix in this

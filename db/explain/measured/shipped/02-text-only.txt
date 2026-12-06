@@ -27,33 +27,33 @@ from scored s
 order by s.score desc, s.listing_id desc
 limit @page_size
 
-Limit  (cost=8119.22..8128.57 rows=25 width=291) (actual time=18.989..22.508 rows=25.00 loops=1)
-  Buffers: shared hit=3698
-  ->  Gather Merge  (cost=8119.22..9969.98 rows=4949 width=291) (actual time=18.987..22.497 rows=25.00 loops=1)
+Limit  (cost=8142.85..8152.20 rows=25 width=291) (actual time=20.504..24.516 rows=25.00 loops=1)
+  Buffers: shared hit=3708
+  ->  Gather Merge  (cost=8142.85..9993.61 rows=4949 width=291) (actual time=20.502..24.510 rows=25.00 loops=1)
         Workers Planned: 2
         Workers Launched: 2
-        Buffers: shared hit=3698
-        ->  Result  (cost=7119.20..8330.62 rows=2062 width=291) (actual time=14.747..14.795 rows=21.00 loops=3)
-              Buffers: shared hit=3698
-              ->  Sort  (cost=7119.20..7124.35 rows=2062 width=321) (actual time=14.742..14.744 rows=21.00 loops=3)
-                    Sort Key: (round((((((('0.45'::double precision * LEAST((ts_rank_cd(ls.search_vector, websearch_to_tsquery(('platform.ts_en'::cstring)::regconfig, 'robotics'::text), 32) * '4'::double precision), '1'::double precision)) + '0.1'::double precision) + ((0.15 * CASE WHEN (ls.next_start_at IS NULL) THEN 0.3 ELSE exp(((- GREATEST((EXTRACT(epoch FROM (ls.next_start_at - '2026-11-27 04:54:08.947819+00'::timestamp with time zone)) / 86400.0), '0'::numeric)) / 30.0)) END))::double precision) + '0'::double precision) + ('0.08'::double precision * LEAST((ls.popularity / '100'::double precision), '1'::double precision))))::numeric, 6)) DESC, ls.listing_id DESC
+        Buffers: shared hit=3708
+        ->  Result  (cost=7142.83..8354.26 rows=2062 width=291) (actual time=15.929..15.993 rows=22.33 loops=3)
+              Buffers: shared hit=3708
+              ->  Sort  (cost=7142.83..7147.99 rows=2062 width=321) (actual time=15.923..15.926 rows=22.33 loops=3)
+                    Sort Key: (round((((((('0.45'::double precision * LEAST((ts_rank_cd(ls.search_vector, websearch_to_tsquery(('platform.ts_en'::cstring)::regconfig, 'robotics'::text), 32) * '4'::double precision), '1'::double precision)) + '0.1'::double precision) + ((0.15 * CASE WHEN (ls.next_start_at IS NULL) THEN 0.3 ELSE exp(((- GREATEST((EXTRACT(epoch FROM (ls.next_start_at - '2026-12-06 15:05:55.702606+00'::timestamp with time zone)) / 86400.0), '0'::numeric)) / 30.0)) END))::double precision) + '0'::double precision) + ('0.08'::double precision * LEAST((ls.popularity / '100'::double precision), '1'::double precision))))::numeric, 6)) DESC, ls.listing_id DESC
                     Sort Method: top-N heapsort  Memory: 35kB
-                    Buffers: shared hit=3698
+                    Buffers: shared hit=3708
                     Worker 0:  Sort Method: top-N heapsort  Memory: 35kB
                     Worker 1:  Sort Method: top-N heapsort  Memory: 36kB
-                    ->  Parallel Bitmap Heap Scan on listing_search ls  (cost=58.65..7061.01 rows=2062 width=321) (actual time=1.134..14.045 rows=1645.00 loops=3)
+                    ->  Parallel Bitmap Heap Scan on listing_search ls  (cost=58.65..7084.64 rows=2062 width=321) (actual time=1.165..15.183 rows=1645.00 loops=3)
                           Recheck Cond: ((tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid) AND (search_vector @@ websearch_to_tsquery(('platform.ts_en'::cstring)::regconfig, 'robotics'::text)) AND is_published)
                           Filter: is_primary
                           Rows Removed by Filter: 174
-                          Heap Blocks: exact=1574
-                          Buffers: shared hit=3660
-                          Worker 0:  Heap Blocks: exact=920
-                          Worker 1:  Heap Blocks: exact=877
-                          ->  Bitmap Index Scan on ix_ls_fts  (cost=0.00..57.42 rows=5474 width=0) (actual time=1.840..1.840 rows=5457.00 loops=1)
+                          Heap Blocks: exact=1605
+                          Buffers: shared hit=3670
+                          Worker 0:  Heap Blocks: exact=945
+                          Worker 1:  Heap Blocks: exact=831
+                          ->  Bitmap Index Scan on ix_ls_fts  (cost=0.00..57.41 rows=5473 width=0) (actual time=1.957..1.957 rows=5457.00 loops=1)
                                 Index Cond: ((tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid) AND (search_vector @@ websearch_to_tsquery(('platform.ts_en'::cstring)::regconfig, 'robotics'::text)))
                                 Index Searches: 1
                                 Buffers: shared hit=25
 Planning:
-  Buffers: shared hit=3
-Planning Time: 0.332 ms
-Execution Time: 22.553 ms
+  Buffers: shared hit=2
+Planning Time: 0.368 ms
+Execution Time: 24.571 ms

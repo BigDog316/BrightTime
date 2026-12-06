@@ -48,6 +48,18 @@ public interface IRetentionPruner
     Task<long> PruneAsync(DateTimeOffset before, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Nightly upkeep of a tenant's derived data that no retention period governs, run by the same
+/// sweep after the pruners: a list rebuilt from what it's derived from, say (D197). Returns how
+/// many rows it removed, audited with the pruners' counts under <see cref="Name"/>.
+/// </summary>
+public interface ITenantUpkeep
+{
+    string Name { get; }
+
+    Task<long> RunAsync(CancellationToken cancellationToken = default);
+}
+
 public static class RetentionBatches
 {
     /// <summary>Rows deleted per statement, each in its own transaction, so no prune holds locks or a snapshot for long.</summary>
@@ -75,5 +87,13 @@ public static class RetentionBatches
     {
         ArgumentNullException.ThrowIfNull(services);
         return services.AddScoped<IRetentionPruner, TPruner>();
+    }
+
+    /// <summary>Registers nightly upkeep the retention sweep runs for each tenant (D197).</summary>
+    public static IServiceCollection AddTenantUpkeep<TUpkeep>(this IServiceCollection services)
+        where TUpkeep : class, ITenantUpkeep
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return services.AddScoped<ITenantUpkeep, TUpkeep>();
     }
 }

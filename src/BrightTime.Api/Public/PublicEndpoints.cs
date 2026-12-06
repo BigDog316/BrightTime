@@ -73,6 +73,9 @@ public static class PublicEndpoints
     /// <summary>The problem member listing an address's places to choose from (D187).</summary>
     public const string AddressChoices = "nearAddressChoices";
 
+    /// <summary>The notice a misspelt search's page carries, with the words searched instead as <c>text</c> (D197).</summary>
+    public const string CorrectedNotice = "finder.notice.corrected";
+
     private static async Task<IResult> SearchAsync(
         HttpRequest request, ITenantContext tenant, IListingFinder finder, IGeographyQueries geography,
         IOrganisationProfiles organisations, IGeocoder geocoder, CancellationToken ct)
@@ -113,6 +116,12 @@ public static class PublicEndpoints
         }
 
         FinderPage page = await finder.SearchAsync(query, ct).ConfigureAwait(false);
+        if (page.CorrectedText is { } corrected)
+        {
+            // Its words matched nothing, so these are for the nearest words the catalogue has (D197).
+            notices.Add(Phrase.Of(CorrectedNotice, ("text", corrected)));
+        }
+
         IReadOnlyList<ListingSummaryResponse> items = await SummariesAsync(page.Items, organisations, ct).ConfigureAwait(false);
         return Results.Ok(new PageResponse<ListingSummaryResponse>(items, page.NextCursor, [.. notices.Select(PhraseResponse.From)]));
     }

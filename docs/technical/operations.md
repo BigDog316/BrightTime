@@ -188,7 +188,9 @@ together, once its last meeting is past, with devices' sync batches by arrival),
 applications (from their last change; an open one, or one whose enrolment is active, waits), and
 survey responses (a survey's together, once it's over and its newest is past), and media (with
 its bytes, once `unowned_since`, stamped the first night nothing points at it, is past), and
-what waited for a daily email (D196). A thread or
+what waited for a daily email (D196). It then rebuilds the county's list of published words for
+typo correction, `opportunity.search_word`, dropping words no published listing has and adding
+any missing (`search_word` in the counts, D197). A thread or
 conversation an open, triaged or escalated report is about waits until the report is closed
 (D177). A pruned enrolment leaves a row in `attendance.pruned_enrollment` with only how many
 records went, so the learner's portfolio keeps its hours (D178). An application a signed waiver

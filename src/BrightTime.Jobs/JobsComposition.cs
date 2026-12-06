@@ -168,6 +168,8 @@ public static class JobsComposition
         // bookkeeping (dispatched messages, finished jobs, old ledger records) is forgotten.
         BrightTime.Modules.Platform.Retention.RetentionJobs.AddRetentionJobs(services);
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Opportunities.Retention.SearchLogPruner>(services);
+        // The catalogue's words for correcting misspelt searches, rebuilt from what's published (D197).
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddTenantUpkeep<BrightTime.Modules.Opportunities.Retention.SearchWordUpkeep>(services);
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Notifications.Retention.DeliveryPruner>(services);
         // What waited for a daily email that never went, after a week (D196).
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Notifications.Retention.DigestItemPruner>(services);

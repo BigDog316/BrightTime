@@ -30,7 +30,7 @@ public sealed record RetentionPeriod(string DataClass, int RetainDays, string Ac
 /// </remarks>
 public sealed partial class RetentionSweepHandler(
     PlatformDbContext db, ITenantContext tenant, IClock clock, IAuditWriter audit, IEnumerable<IRetentionPruner> pruners,
-    ILogger<RetentionSweepHandler> logger) : IJobHandler
+    IEnumerable<ITenantUpkeep> upkeep, ILogger<RetentionSweepHandler> logger) : IJobHandler
 {
     public static string JobType => "platform.retention_sweep";
 
@@ -80,6 +80,12 @@ public sealed partial class RetentionSweepHandler(
             }
 
             pruned[pruner.DataClass] = await pruner.PruneAsync(now.AddDays(-period.RetainDays), cancellationToken).ConfigureAwait(false);
+        }
+
+        // Derived lists no period governs, rebuilt from what they're derived from (D197).
+        foreach (ITenantUpkeep task in upkeep)
+        {
+            pruned[task.Name] = await task.RunAsync(cancellationToken).ConfigureAwait(false);
         }
 
         TimeZoneInfo zone = zoneName is not null && TimeZoneInfo.TryFindSystemTimeZoneById(zoneName, out TimeZoneInfo? found) ? found : TimeZoneInfo.Utc;

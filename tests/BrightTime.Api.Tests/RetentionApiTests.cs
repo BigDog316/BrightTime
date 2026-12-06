@@ -78,17 +78,29 @@ public sealed class RetentionApiTests(ApiFixture api)
         // The other county keeps deliveries a way that isn't built: its sweep leaves them.
         await api.ExecuteAsync("update platform.retention_policy set action = 'anonymise' where tenant_id = @t and data_class = 'notification_delivery'", ("t", other));
         string tag = ApiFixture.Letters();
+        string stale = "zzstale" + tag.ToLowerInvariant();
         foreach (Guid tenant in new[] { kettle, other })
         {
             await SearchAsync(tenant, tag, daysAgo: 91);
             await SearchAsync(tenant, tag, daysAgo: 89);
             await DeliveryAsync(tenant, tag, daysAgo: 91);
             await DeliveryAsync(tenant, tag, daysAgo: 1);
+            // A word no published listing has any more (D197).
+            await api.ExecuteAsync("insert into opportunity.search_word (tenant_id, word) values (@t, @w)", ("t", tenant), ("w", stale));
         }
+
+        string kettleWord = await api.ScalarAsync<string>("select word from opportunity.search_word where tenant_id = @t and word <> @w order by word limit 1", ("t", kettle), ("w", stale));
+        await api.ExecuteAsync("delete from opportunity.search_word where tenant_id = @t and word = @w", ("t", kettle), ("w", kettleWord));
 
         IReadOnlyDictionary<string, long> swept = await SweepAsync(kettle);
         swept[DataClass.SearchLog].ShouldBe(1);
         swept[DataClass.NotificationDelivery].ShouldBe(1);
+        swept["search_word"].ShouldBe(1, "the stale word goes");
+        (await api.ScalarAsync<long>("select count(*) from opportunity.search_word where tenant_id = @t and word = @w", ("t", kettle), ("w", stale))).ShouldBe(0);
+        (await api.ScalarAsync<long>("select count(*) from opportunity.search_word where tenant_id = @t and word = @w", ("t", kettle), ("w", kettleWord)))
+            .ShouldBe(1, "a published listing's word that was missing comes back");
+        (await api.ScalarAsync<long>("select count(*) from opportunity.search_word where tenant_id = @t and word = @w", ("t", other), ("w", stale)))
+            .ShouldBe(1, "another tenant's list isn't Kettle's sweep's");
         (await SearchesAsync(kettle, tag)).ShouldBe(1, "the one from 89 days ago is kept");
         (await DeliveriesAsync(kettle, tag)).ShouldBe(1);
         (await SearchesAsync(other, tag)).ShouldBe(2, "another tenant's rows aren't Kettle's sweep's");
@@ -663,6 +675,7 @@ public sealed class RetentionApiTests(ApiFixture api)
         services.AddScoped<IAuditWriter>(sp => sp.GetRequiredService<AuditTrail>());
         services.AddRetentionPruner<SearchLogPruner>();
         services.AddRetentionPruner<DeliveryPruner>();
+        services.AddTenantUpkeep<SearchWordUpkeep>();
         services.AddBrightTimeDbContext<CommunityDbContext>(jobs, CommunityDbContext.SchemaName, CommunityDbContext.MigrationsHistoryTable);
         services.AddSingleton<IVirusScanner, TestPatternScanner>();
         services.AddScoped<IObjectStore, DatabaseObjectStore>();

@@ -377,6 +377,12 @@
         else
         {
             _page = await Finder.SearchAsync(query);
+            if (_page.CorrectedText is { } corrected)
+            {
+                // Its words matched nothing, so these are for the nearest words the catalogue has (D197).
+                _notices.Add(Phrase.Of("finder.notice.corrected", ("text", corrected)));
+            }
+
             _links = await Organisations.GetLinksAsync([.. _page.Items.Select(i => i.OrganisationId)]);
         }
     }

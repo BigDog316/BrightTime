@@ -87,21 +87,31 @@ public sealed class QueryBuilderTests
 
         query.Sql.ShouldContain("and ls.search_vector @@ websearch_to_tsquery(@ts_config::regconfig, @text)");
         query.Sql.ShouldContain("ts_rank_cd(ls.search_vector");
-        query.Sql.ShouldNotContain("<<%", Case.Sensitive, "typo tolerance only when the words match nothing (D113)");
+        query.Sql.ShouldNotContain("<<%", Case.Sensitive, "typo tolerance corrects the words first, then searches them (D197)");
         query.Parameters["text"].ShouldBe("robotics");
         query.Parameters["ts_config"].ShouldBe("platform.ts_en");
     }
 
     [Fact]
-    public void A_text_search_by_typos_adds_the_trigram_arm_alone()
+    public void A_misspelt_search_is_corrected_against_the_tenants_own_words()
     {
-        BuiltQuery query = SearchQueryBuilder.Build(Browse() with { Text = "robtics", TextSearchConfig = "platform.ts_en" }, TextMatch.Typos);
+        BuiltQuery correction = SearchQueryBuilder.BuildCorrection(Browse() with { Text = "  Robtics club ", TextSearchConfig = "platform.ts_en" });
 
-        query.Sql.ShouldContain("and @text <<% ls.fuzzy_text");
-        query.Sql.ShouldNotContain("websearch_to_tsquery", Case.Sensitive, "one index, no OR, and no full-text rank");
-        query.Sql.ShouldContain("0::real as text_rank");
-        query.Parameters["text"].ShouldBe("robtics");
-        query.Parameters.ShouldNotContainKey("ts_config");
+        // The finder bypasses RLS: the tenant is named, and the word list is the only table read.
+        correction.Sql.ShouldContain("s.tenant_id = @tenant_id and s.word = q.w");
+
+        // The nearest word by the index's distance order, then held to the threshold; the words
+        // as an array (estimated as a handful, so no JIT), and the lateral kept a subquery.
+        correction.Sql.ShouldContain("order by s.word <->>> q.w, s.word");
+        correction.Sql.ShouldNotContain("strict_word_similarity");
+        correction.Sql.ShouldContain("where q.w <<% near.word");
+        correction.Sql.ShouldContain("unnest(regexp_split_to_array(lower(@text)");
+        correction.Sql.ShouldContain("offset 0");
+        correction.Sql.ShouldNotContain("listing_search");
+        correction.Parameters["text"].ShouldBe("Robtics club");
+        correction.Parameters["tenant_id"].ShouldBe(Browse().TenantId);
+        correction.Parameters.Count.ShouldBe(2);
+        Should.Throw<ArgumentException>(() => SearchQueryBuilder.BuildCorrection(Browse()));
     }
 
     [Fact]
@@ -122,13 +132,29 @@ public sealed class QueryBuilderTests
     }
 
     [Fact]
+    public void Words_in_every_language_are_one_tsquery_of_each_configurations_reading()
+    {
+        SearchQuery search = Browse() with { Text = "orquesta juvenil", TextSearchConfig = "platform.ts_en", TextInEveryLanguage = true };
+        const string Every = "(websearch_to_tsquery('platform.ts_en'::regconfig, @text) || websearch_to_tsquery('platform.ts_es'::regconfig, @text) || websearch_to_tsquery('platform.ts_simple'::regconfig, @text))";
+
+        // One tsquery, so ix_ls_fts serves it; the configurations are constants, and the county's isn't bound.
+        foreach (BuiltQuery built in new[] { SearchQueryBuilder.Build(search with { AsOf = DateTimeOffset.UnixEpoch }), SearchQueryBuilder.BuildWordProbe(search), SearchQueryBuilder.BuildNeighbourhoodCounts(search) })
+        {
+            built.Sql.ShouldContain("and ls.search_vector @@ " + Every);
+            built.Sql.ShouldNotContain("@ts_config");
+            built.Parameters.ShouldNotContainKey("ts_config");
+            built.Parameters["text"].ShouldBe("orquesta juvenil");
+        }
+
+        SearchQueryBuilder.Build(search with { AsOf = DateTimeOffset.UnixEpoch }).Sql.ShouldContain("ts_rank_cd(ls.search_vector, " + Every + ", 32)");
+    }
+
+    [Fact]
     public void The_map_counts_match_text_as_the_search_does()
     {
-        SearchQuery search = Browse() with { Text = "robtics", TextSearchConfig = "platform.ts_en" };
-        SearchQueryBuilder.BuildNeighbourhoodCounts(search).Sql.ShouldNotContain("<<%");
-        BuiltQuery typos = SearchQueryBuilder.BuildNeighbourhoodCounts(search, TextMatch.Typos);
-        typos.Sql.ShouldContain("and @text <<% ls.fuzzy_text");
-        typos.Sql.ShouldNotContain("websearch_to_tsquery");
+        BuiltQuery counts = SearchQueryBuilder.BuildNeighbourhoodCounts(Browse() with { Text = "robotics", TextSearchConfig = "platform.ts_en" });
+        counts.Sql.ShouldContain("and ls.search_vector @@ websearch_to_tsquery(@ts_config::regconfig, @text)");
+        counts.Sql.ShouldNotContain("<<%");
     }
 
     [Fact]

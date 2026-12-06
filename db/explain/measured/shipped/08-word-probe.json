@@ -8,8 +8,8 @@
       "Total Cost": 26.01,
       "Plan Rows": 1,
       "Plan Width": 1,
-      "Actual Startup Time": 0.031,
-      "Actual Total Time": 0.032,
+      "Actual Startup Time": 0.046,
+      "Actual Total Time": 0.047,
       "Actual Rows": 1.00,
       "Actual Loops": 1,
       "Disabled": false,
@@ -36,8 +36,8 @@
           "Total Cost": 63.28,
           "Plan Rows": 10,
           "Plan Width": 0,
-          "Actual Startup Time": 0.030,
-          "Actual Total Time": 0.031,
+          "Actual Startup Time": 0.045,
+          "Actual Total Time": 0.046,
           "Actual Rows": 0.00,
           "Actual Loops": 1,
           "Disabled": false,
@@ -66,8 +66,8 @@
               "Total Cost": 21.85,
               "Plan Rows": 10,
               "Plan Width": 0,
-              "Actual Startup Time": 0.027,
-              "Actual Total Time": 0.028,
+              "Actual Startup Time": 0.039,
+              "Actual Total Time": 0.039,
               "Actual Rows": 0.00,
               "Actual Loops": 1,
               "Disabled": false,
@@ -89,7 +89,7 @@
       ]
     },
     "Planning": {
-      "Shared Hit Blocks": 3,
+      "Shared Hit Blocks": 2,
       "Shared Read Blocks": 0,
       "Shared Dirtied Blocks": 0,
       "Shared Written Blocks": 0,
@@ -100,9 +100,9 @@
       "Temp Read Blocks": 0,
       "Temp Written Blocks": 0
     },
-    "Planning Time": 0.111,
+    "Planning Time": 0.268,
     "Triggers": [
     ],
-    "Execution Time": 0.044
+    "Execution Time": 0.072
   }
 ]

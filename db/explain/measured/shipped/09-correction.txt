@@ -1,0 +1,45 @@
+select string_agg(c.word, ' ' order by q.n) as corrected, coalesce(bool_or(c.word <> q.w), false) as changed
+from unnest(regexp_split_to_array(lower(@text), '[[:space:][:punct:]]+')) with ordinality as q(w, n)
+cross join lateral (
+  select coalesce(
+    (select s.word from opportunity.search_word s where s.tenant_id = @tenant_id and s.word = q.w),
+    (select near.word from (
+       select s.word from opportunity.search_word s
+        where s.tenant_id = @tenant_id
+        order by s.word <->>> q.w, s.word
+        limit 1) near
+      where q.w <<% near.word),
+    q.w) as word
+  offset 0
+) c
+where q.w <> ''
+
+Aggregate  (cost=8.85..8.86 rows=1 width=33) (actual time=0.105..0.106 rows=1.00 loops=1)
+  Buffers: shared hit=4
+  ->  Nested Loop  (cost=8.81..8.84 rows=1 width=72) (actual time=0.099..0.101 rows=1.00 loops=1)
+        Buffers: shared hit=4
+        ->  Function Scan on unnest q  (cost=0.00..0.02 rows=1 width=40) (actual time=0.007..0.007 rows=1.00 loops=1)
+              Filter: (w <> ''::text)
+        ->  Result  (cost=8.81..8.82 rows=1 width=32) (actual time=0.091..0.092 rows=1.00 loops=1)
+              Buffers: shared hit=4
+              InitPlan 1
+                ->  Seq Scan on search_word s  (cost=0.00..4.49 rows=1 width=7) (actual time=0.021..0.022 rows=0.00 loops=1)
+                      Filter: ((tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid) AND (word = q.w))
+                      Rows Removed by Filter: 166
+                      Buffers: shared hit=2
+              InitPlan 2
+                ->  Subquery Scan on near  (cost=4.30..4.32 rows=1 width=7) (actual time=0.068..0.068 rows=1.00 loops=1)
+                      Filter: (q.w <<% near.word)
+                      Buffers: shared hit=2
+                      ->  Limit  (cost=4.30..4.30 rows=1 width=11) (actual time=0.065..0.065 rows=1.00 loops=1)
+                            Buffers: shared hit=2
+                            ->  Sort  (cost=4.30..4.38 rows=30 width=11) (actual time=0.064..0.065 rows=1.00 loops=1)
+                                  Sort Key: ((s_1.word <->>> q.w)), s_1.word
+                                  Sort Method: top-N heapsort  Memory: 25kB
+                                  Buffers: shared hit=2
+                                  ->  Seq Scan on search_word s_1  (cost=0.00..4.15 rows=30 width=11) (actual time=0.009..0.052 rows=30.00 loops=1)
+                                        Filter: (tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid)
+                                        Rows Removed by Filter: 136
+                                        Buffers: shared hit=2
+Planning Time: 0.201 ms
+Execution Time: 0.156 ms

@@ -34,31 +34,31 @@ from scored s
 order by s.score desc, s.listing_id desc
 limit @page_size
 
-Limit  (cost=5913.09..5913.10 rows=3 width=291) (actual time=1.924..1.925 rows=4.00 loops=1)
-  Buffers: shared hit=343
-  ->  Sort  (cost=5913.09..5913.10 rows=3 width=291) (actual time=1.923..1.924 rows=4.00 loops=1)
-        Sort Key: (round((((((('0.45'::double precision * LEAST((bs.text_rank * '4'::double precision), '1'::double precision)) + ('0.2'::double precision * CASE WHEN (bs.distance_m IS NULL) THEN '0.5'::double precision ELSE exp(((- bs.distance_m) / '4000'::double precision)) END)) + ((0.15 * CASE WHEN (bs.next_start_at IS NULL) THEN 0.3 ELSE exp(((- GREATEST((EXTRACT(epoch FROM (bs.next_start_at - '2026-11-27 04:54:09.009386+00'::timestamp with time zone)) / 86400.0), '0'::numeric)) / 30.0)) END))::double precision) + ((0.12 * LEAST(((bs.interest_overlap)::numeric / 3.0), 1.0)))::double precision) + ('0.08'::double precision * LEAST((bs.popularity / '100'::double precision), '1'::double precision))))::numeric, 6)) DESC, bs.listing_id DESC
+Limit  (cost=5913.72..5913.73 rows=3 width=291) (actual time=1.929..1.932 rows=4.00 loops=1)
+  Buffers: shared hit=346
+  ->  Sort  (cost=5913.72..5913.73 rows=3 width=291) (actual time=1.928..1.930 rows=4.00 loops=1)
+        Sort Key: (round((((((('0.45'::double precision * LEAST((bs.text_rank * '4'::double precision), '1'::double precision)) + ('0.2'::double precision * CASE WHEN (bs.distance_m IS NULL) THEN '0.5'::double precision ELSE exp(((- bs.distance_m) / '4000'::double precision)) END)) + ((0.15 * CASE WHEN (bs.next_start_at IS NULL) THEN 0.3 ELSE exp(((- GREATEST((EXTRACT(epoch FROM (bs.next_start_at - '2026-12-06 15:05:55.767916+00'::timestamp with time zone)) / 86400.0), '0'::numeric)) / 30.0)) END))::double precision) + ((0.12 * LEAST(((bs.interest_overlap)::numeric / 3.0), 1.0)))::double precision) + ('0.08'::double precision * LEAST((bs.popularity / '100'::double precision), '1'::double precision))))::numeric, 6)) DESC, bs.listing_id DESC
         Sort Method: quicksort  Memory: 26kB
-        Buffers: shared hit=343
-        ->  Subquery Scan on bs  (cost=5912.77..5913.06 rows=3 width=291) (actual time=1.896..1.913 rows=4.00 loops=1)
-              Buffers: shared hit=343
-              ->  Unique  (cost=5912.77..5912.79 rows=3 width=228) (actual time=1.874..1.876 rows=4.00 loops=1)
-                    Buffers: shared hit=343
-                    ->  Sort  (cost=5912.77..5912.78 rows=3 width=228) (actual time=1.874..1.874 rows=5.00 loops=1)
+        Buffers: shared hit=346
+        ->  Subquery Scan on bs  (cost=5913.40..5913.69 rows=3 width=291) (actual time=1.904..1.922 rows=4.00 loops=1)
+              Buffers: shared hit=346
+              ->  Unique  (cost=5913.40..5913.42 rows=3 width=228) (actual time=1.879..1.881 rows=4.00 loops=1)
+                    Buffers: shared hit=346
+                    ->  Sort  (cost=5913.40..5913.41 rows=3 width=228) (actual time=1.878..1.879 rows=5.00 loops=1)
                           Sort Key: ls.listing_id, (st_distance(ls.location, '0101000020E610000000000000007052C0CDCCCCCCCC8C4440'::geography, true))
                           Sort Method: quicksort  Memory: 25kB
-                          Buffers: shared hit=343
-                          ->  Bitmap Heap Scan on listing_search ls  (cost=44.80..5912.75 rows=3 width=228) (actual time=1.303..1.858 rows=5.00 loops=1)
+                          Buffers: shared hit=346
+                          ->  Bitmap Heap Scan on listing_search ls  (cost=44.78..5913.38 rows=3 width=228) (actual time=1.318..1.869 rows=5.00 loops=1)
                                 Recheck Cond: ((tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid) AND (facets @> '{age:12,cat:arts,dow:3}'::text[]) AND is_published)
-                                Filter: ((kind = ANY ('{program}'::text[])) AND (session_window && '["2026-11-27 04:54:09.009386+00","2026-12-27 04:54:09.009386+00")'::tstzrange) AND (cost_cents <= 2500) AND (location && '0103000020E6100000010000000500000083A76368BE7752C0EA0C660F2181444083A76368BE7752C0B08C338A789844407D589C97416852C0B08C338A789844407D589C97416852C0EA0C660F2181444083A76368BE7752C0EA0C660F21814440'::geography) AND (search_vector @@ websearch_to_tsquery(('platform.ts_en'::cstring)::regconfig, 'art'::text)) AND (st_distance(location, '0101000020E610000000000000007052C0CDCCCCCCCC8C4440'::geography, true) <= '10000'::double precision))
+                                Filter: ((kind = ANY ('{program}'::text[])) AND (session_window && '["2026-12-06 15:05:55.767916+00","2027-01-05 15:05:55.767916+00")'::tstzrange) AND (cost_cents <= 2500) AND (location && '0103000020E6100000010000000500000083A76368BE7752C0EA0C660F2181444083A76368BE7752C0B08C338A789844407D589C97416852C0B08C338A789844407D589C97416852C0EA0C660F2181444083A76368BE7752C0EA0C660F21814440'::geography) AND (search_vector @@ websearch_to_tsquery(('platform.ts_en'::cstring)::regconfig, 'art'::text)) AND (st_distance(location, '0101000020E610000000000000007052C0CDCCCCCCCC8C4440'::geography, true) <= '10000'::double precision))
                                 Rows Removed by Filter: 340
                                 Heap Blocks: exact=301
-                                Buffers: shared hit=343
-                                ->  Bitmap Index Scan on ix_ls_facets  (cost=0.00..44.80 rows=366 width=0) (actual time=1.214..1.214 rows=345.00 loops=1)
+                                Buffers: shared hit=346
+                                ->  Bitmap Index Scan on ix_ls_facets  (cost=0.00..44.78 rows=366 width=0) (actual time=1.220..1.220 rows=345.00 loops=1)
                                       Index Cond: ((tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid) AND (facets @> '{age:12,cat:arts,dow:3}'::text[]))
                                       Index Searches: 1
-                                      Buffers: shared hit=42
+                                      Buffers: shared hit=45
 Planning:
-  Buffers: shared hit=3
-Planning Time: 3.553 ms
-Execution Time: 1.978 ms
+  Buffers: shared hit=2
+Planning Time: 4.059 ms
+Execution Time: 1.985 ms

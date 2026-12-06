@@ -2,6 +2,7 @@ with matched as (
   select ls.listing_id, ls.site_id, ls.slug, ls.title, ls.summary, ls.org_id, ls.kind,
          ls.cost_cents, ls.is_free, ls.modality, ls.neighbourhood_id,
          ls.next_start_at, ls.next_deadline_at, ls.popularity, ls.published_at, ls.is_drop_in,
+         ls.hero_media_id, ls.hero_alt,
          null::double precision as distance_m,
          0::real as text_rank,
          0 as interest_overlap
@@ -18,20 +19,20 @@ scored as (
 )
 select s.listing_id, s.site_id, s.slug, s.title, s.summary, s.org_id, s.kind,
        s.cost_cents, s.is_free, s.modality, s.neighbourhood_id,
-       s.next_start_at, s.next_deadline_at, s.published_at,
+       s.next_start_at, s.next_deadline_at, s.published_at, s.hero_media_id, s.hero_alt,
        s.distance_m, s.score, s.interest_overlap, s.text_rank, s.popularity,
        extract(epoch from (s.next_start_at - @as_of)) / 86400.0 as days_until_start
 from scored s
 order by s.next_start_at asc, s.listing_id asc
 limit @page_size
 
-Limit  (cost=0.41..16.61 rows=25 width=243) (actual time=0.028..0.133 rows=25.00 loops=1)
-  Buffers: shared hit=29
-  ->  Index Scan using ix_ls_next_start on listing_search ls  (cost=0.41..32391.88 rows=49998 width=243) (actual time=0.027..0.130 rows=25.00 loops=1)
+Limit  (cost=0.41..9.36 rows=25 width=291) (actual time=0.031..0.125 rows=25.00 loops=1)
+  Buffers: shared hit=28
+  ->  Index Scan using ix_ls_next_start on listing_search ls  (cost=0.41..17891.69 rows=50000 width=291) (actual time=0.030..0.122 rows=25.00 loops=1)
         Index Cond: (tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid)
         Index Searches: 1
-        Buffers: shared hit=29
+        Buffers: shared hit=28
 Planning:
-  Buffers: shared hit=3
-Planning Time: 0.249 ms
-Execution Time: 0.152 ms
+  Buffers: shared hit=2
+Planning Time: 0.239 ms
+Execution Time: 0.146 ms

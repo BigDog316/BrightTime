@@ -126,6 +126,24 @@ public sealed class PublicApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task A_misspelt_search_says_what_it_searched_instead()
+    {
+        RequireDatabase();
+        (HttpResponseMessage response, JsonElement body) = await GetAsync("api/v1/public/listings?q=robtics");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        body.GetProperty("items").GetArrayLength().ShouldBeGreaterThan(0);
+        JsonElement notice = body.GetProperty("notices").EnumerateArray().ShouldHaveSingleItem();
+        notice.GetProperty("key").GetString().ShouldBe("finder.notice.corrected");
+        notice.GetProperty("args").GetProperty("text").GetString().ShouldBe("robotics");
+
+        (_, JsonElement spelt) = await GetAsync("api/v1/public/listings?q=robotics");
+        spelt.GetProperty("notices").GetArrayLength().ShouldBe(0, "a word spelt right says nothing");
+        (_, JsonElement nothing) = await GetAsync("api/v1/public/listings?q=xylophone");
+        nothing.GetProperty("notices").GetArrayLength().ShouldBe(0, "nothing to correct it to, nothing found, nothing said");
+    }
+
+    [Fact]
     public async Task An_unknown_kind_or_a_stale_cursor_is_dropped_and_said_so()
     {
         RequireDatabase();

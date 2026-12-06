@@ -21,7 +21,7 @@ delete from opportunity.listing where tenant_id = '0196c3e8-0000-7000-8000-00000
 delete from platform.neighbourhood where tenant_id = '0196c3e8-0000-7000-8000-00000000e001';
 
 insert into platform.tenant (id, slug, display_name, region_name, region_kind, default_locale, timezone)
-values ('0196c3e8-0000-7000-8000-00000000e001', 'synthetic-plans', 'Synthetic plans v4',
+values ('0196c3e8-0000-7000-8000-00000000e001', 'synthetic-plans', 'Synthetic plans v5',
         'Synthetic County', 'demo', 'en', 'America/New_York')
 on conflict (id) do update set display_name = excluded.display_name;
 
@@ -109,13 +109,22 @@ cross join lateral generate_series(1, greatest(s.sites, 1)) site_number;
 
 drop table syn;
 
+-- The catalogue's words, as the projector and the nightly sweep keep them (D197).
+delete from opportunity.search_word where tenant_id = '0196c3e8-0000-7000-8000-00000000e001';
+insert into opportunity.search_word (tenant_id, word)
+select distinct ls.tenant_id, w
+  from opportunity.listing_search ls
+ cross join lateral opportunity.search_words(ls.fuzzy_text) w
+ where ls.tenant_id = '0196c3e8-0000-7000-8000-00000000e001' and ls.is_published
+on conflict do nothing;
+
 -- A bulk insert leaves rows in each GIN index's pending list until a vacuum, and every scan
 -- reads that list linearly: measured straight after loading, the text scenarios ran three to
 -- four times slower than they do once autovacuum has run. Flush them, so the plans measure
 -- the steady state whenever they are taken.
 select gin_clean_pending_list('opportunity.ix_ls_facets'),
-       gin_clean_pending_list('opportunity.ix_ls_fts'),
-       gin_clean_pending_list('opportunity.ix_ls_fuzzy');
+       gin_clean_pending_list('opportunity.ix_ls_fts');
 
 analyze opportunity.listing;
 analyze opportunity.listing_search;
+analyze opportunity.search_word;

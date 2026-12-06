@@ -3200,6 +3200,7 @@
   "finder.field.no_school": "No school",
   "finder.field.neighbourhood": "Neighbourhood",
   "finder.field.radius": "How far",
+  "finder.notice.corrected": "Nothing matched what was typed, so these are the results for “{text}”.",
   "finder.radius.km": "Within {km} km",
   "finder.radius.miles": "Within {miles} mi",
   "finder.field.sort": "Sort by",

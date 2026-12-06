@@ -23,8 +23,9 @@ namespace BrightTime.Modules.Opportunities.Search;
 /// </para>
 /// <para>
 /// A text search first asks whether its words, as written, match anything with its filters
-/// (<see cref="SearchQueryBuilder.BuildWordProbe"/>), in the same transaction; typo tolerance
-/// runs only when they don't (D113).
+/// (<see cref="SearchQueryBuilder.BuildWordProbe"/>), in the same transaction (D113). When they
+/// don't, its words are corrected against the catalogue's (<see cref="SearchQueryBuilder.BuildCorrection"/>)
+/// and the corrected words are searched instead, said on the page (D197).
 /// </para>
 /// <para>
 /// Isolation on this path therefore rests on the tenant predicate the builder always
@@ -64,8 +65,14 @@ public sealed class SqlListingFinder(NpgsqlDataSource dataSource, IClock clock) 
             .ConfigureAwait(false);
 
         await EnterFinderRoleAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-        TextMatch match = await MatchAsync(query, connection, transaction, cancellationToken).ConfigureAwait(false);
-        BuiltQuery built = SearchQueryBuilder.Build(query with { AsOf = asOf }, match);
+        TextChoice text = await ChooseTextAsync(query, connection, transaction, cancellationToken).ConfigureAwait(false);
+        if (text.Query is not { } searched)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return FinderPage.Empty;
+        }
+
+        BuiltQuery built = SearchQueryBuilder.Build(searched with { AsOf = asOf });
 
         List<FinderItem> rows = [];
         await using (NpgsqlCommand command = new(built.Sql, connection, transaction))
@@ -85,17 +92,19 @@ public sealed class SqlListingFinder(NpgsqlDataSource dataSource, IClock clock) 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         // The query fetches one row more than a page, to learn whether there is a next page.
+        // Said only when the corrected words found something: a word that found nothing says nothing.
+        string? corrected = rows.Count > 0 ? text.Corrected : null;
         int pageSize = query.PageSize.Value;
         if (rows.Count <= pageSize)
         {
-            return new FinderPage(rows, null);
+            return new FinderPage(rows, null, corrected);
         }
 
         List<FinderItem> page = rows.Take(pageSize).ToList();
         FinderItem last = page[^1];
         string nextCursor = new Cursor(last.SortValue, last.ListingId.Value, asOf).Encode();
 
-        return new FinderPage(page, nextCursor);
+        return new FinderPage(page, nextCursor, corrected);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
@@ -115,8 +124,14 @@ public sealed class SqlListingFinder(NpgsqlDataSource dataSource, IClock clock) 
         await EnterFinderRoleAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
 
         // The same choice as the search's, so the map counts what the list shows.
-        TextMatch match = await MatchAsync(query, connection, transaction, cancellationToken).ConfigureAwait(false);
-        BuiltQuery built = SearchQueryBuilder.BuildNeighbourhoodCounts(query, match);
+        TextChoice text = await ChooseTextAsync(query, connection, transaction, cancellationToken).ConfigureAwait(false);
+        if (text.Query is not { } searched)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return NeighbourhoodCounts.None;
+        }
+
+        BuiltQuery built = SearchQueryBuilder.BuildNeighbourhoodCounts(searched);
 
         Dictionary<Guid, int> counts = [];
         int online = 0;
@@ -147,36 +162,84 @@ public sealed class SqlListingFinder(NpgsqlDataSource dataSource, IClock clock) 
     }
 
     /// <summary>
-    /// How a search matches its text (D113): by its words when, as written, they match any listing
-    /// with its filters; by typo tolerance when they match none. A search without text has none to match.
+    /// What a search runs, and the words it was corrected to, if it was (D113, D197):
+    /// <list type="number">
+    /// <item>the query itself, when it has no text or its words, as written, match a listing with
+    /// its filters in the county's language;</item>
+    /// <item>the words as any catalogue language reads them, when they match that way, since a
+    /// listing's words are indexed in its own language;</item>
+    /// <item>otherwise the words corrected against the catalogue's, in any language.</item>
+    /// </list>
+    /// No query at all when the words match nothing and none could be corrected, so nothing is
+    /// searched.
     /// </summary>
+    internal sealed record TextChoice(SearchQuery? Query, string? Corrected);
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Security", "CA2100:Review SQL queries for security vulnerabilities",
         Justification = "Composed by SearchQueryBuilder from fixed fragments; every caller value is a bound parameter.")]
-    private static async Task<TextMatch> MatchAsync(SearchQuery query, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    internal static async Task<TextChoice> ChooseTextAsync(SearchQuery query, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(query.Text))
         {
-            return TextMatch.Words;
+            return new(query, null);
         }
 
         BuiltQuery probe = SearchQueryBuilder.BuildWordProbe(query);
-        await using NpgsqlCommand command = new(probe.Sql, connection, transaction);
-        foreach ((string name, object? value) in probe.Parameters)
+        await using (NpgsqlCommand command = Command(probe, connection, transaction))
+        {
+            if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+            {
+                return new(query, null);
+            }
+        }
+
+        SearchQuery everywhere = query with { TextInEveryLanguage = true };
+        await using (NpgsqlCommand command = Command(SearchQueryBuilder.BuildWordProbe(everywhere), connection, transaction))
+        {
+            if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+            {
+                return new(everywhere, null);
+            }
+        }
+
+        BuiltQuery correction = SearchQueryBuilder.BuildCorrection(query);
+        await using (NpgsqlCommand command = Command(correction, connection, transaction))
+        await using (NpgsqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                && !await reader.IsDBNullAsync(0, cancellationToken).ConfigureAwait(false)
+                && reader.GetBoolean(1))
+            {
+                string corrected = reader.GetString(0);
+                return new(everywhere with { Text = corrected }, corrected);
+            }
+        }
+
+        return new(null, null);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Security", "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "Composed by SearchQueryBuilder from fixed fragments; every caller value is a bound parameter.")]
+    private static NpgsqlCommand Command(BuiltQuery built, NpgsqlConnection connection, NpgsqlTransaction transaction)
+    {
+        NpgsqlCommand command = new(built.Sql, connection, transaction);
+        foreach ((string name, object? value) in built.Parameters)
         {
             command.Parameters.Add(new NpgsqlParameter(name, value ?? DBNull.Value));
         }
 
-        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true ? TextMatch.Words : TextMatch.Typos;
+        return command;
     }
 
     /// <summary>The role that may bypass RLS on the search table, and only that table.</summary>
     public const string FinderRole = "brighttime_finder";
 
     /// <summary>
-    /// What every finder transaction runs first: the finder role, and the typo-tolerance
-    /// threshold, pinned so the meaning of <c>&lt;&lt;%</c> never rests on the server's
-    /// configuration. One round trip.
+    /// What every finder transaction runs first: the finder role, and the threshold a correction
+    /// must reach, pinned so the meaning of <c>&lt;&lt;%</c> never rests on the server's
+    /// configuration (D197). One round trip.
     /// </summary>
     public static readonly string TransactionSetup =
         $"set local role {FinderRole}; set local {SessionVariables.FuzzyThreshold} = " +

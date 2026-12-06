@@ -10,8 +10,9 @@ namespace BrightTime.SharedKernel.Primitives;
 /// </summary>
 /// <remarks>
 /// Only English and Spanish have a Snowball stemmer in core PostgreSQL. The
-/// other four fall back to <c>platform.ts_simple</c> and rely on the trigram
-/// index for recall — see docs/plan/08-decisions.md D6.
+/// other four fall back to <c>platform.ts_simple</c> (D6). A search whose words
+/// match nothing in the county's configuration is tried in every configuration,
+/// then corrected against the catalogue's words (D197).
 /// </remarks>
 public sealed record Locale
 {
@@ -43,7 +44,7 @@ public sealed record Locale
     /// <summary>The PostgreSQL <c>regconfig</c> name used to build and query the search vector.</summary>
     public string TextSearchConfig { get; }
 
-    /// <summary>True when full-text stemming is unavailable and trigram matching is the primary path.</summary>
+    /// <summary>True when full-text stemming is unavailable: <c>platform.ts_simple</c> matches words as written.</summary>
     public bool RequiresTrigramFallback => TextSearchConfig == TextSearchSimple;
 
     public string Direction => IsRightToLeft ? "rtl" : "ltr";

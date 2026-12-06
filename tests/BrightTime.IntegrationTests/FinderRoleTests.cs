@@ -80,7 +80,7 @@ public sealed class FinderRoleTests(DatabaseFixture database)
     }
 
     [Fact]
-    public async Task The_finder_role_holds_select_on_exactly_one_table()
+    public async Task The_finder_role_holds_select_on_the_search_table_and_its_word_list_only()
     {
         // The same rule the migration asserts, checked independently of that file.
         Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
@@ -98,7 +98,8 @@ public sealed class FinderRoleTests(DatabaseFixture database)
               and has_table_privilege('brighttime_finder', c.oid, p.priv)
             """, []);
 
-        reachable.ShouldBe("opportunity.listing_search:SELECT");
+        // The word list holds only published listings' words, for typo correction (D197).
+        reachable.ShouldBe("opportunity.listing_search:SELECT,opportunity.search_word:SELECT");
     }
 
     [Fact]

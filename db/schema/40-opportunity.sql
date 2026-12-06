@@ -531,9 +531,7 @@ create index ix_ls_facets on listing_search using gin (tenant_id, facets)
 -- 2. full-text
 create index ix_ls_fts on listing_search using gin (tenant_id, search_vector)
   where is_published;
--- 3. typo tolerance over title + org name + category names
-create index ix_ls_fuzzy on listing_search using gin (fuzzy_text gin_trgm_ops)
-  where is_published;
+-- 3. (typo tolerance reads opportunity.search_word, below, not this table: D197)
 -- 4. distance
 create index ix_ls_geo on listing_search using gist (location)
   where is_published and location is not null;
@@ -558,3 +556,35 @@ alter table listing_search alter column facets set statistics 2000;
 
 comment on column listing_search.facets is
   $$Token namespaces: kind:, cat:, int:, age:, grade:, lang:, accom:, dow:, mode:, hood:, org:, plus bare flags free, meals, transport, dropin, virtual_ok. Age and grade are enumerated per year (age:5 .. age:24) so containment becomes a cheap GIN lookup.$$;
+
+-- ---------------------------------------------------------------------
+-- The words of the published catalogue, for typo tolerance (D197). A search whose words match
+-- nothing has each word not in this list replaced by its nearest one here (strict word
+-- similarity, <<%, at the finder's threshold), then runs as full text. Finding a word's nearest
+-- is a nearest-neighbour read of the GiST index below, about 2 ms a word on a list of 16,760
+-- words, where scoring every candidate row of listing_search with <<% cost tens of ms.
+--
+-- The projector adds a listing's words as it writes its published rows; the nightly sweep
+-- rebuilds the county's list, dropping words no published listing has. Only words of published
+-- listings: the finder reads this table too, and may only ever see the public catalogue.
+-- ---------------------------------------------------------------------
+-- A text's words as the list keeps them: lower case, split on spaces and punctuation, at least
+-- three characters (a trigram needs them), and no bare numbers.
+create or replace function search_words(p_text text)
+returns setof text
+language sql immutable strict parallel safe set search_path = pg_catalog as $fn$
+  select distinct w
+    from regexp_split_to_table(lower(p_text), '[[:space:][:punct:]]+') w
+   where char_length(w) between 3 and 60 and w !~ '^[0-9]+$'
+$fn$;
+
+create table search_word (
+  tenant_id uuid not null references platform.tenant(id) on delete cascade,
+  word      text not null,
+  constraint pk_search_word primary key (tenant_id, word)
+);
+
+-- The tenant as a leading btree_gist key: the finder bypasses RLS and names the tenant itself.
+-- GiST, not GIN: it answers "the nearest word" by ordered distance (<->>>), stopping at the
+-- first; GIN can only filter by <<% and leave the ranking to a sort of every candidate.
+create index ix_search_word_trgm on search_word using gist (tenant_id, word gist_trgm_ops);

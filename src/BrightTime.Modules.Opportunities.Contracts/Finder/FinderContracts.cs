@@ -22,8 +22,12 @@ public sealed record FinderItem(
     DateTimeOffset? NextDeadlineAt = null,
     ListingPicture? Picture = null);
 
-/// <summary>A page of finder results. <see cref="NextCursor"/> is null on the last page.</summary>
-public sealed record FinderPage(IReadOnlyList<FinderItem> Items, string? NextCursor)
+/// <summary>
+/// A page of finder results. <see cref="NextCursor"/> is null on the last page.
+/// <see cref="CorrectedText"/> is the words searched instead of a misspelt search's own, when
+/// they found something (D197).
+/// </summary>
+public sealed record FinderPage(IReadOnlyList<FinderItem> Items, string? NextCursor, string? CorrectedText = null)
 {
     public static FinderPage Empty { get; } = new([], null);
 }

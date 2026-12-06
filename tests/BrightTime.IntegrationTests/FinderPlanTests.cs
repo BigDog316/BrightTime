@@ -25,7 +25,7 @@ public sealed class FinderPlanTests(DatabaseFixture database)
     public static readonly Guid SyntheticTenant = Guid.Parse("0196c3e8-0000-7000-8000-00000000e001");
 
     /// <summary>The load's version, carried in the synthetic tenant's display name.</summary>
-    private const string LoadVersion = "Synthetic plans v4";
+    private const string LoadVersion = "Synthetic plans v5";
 
     /// <summary>Below this many rows on both sides, a misestimate is noise, not a finding.</summary>
     private const double EstimateFloor = 50;
@@ -71,9 +71,13 @@ public sealed class FinderPlanTests(DatabaseFixture database)
         ["07-map-counts"] = _ => (Query() with { AllFacets = ["cat:stem", "age:12"] }, true),
         // What every text search asks first (D113): do its words, as written, match anything?
         [WordProbe] = _ => (Query() with { Text = "robtics", TextSearchConfig = Locale.TextSearchEnglish }, false),
+        // And when they don't, what it asks next (D197): the nearest word the catalogue has.
+        [Correction] = _ => (Query() with { Text = "robtics", TextSearchConfig = Locale.TextSearchEnglish }, false),
     };
 
     private const string WordProbe = "08-word-probe";
+
+    private const string Correction = "09-correction";
 
     private static SearchQuery Query() => new() { TenantId = SyntheticTenant, PageSize = new PageSize(PageSize.Default) };
 
@@ -86,14 +90,15 @@ public sealed class FinderPlanTests(DatabaseFixture database)
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
         (SearchQuery query, bool counts) = Queries[scenario](now);
-        // The statement the finder would run: by the words, or, when they match nothing, by typos (D113).
-        TextMatch match = await MatchAsync(query);
+        // The statement the finder would run: by the words, or, when they match nothing, by the words corrected (D113, D197).
+        (SearchQuery searched, string? corrected) = await ResolveAsync(query);
         BuiltQuery built = scenario == WordProbe ? SearchQueryBuilder.BuildWordProbe(query)
-            : counts ? SearchQueryBuilder.BuildNeighbourhoodCounts(query, match)
-            : SearchQueryBuilder.Build(query with { AsOf = now }, match);
+            : scenario == Correction ? SearchQueryBuilder.BuildCorrection(query)
+            : counts ? SearchQueryBuilder.BuildNeighbourhoodCounts(searched)
+            : SearchQueryBuilder.Build(searched with { AsOf = now });
         if (scenario == "05-fuzzy")
         {
-            match.ShouldBe(TextMatch.Typos, "the misspelling matches nothing by its words");
+            corrected.ShouldBe("robotics", "the misspelling matches nothing by its words, and is corrected to the catalogue's");
         }
 
         string json = await ExplainAsync(built, "analyze, buffers, format json");
@@ -131,18 +136,17 @@ public sealed class FinderPlanTests(DatabaseFixture database)
         misestimates.ShouldBeEmpty($"{scenario} misestimates the search table:\n{Summary(nodes)}");
     }
 
-    /// <summary>The finder's choice for a text search (D113), asked as the finder asks it.</summary>
+    /// <summary>The query a text search runs (D113, D197), chosen as the finder chooses it: the words, or the words corrected.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Security", "CA2100:Review SQL queries for security vulnerabilities",
-        Justification = "The builder's own probe; values are bound parameters.")]
-    private async Task<TextMatch> MatchAsync(SearchQuery query)
+        Justification = "The builder's own probe and correction; values are bound parameters.")]
+    private async Task<(SearchQuery Searched, string? Corrected)> ResolveAsync(SearchQuery query)
     {
         if (string.IsNullOrWhiteSpace(query.Text))
         {
-            return TextMatch.Words;
+            return (query, null);
         }
 
-        BuiltQuery probe = SearchQueryBuilder.BuildWordProbe(query);
         await using NpgsqlConnection connection = await Sql.OpenAsync(TestHost.As(database.ConnectionString, TestHost.FinderLogin), Ct);
         await using NpgsqlTransaction tx = await connection.BeginTransactionAsync(Ct);
         await using (NpgsqlCommand role = new(SqlListingFinder.TransactionSetup, connection, tx))
@@ -150,15 +154,53 @@ public sealed class FinderPlanTests(DatabaseFixture database)
             await role.ExecuteNonQueryAsync(Ct);
         }
 
-        await using NpgsqlCommand command = new(probe.Sql, connection, tx);
-        foreach ((string name, object? value) in probe.Parameters)
+        NpgsqlCommand Command(BuiltQuery built)
         {
-            command.Parameters.Add(new NpgsqlParameter(name, value ?? DBNull.Value));
+            NpgsqlCommand command = new(built.Sql, connection, tx);
+            foreach ((string name, object? value) in built.Parameters)
+            {
+                command.Parameters.Add(new NpgsqlParameter(name, value ?? DBNull.Value));
+            }
+
+            return command;
         }
 
-        bool found = await command.ExecuteScalarAsync(Ct) is true;
+        bool found;
+        await using (NpgsqlCommand probe = Command(SearchQueryBuilder.BuildWordProbe(query)))
+        {
+            found = await probe.ExecuteScalarAsync(Ct) is true;
+        }
+
+        if (found)
+        {
+            await tx.RollbackAsync(Ct);
+            return (query, null);
+        }
+
+        SearchQuery everywhere = query with { TextInEveryLanguage = true };
+        await using (NpgsqlCommand probe = Command(SearchQueryBuilder.BuildWordProbe(everywhere)))
+        {
+            found = await probe.ExecuteScalarAsync(Ct) is true;
+        }
+
+        if (found)
+        {
+            await tx.RollbackAsync(Ct);
+            return (everywhere, null);
+        }
+
+        string? corrected = null;
+        await using (NpgsqlCommand correct = Command(SearchQueryBuilder.BuildCorrection(query)))
+        await using (NpgsqlDataReader correction = await correct.ExecuteReaderAsync(Ct))
+        {
+            if (await correction.ReadAsync(Ct) && !await correction.IsDBNullAsync(0, Ct) && correction.GetBoolean(1))
+            {
+                corrected = correction.GetString(0);
+            }
+        }
+
         await tx.RollbackAsync(Ct);
-        return found ? TextMatch.Words : TextMatch.Typos;
+        return (corrected is null ? query : everywhere with { Text = corrected }, corrected);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(

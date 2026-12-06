@@ -3200,6 +3200,7 @@
   "finder.field.no_school": "不选学校",
   "finder.field.neighbourhood": "社区",
   "finder.field.radius": "距离范围",
+  "finder.notice.corrected": "没有与输入内容匹配的结果，以下是“{text}”的结果。",
   "finder.radius.km": "{km} 公里内",
   "finder.radius.miles": "{miles} 英里内",
   "finder.field.sort": "排序方式",

@@ -72,7 +72,7 @@ alongside for display and for the rare "overlaps this age band" query.
 |---|---|---|---|
 | 1 | `ix_ls_facets (tenant_id, facets)` | GIN, partial `WHERE is_published` | every set/equality filter |
 | 2 | `ix_ls_fts (tenant_id, search_vector)` | GIN, partial | keyword search |
-| 3 | `ix_ls_fuzzy (fuzzy_text gin_trgm_ops)` | GIN, partial | typo tolerance, zh/bn/ht/ar recall |
+| 3 | `ix_search_word_trgm (tenant_id, word gist_trgm_ops)`, on `opportunity.search_word` | GiST | typo correction (D197; until then `ix_ls_fuzzy (fuzzy_text gin_trgm_ops)` on this table) |
 | 4 | `ix_ls_geo (location)` | GiST, partial `AND location IS NOT NULL` | `ST_DWithin`, distance sort |
 | 5 | `ix_ls_window (tenant_id, session_window)` | GiST, partial | date-range overlap |
 | 6 | `ix_ls_next_start (tenant_id, next_start_at, listing_id)` | btree, partial | default browse order, keyset pagination |
@@ -404,6 +404,97 @@ listings by its words and others only by typos.
 This is the D6 ceiling, measured: for zh, trigram recall works only for queries that match
 whole titles. It needs a segmenter (zhparser, pg_jieba) or bigram indexing (pg_bigm), not a
 different trigram operator.
+
+### Typo tolerance through the catalogue's words (2026-12-06, D197)
+
+**The D113 fallback scored every candidate row.** A misspelt word made the finder run `<<%`
+against `listing_search.fuzzy_text`. GIN can't tell adjacency within a word, so each candidate
+the index handed up had to be scored, and in the synthetic load a tenth of the table is a
+candidate. Scenario 05 ("baskitball") took about 66 ms on load v5.
+
+**Every language first.** A listing's words are indexed in its own language
+(`ListingProjectionService`): a Spanish listing's vector holds Spanish stems (`orquest`), while a
+search runs in the county's configuration (`ts_en` for Kettle). So in an English county a Spanish
+title matches nothing by its words. The old `<<%` arm found such listings; with it gone, the
+finder now asks a second probe before correcting anything. It probes the words as every
+catalogue language reads them: one `tsquery`,
+`websearch_to_tsquery('platform.ts_en', …) || …ts_es… || …ts_simple…`, which `ix_ls_fts` serves
+as it serves one configuration (`SearchQuery.TextInEveryLanguage`). If that matches, it is the
+search, and nothing is said: nothing was corrected.
+
+**Then a misspelt search is corrected, and run as full text.** When the words match nothing in
+any language, `SearchQueryBuilder.BuildCorrection` looks at each word:
+- a word in `opportunity.search_word` stays as it is;
+- a word not in the list becomes its nearest word there, at strict word similarity 0.5, the
+  same threshold as before;
+- a word with nothing that near stays as it was.
+
+If any word changed, the finder runs the ordinary full-text statement with the corrected words,
+read in every language, since a corrected word may come from a listing in any of them (scenario
+05 is now that statement, for "basketball"). The answer says which words it searched
+(`finder.notice.corrected`). If the corrected words still match nothing, nothing is found and
+nothing is said, as before.
+
+`search_vector` is built from the title, summary and fuzzy text. So a word taken from the fuzzy
+text finds the listings it came from by full text.
+
+**The list.**
+- `opportunity.search_word (tenant_id, word)` holds the words of the county's published
+  listings' fuzzy text (title, organisation, categories, interests).
+- Words are lower case, split on spaces and punctuation, at least three characters, and not
+  bare numbers (`opportunity.search_words`).
+- The projector adds a listing's words when it writes its published rows.
+- The nightly retention sweep rebuilds each county's list (`SearchWordUpkeep`, the first
+  `ITenantUpkeep`): it drops words no published listing has, and adds any that are missing.
+- Migration `0012-catalogue-words` fills the list from what is published, and drops
+  `ix_ls_fuzzy`.
+
+**The finder may read the list.** The guard in `99-rls-and-grants.sql` allowed the finder role
+SELECT on `listing_search` only; it now allows `search_word` too, and nothing else. The list
+holds only words of published listings. A listing unpublished since the last sweep can leave a
+stale word behind, and a search may be corrected to it. That search still finds only published
+listings, as every search does. The notice shows only when the search finds something, so the
+stale word is never shown unless a published listing has it too.
+
+**The index is GiST, not GIN.** The question is "which word is nearest", and GiST answers it
+by distance order (`s.word <->>> q.w`, the distance that `<<%` thresholds), stopping at the
+first row. GIN can only filter by `<<%` and leave the ranking to a sort. On a list of 16,760
+words, the planner ignored the GIN index: it costed a scan of it at 1,519 against 606 for
+reading the list, and reading the list took 22 ms a word (7 ms with the index forced).
+
+**Measured, as `brighttime_finder` on the Windows/Docker scratch database, medians of seven
+runs.**
+
+| Query | Synthetic load v5 (30 words on the list) | 16,760 words on the list |
+|---|---|---|
+| Correction of one word (09, "baskitball") | 0.10 ms | 2.9 ms |
+| Correction of three words | — | 9.6 ms |
+| Full text for the corrected word in every language (05, "basketball") | 16.0 ms | — |
+| Before: `<<%` over `listing_search` (old 05) | about 66 ms | — |
+
+The synthetic load's catalogue has only 30 distinct words, so the second column puts 16,760
+made-up words on the list for the same county. They are built from 30 syllables, so they share
+trigrams far more than real words do; that makes the nearest-neighbour search harder. Real
+words weren't measured.
+
+**Three things the query's shape fixes, found by that measurement.** The first draft took
+180 to 260 ms for one word on the large list.
+- **JIT.** `regexp_split_to_table` is estimated at a thousand rows. Its subqueries' cost then
+  passed `jit_above_cost`, and compiling took about 185 ms. The words are now
+  `unnest(regexp_split_to_array(…))`, estimated as a handful.
+- **The lookups ran twice.** The planner pulled the lateral subquery up into both aggregates
+  that read its result. `offset 0` keeps it a subquery.
+- **The list was read whole.** Filtering by `<<%` and sorting by `strict_word_similarity` read
+  the list, as described above; distance order reads the index.
+
+**Gaps.**
+- One correction per word, the nearest; the finder doesn't try the runners-up.
+- The list's words come from the fuzzy text, as the old arm's did, not from the summary. A
+  misspelling of a word that is only in a summary is not corrected.
+- Chinese is no better than before (see above): a run of characters with no spaces is one
+  word.
+- The map doesn't say it corrected anything. It counts what the corrected words find, as the
+  list does, but shows no notice.
 
 ### Why the index is ignored under RLS
 

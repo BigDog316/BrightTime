@@ -3,24 +3,12 @@ using System.Text;
 using BrightTime.Modules.Opportunities.Contracts;
 using BrightTime.SharedKernel.Geo;
 using BrightTime.SharedKernel.Paging;
+using BrightTime.SharedKernel.Primitives;
 
 namespace BrightTime.Modules.Opportunities.Search;
 
 /// <summary>A composed statement and the values it binds. Values never appear in <see cref="Sql"/>.</summary>
 public sealed record BuiltQuery(string Sql, IReadOnlyDictionary<string, object?> Parameters);
-
-/// <summary>
-/// How a text search matches listings (D113): by its words, through full text, or, only when its
-/// words as written match nothing with the same filters, by typo tolerance. Never both at once.
-/// </summary>
-public enum TextMatch
-{
-    /// <summary>Full text: the words, stemmed, as <c>websearch_to_tsquery</c> reads them.</summary>
-    Words,
-
-    /// <summary>Typo tolerance: strict word similarity (<c>&lt;&lt;%</c>) against the fuzzy text.</summary>
-    Typos,
-}
 
 /// <summary>
 /// Composes the finder's SQL from only the filters a caller supplied.
@@ -35,9 +23,10 @@ public enum TextMatch
 /// with its own cached plan.
 /// </para>
 /// <para>
-/// A text search is one of two statements, never both arms at once (D113): full text, or, when
-/// <see cref="BuildWordProbe"/> finds that the words as written match nothing, typo tolerance.
-/// So a correctly spelt search costs what full text costs, and a misspelt one scans one index.
+/// A text search is always full text. When <see cref="BuildWordProbe"/> finds that its words as
+/// written match nothing (D113), <see cref="BuildCorrection"/> replaces each word the catalogue
+/// doesn't have with its nearest one, and the corrected words are searched instead (D197). So a
+/// misspelt search costs a millisecond's correction more than a correctly spelt one.
 /// </para>
 /// <para>
 /// Keyset pagination only. The comparison and the id direction always agree
@@ -56,15 +45,15 @@ public static class SearchQueryBuilder
         "st_setsrid(st_makepoint(@origin_lon, @origin_lat), 4326)::geography";
 
     /// <summary>
-    /// The <c>strict_word_similarity</c> a run of whole words in the fuzzy text must reach for
-    /// the typo-tolerance arm (<c>&lt;&lt;%</c>) to match. pg_trgm's default, chosen on measurement
-    /// rather than inherited: it finds single-letter typos ("robtics", "baskitball") that plain
-    /// word similarity at its 0.6 default misses, and it does not match a fragment of a longer
-    /// word ("ball" in "basketball", "car" in "Careers"). See docs/plan/03, "Typo tolerance".
+    /// The <c>strict_word_similarity</c> a word of the catalogue must reach with a misspelt word
+    /// for <c>&lt;&lt;%</c> to offer it as the correction (D197). pg_trgm's default, chosen on
+    /// measurement rather than inherited: it finds single-letter typos ("robtics", "baskitball")
+    /// that plain word similarity at its 0.6 default misses, and it does not match a fragment of
+    /// a longer word ("ball" in "basketball", "car" in "careers"). See docs/plan/03, "Typo tolerance".
     /// </summary>
     public const double FuzzyThreshold = 0.5;
 
-    public static BuiltQuery Build(SearchQuery query, TextMatch match = TextMatch.Words)
+    public static BuiltQuery Build(SearchQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
 
@@ -80,7 +69,7 @@ public static class SearchQueryBuilder
         };
 
         var predicates = new StringBuilder();
-        AddFilterPredicates(query, predicates, parameters, match);
+        AddFilterPredicates(query, predicates, parameters);
 
         bool hasText = !string.IsNullOrWhiteSpace(query.Text);
         bool hasOrigin = query.Origin is not null;
@@ -95,9 +84,8 @@ public static class SearchQueryBuilder
         sql.Append(hasOrigin
             ? "         st_distance(ls.location, " + OriginExpression + ") as distance_m,\n"
             : "         null::double precision as distance_m,\n");
-        // A typo match has no full-text rank: its words, as written, matched nothing.
-        sql.Append(hasText && match == TextMatch.Words
-            ? "         ts_rank_cd(ls.search_vector, websearch_to_tsquery(@ts_config::regconfig, @text), 32) as text_rank,\n"
+        sql.Append(hasText
+            ? "         ts_rank_cd(ls.search_vector, " + TsQuery(query) + ", 32) as text_rank,\n"
             : "         0::real as text_rank,\n");
         sql.Append(query.InterestTokens is { Count: > 0 }
             ? "         (select count(*) from unnest(ls.facets) f where f = any(@interest_tokens)) as interest_overlap\n"
@@ -151,7 +139,7 @@ public static class SearchQueryBuilder
 
         if (hasText)
         {
-            BindText(query, parameters, match);
+            BindText(query, parameters);
         }
 
         if (query.InterestTokens is { Count: > 0 } interests)
@@ -172,11 +160,11 @@ public static class SearchQueryBuilder
     /// The neighbourhood counts for the map: the search's filters, grouped by neighbourhood, with
     /// online-only rows (no site) apart.
     /// </summary>
-    public static BuiltQuery BuildNeighbourhoodCounts(SearchQuery query, TextMatch match = TextMatch.Words)
+    public static BuiltQuery BuildNeighbourhoodCounts(SearchQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        (StringBuilder predicates, Dictionary<string, object?> parameters) = Filters(query, match);
+        (StringBuilder predicates, Dictionary<string, object?> parameters) = Filters(query);
         var sql = new StringBuilder();
         sql.Append("select ls.site_id is null as online, ls.neighbourhood_id,\n");
         sql.Append("       count(distinct ls.listing_id)::int as listings\n");
@@ -189,7 +177,7 @@ public static class SearchQueryBuilder
 
     /// <summary>
     /// Whether the search's words, as written, match any listing with the same filters (D113): if
-    /// so, the search is by its words alone; if not, by typo tolerance. Asked of every listing, not
+    /// so, the search is by its words; if not, by the words <see cref="BuildCorrection"/> offers. Asked of every listing, not
     /// a page, so the answer doesn't depend on the page size, and the map counts agree with the
     /// results. A probe of a search without text is meaningless, and refused.
     /// </summary>
@@ -201,7 +189,7 @@ public static class SearchQueryBuilder
             throw new ArgumentException("Only a text search has words to probe.", nameof(query));
         }
 
-        (StringBuilder predicates, Dictionary<string, object?> parameters) = Filters(query, TextMatch.Words);
+        (StringBuilder predicates, Dictionary<string, object?> parameters) = Filters(query);
         var sql = new StringBuilder();
         sql.Append("select exists (\n");
         sql.Append("  select 1 from opportunity.listing_search ls\n");
@@ -211,15 +199,72 @@ public static class SearchQueryBuilder
         return new BuiltQuery(sql.ToString(), parameters);
     }
 
+    /// <summary>
+    /// The search's words, each one the catalogue doesn't have replaced by its nearest word that it
+    /// does (D197): the one with the highest strict word similarity at <see cref="FuzzyThreshold"/>
+    /// (<c>&lt;&lt;%</c>, pinned per transaction by the finder), then the first alphabetically. A
+    /// word with none nearby stays as it was. Answers one row: the corrected words, in order, and
+    /// whether any changed. Words are split as <c>opportunity.search_words</c> splits the
+    /// catalogue's, without its length and number rules: a short word or a number is looked up
+    /// as it is.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The finder bypasses row-level security, so the tenant is named here, as the leading key of
+    /// <c>ix_search_word_trgm</c>. The list holds only words of published listings.
+    /// </para>
+    /// <para>
+    /// Shaped for the planner, each part measured on a list of 16,760 words. The nearest word is
+    /// the GiST index's nearest neighbour (<c>&lt;-&gt;&gt;&gt;</c>, the distance
+    /// <c>&lt;&lt;%</c> thresholds), tested against the threshold after: filtering by
+    /// <c>&lt;&lt;%</c> and sorting by similarity read the whole list, about 22 ms a word. The
+    /// words are an array's elements, not <c>regexp_split_to_table</c>'s rows, which the planner
+    /// takes for a thousand: the cost that implied switched JIT on, about 185 ms of compiling. And
+    /// <c>offset 0</c> keeps the lateral a subquery; pulled up, its lookups ran once for each
+    /// aggregate that reads them.
+    /// </para>
+    /// </remarks>
+    public static BuiltQuery BuildCorrection(SearchQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (string.IsNullOrWhiteSpace(query.Text))
+        {
+            throw new ArgumentException("Only a text search has words to correct.", nameof(query));
+        }
+
+        const string Sql = """
+            select string_agg(c.word, ' ' order by q.n) as corrected, coalesce(bool_or(c.word <> q.w), false) as changed
+            from unnest(regexp_split_to_array(lower(@text), '[[:space:][:punct:]]+')) with ordinality as q(w, n)
+            cross join lateral (
+              select coalesce(
+                (select s.word from opportunity.search_word s where s.tenant_id = @tenant_id and s.word = q.w),
+                (select near.word from (
+                   select s.word from opportunity.search_word s
+                    where s.tenant_id = @tenant_id
+                    order by s.word <->>> q.w, s.word
+                    limit 1) near
+                  where q.w <<% near.word),
+                q.w) as word
+              offset 0
+            ) c
+            where q.w <> ''
+            """;
+        return new BuiltQuery(Sql, new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["tenant_id"] = query.TenantId,
+            ["text"] = query.Text.Trim(),
+        });
+    }
+
     /// <summary>The filters' predicates and every value they bind, for a statement over the search table.</summary>
-    private static (StringBuilder Predicates, Dictionary<string, object?> Parameters) Filters(SearchQuery query, TextMatch match)
+    private static (StringBuilder Predicates, Dictionary<string, object?> Parameters) Filters(SearchQuery query)
     {
         var parameters = new Dictionary<string, object?>(StringComparer.Ordinal) { ["tenant_id"] = query.TenantId };
         var predicates = new StringBuilder();
-        AddFilterPredicates(query, predicates, parameters, match);
+        AddFilterPredicates(query, predicates, parameters);
         if (!string.IsNullOrWhiteSpace(query.Text))
         {
-            BindText(query, parameters, match);
+            BindText(query, parameters);
         }
 
         if (query.Origin is not null)
@@ -231,17 +276,30 @@ public static class SearchQueryBuilder
         return (predicates, parameters);
     }
 
-    /// <summary>The text, and for full text its configuration: a typo match reads no configuration.</summary>
-    private static void BindText(SearchQuery query, Dictionary<string, object?> parameters, TextMatch match)
+    /// <summary>The text and its full-text configuration.</summary>
+    private static void BindText(SearchQuery query, Dictionary<string, object?> parameters)
     {
         parameters["text"] = query.Text!.Trim();
-        if (match == TextMatch.Words)
+        if (!query.TextInEveryLanguage)
         {
             parameters["ts_config"] = query.TextSearchConfig;
         }
     }
 
-    private static void AddFilterPredicates(SearchQuery query, StringBuilder predicates, Dictionary<string, object?> parameters, TextMatch match)
+    /// <summary>
+    /// The words as a <c>tsquery</c>: in the query's configuration or, when it asks, as any of the
+    /// catalogue's languages reads them (D197). That is one <c>tsquery</c> whose alternatives are
+    /// each configuration's, so <c>ix_ls_fts</c> still serves it. The configurations are the
+    /// locales' own constants, never a caller's value.
+    /// </summary>
+    private static string TsQuery(SearchQuery query) =>
+        query.TextInEveryLanguage ? EveryLanguageTsQuery : "websearch_to_tsquery(@ts_config::regconfig, @text)";
+
+    private static readonly string EveryLanguageTsQuery = "(" + string.Join(" || ",
+        Locale.Supported.Select(l => l.TextSearchConfig).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(c => $"websearch_to_tsquery('{c}'::regconfig, @text)")) + ")";
+
+    private static void AddFilterPredicates(SearchQuery query, StringBuilder predicates, Dictionary<string, object?> parameters)
     {
         if (query.Kinds is { Count: > 0 } kinds)
         {
@@ -309,15 +367,8 @@ public static class SearchQueryBuilder
 
         if (!string.IsNullOrWhiteSpace(query.Text))
         {
-            // One arm or the other, never an OR of both (D113): the operator then runs once per
-            // candidate, from one index. Typo tolerance compares the query with whole words of
-            // the fuzzy text, not with the whole string: fuzzy_text is title, organisation and
-            // categories, so a one-word query's plain similarity to it is far below any usable
-            // threshold. ix_ls_fuzzy serves <<%; its threshold is FuzzyThreshold, pinned per
-            // transaction by the finder.
-            predicates.Append(match == TextMatch.Words
-                ? "    and ls.search_vector @@ websearch_to_tsquery(@ts_config::regconfig, @text)\n"
-                : "    and @text <<% ls.fuzzy_text\n");
+            // Full text, always: a misspelt search arrives here already corrected (D197).
+            predicates.Append("    and ls.search_vector @@ ").Append(TsQuery(query)).Append('\n');
         }
     }
 

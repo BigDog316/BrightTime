@@ -9372,6 +9372,103 @@ keeps a day-6 item and deletes a day-8 one); `RetentionApiTests` (every tenant s
 `daily_email_item` at 7 days).
 The whole suite, 1920 tests, passed here.
 
+### D197 — Typo tolerance through the catalogue's words (**proposed**)
+
+A misspelt search cost about 66 ms on the synthetic load (D113): when the words as written
+matched nothing, the finder ran `<<%` against every candidate row of `listing_search`. Sam chose on
+2026-12-06 to correct the words first, then search them as full text.
+
+**Every language first.** A listing's words are indexed in its own language, but a search runs in
+the county's: in an English county, a Spanish title ("Orquesta juvenil") matches nothing by its
+words. The `<<%` arm used to find it; the full suite caught the loss (`OrganisationLogoApiTests`
+searches a Spanish title). So when the words match nothing in the county's language, the finder
+probes them as every catalogue language reads them. That is one `tsquery` joining the English,
+Spanish and simple readings with `||` (`SearchQuery.TextInEveryLanguage`), served by `ix_ls_fts`.
+If that matches, it is the search, and nothing is said.
+
+**Then a misspelt search is corrected, and searched.** When the words match nothing in any
+language, `SearchQueryBuilder.BuildCorrection` looks at each word, in one statement:
+- a word in the county's list of published words stays;
+- a word not in the list becomes its nearest word there, at strict word similarity 0.5, the
+  threshold `<<%` had;
+- a word with nothing that near stays as it was.
+
+If any word changed, the finder runs the ordinary full-text search for the corrected words, in
+every language.
+`FinderPage.CorrectedText` carries them only when that search finds something. The `<<%` arm and
+`ix_ls_fuzzy` are gone.
+
+**The list.** `opportunity.search_word (tenant_id, word)` holds the words of the published
+listings' fuzzy text (title, organisation, categories, interests): lower case, three
+characters or more, no bare numbers (`opportunity.search_words`).
+- **The projector adds** a listing's words as it writes its published rows.
+- **The nightly sweep rebuilds** each county's list: `SearchWordUpkeep` drops words no published
+  listing has and adds any missing. It is the first `ITenantUpkeep`, a nightly task that
+  `RetentionSweepHandler` runs after the pruners, with its count in the audit (`search_word`).
+- **Migration `0012-catalogue-words`** makes the table, fills it from what is published, and
+  drops `ix_ls_fuzzy`.
+- **The index is GiST**, `ix_search_word_trgm (tenant_id, word gist_trgm_ops)`. It finds a word's
+  nearest neighbour by distance order (`<->>>`), then the threshold is checked. A GIN index can
+  only filter by `<<%` and sort what it finds; on a large list the planner read the whole list
+  instead.
+
+**The finder role may read the list.** The guard in `99-rls-and-grants.sql` allowed it SELECT on
+`listing_search` alone; it now allows `search_word` too, and nothing else. The list holds only
+published listings' words. A word left by a listing unpublished since the last sweep can be a
+correction, but the search still finds only published listings, and the notice shows only
+when something is found.
+
+**Saying so.** The API's `/public/listings` adds the notice `finder.notice.corrected`, with `text`,
+the words searched. The website's search page shows it: "Nothing matched what was typed, so these
+are the results for “…”." The app's search page already shows every notice the API returns, in
+the shared strings, so it shows this one with no change. Sam chose to say it
+"on the website and in the app". **This is a notice, not a new field such as `correctedText`**:
+notices are how the API already reports what it changed in a search, and the app already shows
+them.
+
+**Measured** on synthetic load v5 (55,290 rows), as `brighttime_finder`, medians of seven runs:
+- the correction takes 0.10 ms;
+- full text for "basketball", the corrected word, in every language, takes 16.0 ms (17.0 ms in
+  English alone);
+- the `<<%` arm it replaces took about 66 ms.
+
+The load's list has only 30 words, so the correction was also timed with 16,760 made-up words on
+the list: 2.9 ms for one word, 9.6 ms for three. Those words are built from 30 syllables and
+share trigrams more than real words do. The first shape of the query took 180 to 260 ms there:
+- JIT compiled it, because `regexp_split_to_table` is estimated at a thousand rows;
+- the lookups ran once for each aggregate;
+- the list was read whole.
+
+The shipped shape avoids all three ([plan/03](03-indexing-and-query-plans.md), "Typo tolerance
+through the catalogue's words").
+
+**Known gaps.**
+- **The map says nothing.** It counts what the corrected words find, as the list does, but shows no
+  notice.
+- **One correction per word**, the nearest. The runners-up aren't tried.
+- **Only the fuzzy text's words**, as before: a misspelling of a word found only in a summary
+  isn't corrected.
+- **Chinese is unchanged**: a run of characters without spaces is one word (D113).
+- **The words searched are shown in lower case**, as the list keeps them.
+- **No test shows the notice in the app.** The app's search page renders the API's notices, but
+  no screen test gives it this one.
+- **Real words weren't measured** at scale; the synthetic catalogue has 30 distinct words.
+- **The notice is machine-drafted** in five languages (Q13).
+
+Tests: `QueryBuilderTests` (the correction's statement: the tenant named, distance order, the
+array, `offset 0`, no `listing_search`); `FinderPlanTests` (scenario 09, the correction, and 05,
+now full text for the corrected word, held to the plan gates; "robtics" is corrected to
+"robotics"); `KettleSeedDatabaseTests` (misspellings corrected and searched, a correct spelling
+not marked, and the list equal to the published listings' words); `RetentionApiTests` (the sweep
+drops a stale word and restores a missing one in its own county only); `PublicApiTests` (the
+notice for "robtics", none for "robotics" or for a word near nothing);
+`FinderPagesTests` (the website's results for a misspelling, and the notice); `FinderRoleTests`
+(the finder reads the two tables and no others). For every language: `QueryBuilderTests` (one
+`tsquery` of the three readings in the search, the probe and the map counts, the county's
+configuration unbound) and `KettleSeedDatabaseTests` ("Orquesta juvenil" found in English Kettle
+with nothing said, "orqesta juvenil" corrected and found).
+The whole suite, 1927 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

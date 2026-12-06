@@ -27,6 +27,19 @@ public sealed partial class FinderPagesTests(ConsoleFixture db)
     private SeedOrganisation ApprovedWithListings() =>
         db.Data.Organisations.First(o => o.Status == "approved" && db.Data.Listings.Any(l => l.OrgId == o.Id && l.Status == "published"));
 
+    // ---- search --------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_misspelt_search_shows_the_corrected_words_results_and_says_so()
+    {
+        RequireDatabase();
+        string html = WebUtility.HtmlDecode(await PageAsync("/search?q=robtics"));
+
+        html.ShouldContain("Nothing matched what was typed, so these are the results for “robotics”.");
+        html.ShouldContain(">Robotics club</a></h3>");
+        WebUtility.HtmlDecode(await PageAsync("/search?q=robotics")).ShouldNotContain("Nothing matched what was typed");
+    }
+
     // ---- organisations ----------------------------------------------------------------
 
     [Fact]

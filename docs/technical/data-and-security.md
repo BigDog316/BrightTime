@@ -55,7 +55,7 @@ The DDL in `db/schema/` is the source of truth (Q12): SQL first, with EF Core ma
 | `brighttime_auth` | The sign-in path only | Tenant policy, exempt from the actor guard, granted on the Identity stores and nothing else |
 | `brighttime_jobs` | The worker | Tenant policy, no actor guard. Permissive policies let it claim across tenants on `platform.job` and `platform.outbox_message` only |
 | `brighttime_readonly` | Civic and research reads | Suppressed views only |
-| `brighttime_finder` | The public finder, entered with `SET LOCAL ROLE` (D13) | `BYPASSRLS`, with `SELECT` on `opportunity.listing_search` and nothing else; a migration check fails if it ever gains more |
+| `brighttime_finder` | The public finder, entered with `SET LOCAL ROLE` (D13) | `BYPASSRLS`, with `SELECT` on `opportunity.listing_search` and `opportunity.search_word` (the published listings' words, for typo correction, D197) and nothing else; a migration check fails if it ever gains more |
 
 Hosts log in as `bt_*_login` roles that are members of these (`deploy/postgres/init-brighttime.sh`
 creates them for compose).

@@ -3200,6 +3200,7 @@
   "finder.field.no_school": "Okenn lekòl",
   "finder.field.neighbourhood": "Katye",
   "finder.field.radius": "Ki distans",
+  "finder.notice.corrected": "Anyen pa t koresponn ak sa ki te ekri a, kidonk men rezilta pou “{text}”.",
   "finder.radius.km": "Nan {km} km",
   "finder.radius.miles": "Nan {miles} mil",
   "finder.field.sort": "Ranje pa",

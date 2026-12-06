@@ -577,9 +577,10 @@ grant execute on function platform.current_tenant_id(), platform.current_actor_i
 -- Public finder (decision D13): SELECT on the search read model, nothing else.
 -- USAGE on public for pg_trgm and PostGIS, and on platform for the text-search
 -- configurations (platform.ts_en and the rest). No table grant outside
--- opportunity.listing_search; the assertion at the end of this file enforces it.
+-- opportunity.listing_search and the catalogue's word list (D197), which holds only words of
+-- published listings; the assertion at the end of this file enforces it.
 grant usage on schema opportunity, public, platform to brighttime_finder;
-grant select on opportunity.listing_search to brighttime_finder;
+grant select on opportunity.listing_search, opportunity.search_word to brighttime_finder;
 
 -- Research / civic role: suppressed views only. No fact table, ever.
 grant usage on schema analytics to brighttime_readonly;
@@ -645,7 +646,7 @@ $$;
 -- Verification for decision D13. FAILS the migration if:
 --   * any brighttime role other than migrator and finder can bypass RLS, or
 --   * brighttime_finder holds any privilege on any table other than SELECT
---     on opportunity.listing_search.
+--     on opportunity.listing_search and opportunity.search_word (D197).
 -- A role that bypasses RLS must never be able to reach a youth record. This
 -- makes widening it a deployment failure rather than a review miss.
 -- ---------------------------------------------------------------------
@@ -675,10 +676,10 @@ begin
                       'attendance','learning','community','workforce','landscape',
                       'analytics','notify','integration')
     and has_table_privilege('brighttime_finder', c.oid, p.privilege_type)
-    and not (n.nspname = 'opportunity' and c.relname = 'listing_search' and p.privilege_type = 'SELECT');
+    and not (n.nspname = 'opportunity' and c.relname in ('listing_search', 'search_word') and p.privilege_type = 'SELECT');
 
   if v_extra is not null then
-    raise exception 'brighttime_finder may read only opportunity.listing_search, but also has: %', v_extra;
+    raise exception 'brighttime_finder may read only opportunity.listing_search and opportunity.search_word, but also has: %', v_extra;
   end if;
 end
 $$;

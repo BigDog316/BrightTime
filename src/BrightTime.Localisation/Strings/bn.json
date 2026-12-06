@@ -3200,6 +3200,7 @@
   "finder.field.no_school": "কোনো স্কুল নয়",
   "finder.field.neighbourhood": "এলাকা",
   "finder.field.radius": "কত দূর",
+  "finder.notice.corrected": "লেখা শব্দের সঙ্গে কিছু মেলেনি, তাই এগুলো “{text}”-এর ফলাফল।",
   "finder.radius.km": "{km} কিমির মধ্যে",
   "finder.radius.miles": "{miles} মাইলের মধ্যে",
   "finder.field.sort": "সাজান",

@@ -195,11 +195,14 @@ antiforgery, and Blazor's static server rendering.
 ## The finder
 
 - Public search reads only `opportunity.listing_search`, the projection, through the
-  `brighttime_finder` role (`BYPASSRLS`, select on that one table, D13), entered with
-  `SET LOCAL ROLE`. The query is `db/queries/search-listings.sql`.
-- Text search uses English and Spanish stemming, a trigram arm for the other four languages, and
-  typo tolerance by strict word similarity (D6), used only when the words as written match
-  nothing (D113).
+  `brighttime_finder` role (`BYPASSRLS`, select on that table and its word list, D13, D197),
+  entered with `SET LOCAL ROLE`. The query is `db/queries/search-listings.sql`.
+- Text search is full text, stemmed in English and Spanish (D6), in the county's configuration.
+  A listing is indexed in its own language, so when the words as written match nothing there
+  (D113), they are tried as every catalogue language reads them. When they match nothing there
+  either, each word not among the county's published words (`opportunity.search_word`) becomes
+  its nearest one there by strict word similarity, and the corrected words are searched, with a
+  notice saying so (D197).
 - The map is a server-drawn SVG of the tenant's neighbourhoods: no tiles, no coordinates (D21).
 - Paging is by cursor, and every page of one search is computed at the same instant
   (`SearchQuery.AsOf`), so relevance can't drift between pages.

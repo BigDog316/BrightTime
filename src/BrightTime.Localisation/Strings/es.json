@@ -3200,6 +3200,7 @@
   "finder.field.no_school": "Ninguna escuela",
   "finder.field.neighbourhood": "Barrio",
   "finder.field.radius": "A qué distancia",
+  "finder.notice.corrected": "Nada coincidió con lo escrito, así que estos son los resultados para “{text}”.",
   "finder.radius.km": "A menos de {km} km",
   "finder.radius.miles": "A menos de {miles} mi",
   "finder.field.sort": "Ordenar por",

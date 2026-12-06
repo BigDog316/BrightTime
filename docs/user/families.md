@@ -26,7 +26,8 @@ You don't need an account to search.
 
 **On the website**, start from the home page or **Search**:
 - Type what you're looking for, such as *robotics*, *swim* or *homework help*. Small spelling
-  mistakes are forgiven.
+  mistakes are forgiven: if nothing matches what you typed, the results are for the nearest
+  words the county's listings use, and the page says which words it searched.
 - Narrow the results by **age**, **kind of listing** (programs, events, drop-in resources, jobs
   and internships), **neighbourhood**, **highest price** or **free only**.
 - Search **near a school** or **near an address**, within a distance if you like. As you type an

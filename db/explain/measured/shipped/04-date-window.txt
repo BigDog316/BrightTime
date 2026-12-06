@@ -2,6 +2,7 @@ with matched as (
   select ls.listing_id, ls.site_id, ls.slug, ls.title, ls.summary, ls.org_id, ls.kind,
          ls.cost_cents, ls.is_free, ls.modality, ls.neighbourhood_id,
          ls.next_start_at, ls.next_deadline_at, ls.popularity, ls.published_at, ls.is_drop_in,
+         ls.hero_media_id, ls.hero_alt,
          null::double precision as distance_m,
          0::real as text_rank,
          0 as interest_overlap
@@ -19,22 +20,22 @@ scored as (
 )
 select s.listing_id, s.site_id, s.slug, s.title, s.summary, s.org_id, s.kind,
        s.cost_cents, s.is_free, s.modality, s.neighbourhood_id,
-       s.next_start_at, s.next_deadline_at, s.published_at,
+       s.next_start_at, s.next_deadline_at, s.published_at, s.hero_media_id, s.hero_alt,
        s.distance_m, s.score, s.interest_overlap, s.text_rank, s.popularity,
        extract(epoch from (s.next_start_at - @as_of)) / 86400.0 as days_until_start
 from scored s
 order by s.next_start_at asc, s.listing_id asc
 limit @page_size
 
-Limit  (cost=0.41..298.98 rows=25 width=243) (actual time=5.464..5.571 rows=25.00 loops=1)
-  Buffers: shared hit=5916
-  ->  Index Scan using ix_ls_next_start on listing_search ls  (cost=0.41..30143.17 rows=2524 width=243) (actual time=5.463..5.568 rows=25.00 loops=1)
+Limit  (cost=0.41..156.83 rows=25 width=291) (actual time=5.253..5.361 rows=25.00 loops=1)
+  Buffers: shared hit=5857
+  ->  Index Scan using ix_ls_next_start on listing_search ls  (cost=0.41..15641.69 rows=2500 width=291) (actual time=5.252..5.357 rows=25.00 loops=1)
         Index Cond: (tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid)
-        Filter: (session_window && '["2026-10-26 00:48:29.494423+00","2026-10-29 00:48:29.494423+00")'::tstzrange)
-        Rows Removed by Filter: 5772
+        Filter: (session_window && '["2026-12-13 15:05:55.958559+00","2026-12-16 15:05:55.958559+00")'::tstzrange)
+        Rows Removed by Filter: 5780
         Index Searches: 1
-        Buffers: shared hit=5916
+        Buffers: shared hit=5857
 Planning:
-  Buffers: shared hit=3
-Planning Time: 0.294 ms
-Execution Time: 5.594 ms
+  Buffers: shared hit=2
+Planning Time: 0.270 ms
+Execution Time: 5.388 ms

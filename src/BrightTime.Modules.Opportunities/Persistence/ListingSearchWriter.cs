@@ -52,6 +52,19 @@ public sealed class ListingSearchWriter(OpportunitiesDbContext db, IClock clock)
              where listing_id = {listingId}
             """,
             cancellationToken).ConfigureAwait(false);
+
+        // The catalogue's words, for correcting a misspelt search (D197): a published listing's
+        // are added now; the nightly sweep drops those no published listing has any more.
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            insert into opportunity.search_word (tenant_id, word)
+            select distinct {tenantId}, w
+              from opportunity.listing_search ls
+             cross join lateral opportunity.search_words(ls.fuzzy_text) w
+             where ls.listing_id = {listingId} and ls.is_published
+            on conflict do nothing
+            """,
+            cancellationToken).ConfigureAwait(false);
     }
 
     internal static ListingSearchRecord ToRecord(Guid tenantId, ListingSearchRow row, DateTimeOffset projectedAt) => new()

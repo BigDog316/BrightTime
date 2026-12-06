@@ -3200,6 +3200,7 @@
   "finder.field.no_school": "بدون مدرسة",
   "finder.field.neighbourhood": "الحي",
   "finder.field.radius": "إلى أي مسافة",
+  "finder.notice.corrected": "لم يطابق شيء ما كُتب، لذلك هذه نتائج «{text}».",
   "finder.radius.km": "في نطاق {km} كم",
   "finder.radius.miles": "في نطاق {miles} ميل",
   "finder.field.sort": "الترتيب حسب",

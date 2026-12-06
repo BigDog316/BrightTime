@@ -4,12 +4,12 @@ with matched as (
          ls.next_start_at, ls.next_deadline_at, ls.popularity, ls.published_at, ls.is_drop_in,
          ls.hero_media_id, ls.hero_alt,
          null::double precision as distance_m,
-         0::real as text_rank,
+         ts_rank_cd(ls.search_vector, (websearch_to_tsquery('platform.ts_en'::regconfig, @text) || websearch_to_tsquery('platform.ts_es'::regconfig, @text) || websearch_to_tsquery('platform.ts_simple'::regconfig, @text)), 32) as text_rank,
          0 as interest_overlap
   from opportunity.listing_search ls
   where ls.tenant_id = @tenant_id and ls.is_published
     and ls.is_primary
-    and @text <<% ls.fuzzy_text
+    and ls.search_vector @@ (websearch_to_tsquery('platform.ts_en'::regconfig, @text) || websearch_to_tsquery('platform.ts_es'::regconfig, @text) || websearch_to_tsquery('platform.ts_simple'::regconfig, @text))
 ),
 best_site as (
   select * from matched
@@ -27,23 +27,23 @@ from scored s
 order by s.score desc, s.listing_id desc
 limit @page_size
 
-Limit  (cost=6342.21..6342.28 rows=25 width=291) (actual time=57.141..57.147 rows=25.00 loops=1)
-  Buffers: shared hit=3445
-  ->  Sort  (cost=6342.21..6354.83 rows=5048 width=291) (actual time=57.138..57.142 rows=25.00 loops=1)
-        Sort Key: (round((((('0.1'::double precision + ((0.15 * CASE WHEN (ls.next_start_at IS NULL) THEN 0.3 ELSE exp(((- GREATEST((EXTRACT(epoch FROM (ls.next_start_at - '2026-11-27 04:54:08.669608+00'::timestamp with time zone)) / 86400.0), '0'::numeric)) / 30.0)) END))::double precision) + '0'::double precision) + ('0.08'::double precision * LEAST((ls.popularity / '100'::double precision), '1'::double precision))))::numeric, 6)) DESC, ls.listing_id DESC
+Limit  (cost=6379.58..6379.64 rows=25 width=291) (actual time=43.810..43.817 rows=25.00 loops=1)
+  Buffers: shared hit=3410
+  ->  Sort  (cost=6379.58..6391.99 rows=4966 width=291) (actual time=43.808..43.812 rows=25.00 loops=1)
+        Sort Key: (round((((((('0.45'::double precision * LEAST((ts_rank_cd(ls.search_vector, '''robot'' | ''robotics'' | ''robotics'''::tsquery, 32) * '4'::double precision), '1'::double precision)) + '0.1'::double precision) + ((0.15 * CASE WHEN (ls.next_start_at IS NULL) THEN 0.3 ELSE exp(((- GREATEST((EXTRACT(epoch FROM (ls.next_start_at - '2026-12-06 15:05:55.376902+00'::timestamp with time zone)) / 86400.0), '0'::numeric)) / 30.0)) END))::double precision) + '0'::double precision) + ('0.08'::double precision * LEAST((ls.popularity / '100'::double precision), '1'::double precision))))::numeric, 6)) DESC, ls.listing_id DESC
         Sort Method: top-N heapsort  Memory: 35kB
-        Buffers: shared hit=3445
-        ->  Bitmap Heap Scan on listing_search ls  (cost=115.15..6199.76 rows=5048 width=291) (actual time=1.977..54.803 rows=4935.00 loops=1)
-              Recheck Cond: is_published
-              Filter: (is_primary AND ('robtics'::text <<% fuzzy_text) AND (tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid))
-              Rows Removed by Filter: 539
-              Heap Blocks: exact=3405
-              Buffers: shared hit=3445
-              ->  Bitmap Index Scan on ix_ls_fuzzy  (cost=0.00..113.89 rows=5586 width=0) (actual time=1.496..1.497 rows=5531.00 loops=1)
-                    Index Cond: (fuzzy_text %>> 'robtics'::text)
+        Buffers: shared hit=3410
+        ->  Bitmap Heap Scan on listing_search ls  (cost=75.91..6239.44 rows=4966 width=291) (actual time=1.607..41.861 rows=4935.00 loops=1)
+              Recheck Cond: ((tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid) AND (search_vector @@ '''robot'' | ''robotics'' | ''robotics'''::tsquery) AND is_published)
+              Filter: is_primary
+              Rows Removed by Filter: 522
+              Heap Blocks: exact=3381
+              Buffers: shared hit=3410
+              ->  Bitmap Index Scan on ix_ls_fts  (cost=0.00..74.67 rows=5491 width=0) (actual time=1.186..1.187 rows=5457.00 loops=1)
+                    Index Cond: ((tenant_id = '0196c3e8-0000-7000-8000-00000000e001'::uuid) AND (search_vector @@ '''robot'' | ''robotics'' | ''robotics'''::tsquery))
                     Index Searches: 1
-                    Buffers: shared hit=40
+                    Buffers: shared hit=29
 Planning:
-  Buffers: shared hit=3
-Planning Time: 1.877 ms
-Execution Time: 57.204 ms
+  Buffers: shared hit=2
+Planning Time: 0.322 ms
+Execution Time: 43.854 ms

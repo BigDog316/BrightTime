@@ -134,6 +134,61 @@ public sealed class KettleSeedDatabaseTests(DatabaseFixture database)
         List<string> expected = await SlugsAsync(s, spelt);
         expected.ShouldNotBeEmpty();
         (await SlugsAsync(s, misspelt)).ShouldBe(expected, ignoreOrder: true);
+
+        // The page says what was searched instead (D197); a word spelt right says nothing.
+        (await PageAsync(s, misspelt)).CorrectedText.ShouldBe(spelt);
+        (await PageAsync(s, spelt)).CorrectedText.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A listing's words are indexed in its own language, and Kettle searches in English. A
+    /// Spanish title matches nothing as English, so the finder tries every catalogue language
+    /// before correcting anything (D197): its own words find it with nothing said, and a typo in
+    /// them is corrected and found.
+    /// </summary>
+    [Theory]
+    [InlineData("Orquesta juvenil", null)]
+    [InlineData("orqesta juvenil", "orquesta juvenil")]
+    public async Task A_listing_is_found_by_its_own_languages_words(string text, string? corrected)
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        Seeded s = await SeedOnceAsync();
+
+        await using (NpgsqlConnection connection = await Sql.OpenAsync(s.ConnectionString, Ct))
+        {
+            (await Sql.ScalarAsync<long>(connection, null,
+                "select count(*) from opportunity.listing_search where search_vector @@ websearch_to_tsquery('platform.ts_en', @t)",
+                [("t", "Orquesta juvenil")])).ShouldBe(0, "as English, the Spanish title's words match nothing");
+        }
+
+        string[] orchestras = [.. s.Data.Listings.Where(l => l.Status == "published" && l.Title == "Orquesta juvenil").Select(l => l.Slug)];
+        orchestras.ShouldNotBeEmpty();
+        orchestras.ShouldBeSubsetOf(await SlugsAsync(s, text));
+        (await PageAsync(s, text)).CorrectedText.ShouldBe(corrected);
+    }
+
+    /// <summary>
+    /// The word list typo tolerance corrects against (D197) is exactly the published catalogue's
+    /// words: the finder reads it, so a draft's words must never be in it.
+    /// </summary>
+    [Fact]
+    public async Task The_word_list_holds_the_published_listings_words_and_no_others()
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        Seeded s = await SeedOnceAsync();
+
+        await using NpgsqlConnection connection = await Sql.OpenAsync(s.ConnectionString, Ct);
+        const string Live = """
+            select distinct w from opportunity.listing_search ls
+             cross join lateral opportunity.search_words(ls.fuzzy_text) w
+             where ls.tenant_id = @t and ls.is_published
+            """;
+        (await Sql.ScalarAsync<long>(connection, null,
+            $"select count(*) from opportunity.search_word s where s.tenant_id = @t and s.word not in ({Live})", [("t", KettleSeed.TenantId)]))
+            .ShouldBe(0, "no word only a draft has");
+        (await Sql.ScalarAsync<long>(connection, null,
+            $"select count(*) from ({Live}) l where l.w not in (select word from opportunity.search_word where tenant_id = @t)", [("t", KettleSeed.TenantId)]))
+            .ShouldBe(0, "every published listing's words");
     }
 
     /// <summary>
@@ -249,6 +304,13 @@ public sealed class KettleSeedDatabaseTests(DatabaseFixture database)
         AllFacets = facets,
         PageSize = new PageSize(24),
     };
+
+    /// <summary>The finder's first page for a text, through its own role.</summary>
+    private static async Task<FinderPage> PageAsync(Seeded s, string text)
+    {
+        await using NpgsqlDataSource source = NpgsqlDataSource.Create(TestHost.As(s.ConnectionString, TestHost.FinderLogin));
+        return await new SqlListingFinder(source, SystemClock.Instance).SearchAsync(Query(text, null), Ct);
+    }
 
     /// <summary>Every listing the finder finds for a text, through its own role; the seed keeps it within one page.</summary>
     private static async Task<List<string>> SlugsAsync(Seeded s, string text)

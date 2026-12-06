@@ -25,6 +25,15 @@ public sealed record SearchQuery
     /// <summary>The PostgreSQL text-search configuration for the locale, e.g. <c>platform.ts_en</c>.</summary>
     public string TextSearchConfig { get; init; } = SharedKernel.Primitives.Locale.TextSearchSimple;
 
+    /// <summary>
+    /// Match the words as each catalogue language reads them, not only as
+    /// <see cref="TextSearchConfig"/> does. A listing's words are indexed in its own language
+    /// (a Spanish listing's stems are Spanish), so in an English county a Spanish title matches
+    /// nothing as English. Set by the finder when the words find nothing in the county's
+    /// language (D197); callers leave it false.
+    /// </summary>
+    public bool TextInEveryLanguage { get; init; }
+
     public IReadOnlyList<string>? AllFacets { get; init; }
 
     public IReadOnlyList<string>? AnyFacets { get; init; }

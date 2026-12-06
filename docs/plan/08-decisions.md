@@ -9174,7 +9174,7 @@ reads them); `AddressSuggestionsWebTests` (the field, the empty list, the live c
 script on `/search`); `SearchPageTests` (no suggestions without a geocoder).
 The whole suite, 1908 tests, passed here.
 
-### D193 — Notification settings say what can't reach an account (**proposed**)
+### D193 — Notification settings say what can't reach an account (**accepted 2026-12-05**)
 
 D190 sends nothing by email to an account under 13, and nothing by email or push to one without
 account consent, whatever it has ticked; D191 left the settings saying nothing about it, in the

@@ -569,13 +569,15 @@ create table retention_policy (
   constraint ck_retention_action check (action in ('delete','anonymise','archive')),
   constraint ck_retention_data_class check (data_class in
     ('search_log','attendance','application','message','community_post','media',
-     'audit','learner_portfolio','field_observation','survey_response','notification_delivery','household'))
+     'audit','learner_portfolio','field_observation','survey_response','notification_delivery','household',
+     'daily_email_item'))
 );
 
 -- Q4's defaults (D176): every tenant starts with these, however it's made, and changes them as its
 -- own. A data class with no row is kept until the county sets a period: learner portfolios (the
 -- young person's own, deleted on request) and field observations (public-asset data) have none.
 -- A household nobody has used for its period has its owner's account deleted, after notice (D186).
+-- A notification that waited for a daily email that never went is forgotten after a week (D196).
 create or replace function platform.retention_defaults()
 returns table (data_class text, retain_days int, legal_basis text)
 language sql immutable set search_path = pg_catalog as $fn$
@@ -588,7 +590,8 @@ language sql immutable set search_path = pg_catalog as $fn$
          ('audit',                 2557, '7 years (Q4)'),
          ('survey_response',       1827, '5 years (Q4)'),
          ('notification_delivery',   90, 'Bounces and suppression: 90 days (D176)'),
-         ('household',             1096, '3 years without use, then 30 days'' notice (D186)')
+         ('household',             1096, '3 years without use, then 30 days'' notice (D186)'),
+         ('daily_email_item',         7, 'Waiting for a daily email that never went: 7 days (D196)')
 $fn$;
 
 create or replace function platform.seed_retention_policy()

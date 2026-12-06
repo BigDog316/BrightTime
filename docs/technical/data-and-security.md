@@ -166,6 +166,7 @@ with no referrer and kept out of search engines.
 For someone who chose one email a day (D195), each notification waits in `notify.digest_item` (its
 kind, title key, arguments and link) until that email goes, and is then deleted. It's in a copy of
 the person's data and is deleted with the account. The daily email's link turns off every kind.
+What no daily email took is deleted by the nightly sweep after a week (`daily_email_item`, D196).
 
 Lookups on an encrypted value use a keyed **blind index** (for example
 `identity.app_user.phone_blind_index`), and exact tokens such as a phone's push token a keyed
@@ -409,7 +410,7 @@ result: an honest caller should be told why.
   eligibility, score and note instead), and survey responses (D180: a survey's together, with
   their answers and barriers, once it's over), and media (D181: with its bytes, two years
   after nothing pointed at it), and the audit log (D182: a whole month, once past every
-  tenant's period). A household nobody has used for three years has its owner's account deleted
+  tenant's period), and notifications that waited a week for a daily email that never went (D196). A household nobody has used for three years has its owner's account deleted
   through D164's deletion, after 30 days' notice by email, unless someone in it signs in (D186).
   Deletion on request is built (D164), with the
   audit log kept and the person's id pseudonymised (Q5).

@@ -38,6 +38,13 @@ public sealed record NotificationAddress(string Email, string? Locale)
     public override string ToString() => $"NotificationAddress {{ Locale = {Locale} }}";
 }
 
+/// <summary>The address on an account and whether it's confirmed (D196).</summary>
+public sealed record EmailOnFile(string Email, bool Confirmed)
+{
+    /// <summary>The address is personal data: kept out of logs and test output.</summary>
+    public override string ToString() => $"EmailOnFile {{ Confirmed = {Confirmed} }}";
+}
+
 /// <summary>
 /// What other modules may ask Identity. Deliberately narrow: this is the whole
 /// surface, and every method on it is a question the authorisation layer needs
@@ -92,6 +99,12 @@ public interface IIdentityQueries
     /// ask of its capabilities.
     /// </summary>
     Task<NotificationAddress?> GetNotificationAddressAsync(UserId userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The address on a live adult or young person's account, confirmed or not (D196), for the
+    /// notification settings to say why email can't come; null when the account has none.
+    /// </summary>
+    Task<EmailOnFile?> GetEmailOnFileAsync(UserId userId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The live adult accounts whose address is one of <paramref name="emails"/> and has been

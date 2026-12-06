@@ -169,6 +169,8 @@ public static class JobsComposition
         BrightTime.Modules.Platform.Retention.RetentionJobs.AddRetentionJobs(services);
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Opportunities.Retention.SearchLogPruner>(services);
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Notifications.Retention.DeliveryPruner>(services);
+        // What waited for a daily email that never went, after a week (D196).
+        BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Notifications.Retention.DigestItemPruner>(services);
         // Posts a thread at a time and conversations whole, past their two years, unless reported (D177).
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Community.Retention.PostPruner>(services);
         BrightTime.Infrastructure.Retention.RetentionBatches.AddRetentionPruner<BrightTime.Modules.Community.Retention.MessagePruner>(services);

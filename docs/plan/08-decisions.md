@@ -9320,6 +9320,58 @@ and a `PUT` without it keeping it); `TextRemindersScreenTests` (the app's radios
 `UnsubscribePageTests` (a link for every kind).
 The whole suite, 1920 tests, passed here.
 
+### D196 — Notification email tidy-up (**proposed**)
+
+D193 and D195 left three gaps in notification email. Sam chose on 2026-12-06 to close them.
+
+**The settings say every reason email can't come.** D193's notice covered age and consent. The
+email jobs also send nothing to an account with no address, an address never confirmed, or an
+address on the suppression list, and the settings said nothing about those.
+`NotificationPreferences.HeldAsync` now asks, after consent and age, for the address on the account
+(`IIdentityQueries.GetEmailOnFileAsync`, confirmed or not). Then:
+- **No address:** `no_email`. "There's no email address on your account, so nothing comes by
+  email…"
+- **Not confirmed:** `email_unconfirmed`, with how to confirm it. "To confirm it, use “Forgot your
+  password?” on the sign-in page: choosing a new password from the link we email you confirms it."
+  Claiming an account from an invitation confirms it too, but a person can't start that
+  themselves; a password reset they can.
+- **On the suppression list:** `email_suppressed`. "Email to your address has been stopped… To have
+  it again, ask your county's BrightTime team." Only the county can take an address off the list
+  (D190).
+
+Each holds email only. The API's `held` carries them, and the website and the app show them as
+D193's are shown, with each email box pointing at the notice.
+
+**Switching back sends what's waiting.** Saving "As each one comes" after "Once a day" now books
+the daily email job (`notify.send_daily_email`) to run at once, with everything that waited until
+that moment, in one email. The morning's job then finds nothing and sends nothing. With nothing
+waiting, nothing is booked.
+
+**What a daily email never took is forgotten.** The daily email deletes what it takes (D195). What
+a job that died after its five tries, or one that never came, left behind is now its own retention
+class, `daily_email_item`, a week for every county (migration `0011-daily-email-retention`).
+`DigestItemPruner` deletes it in the nightly sweep (D176), in batches by `created_at`. A county can
+change the period as for any other class.
+
+**Known gaps.**
+- **No button to confirm an address.** The notice points at the password reset, which also
+  confirms it. A "send me a link" button would be a new token flow.
+- **The suppression notice can't say why** the county stopped mail (a bounce or a complaint):
+  SMTP reports neither, so the list is kept by hand.
+- **The prune reads `created_at` without an index of its own.** The table holds a day's
+  notifications at most, so the scan is small.
+- **The app's screen** still has no test that saves: screen tests render, they don't submit.
+- **The new words are machine-drafted** in five languages (Q13).
+
+Tests: `NotificationEmailTests` (the settings say nothing for a confirmed address, then
+`email_unconfirmed`, `no_email` and `email_suppressed` as the account changes);
+`NotificationSettingsPageTests` (the unconfirmed notice on the website, before the choices,
+pointing at "Forgot your password?"); `DailyEmailTests` (switching back sends what waited at
+once and the morning sends nothing; switching with nothing waiting books nothing; the pruner
+keeps a day-6 item and deletes a day-8 one); `RetentionApiTests` (every tenant starts with
+`daily_email_item` at 7 days).
+The whole suite, 1920 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

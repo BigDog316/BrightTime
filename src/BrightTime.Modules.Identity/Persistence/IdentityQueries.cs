@@ -110,6 +110,13 @@ public sealed class IdentityQueries(IdentityDbContext db, IClock clock) : IIdent
             .Select(u => new NotificationAddress(u.Email!, u.Locale))
             .FirstOrDefaultAsync(ct), cancellationToken);
 
+    public Task<EmailOnFile?> GetEmailOnFileAsync(UserId userId, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(ct => db.Users.AsNoTracking()
+            .Where(u => u.Id == userId.Value && (u.AccountKind == AccountKind.Adult || u.AccountKind == AccountKind.Youth)
+                        && u.Status == UserStatus.Active && u.DeletedAt == null && u.Email != null)
+            .Select(u => new EmailOnFile(u.Email!, u.EmailConfirmed))
+            .FirstOrDefaultAsync(ct), cancellationToken);
+
     public Task<IReadOnlyDictionary<string, Guid>> FindAdultsByConfirmedEmailAsync(IReadOnlyCollection<string> emails, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(emails);

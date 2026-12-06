@@ -111,6 +111,7 @@ public sealed class NotificationSettingsPageTests(ConsoleFixture db)
     {
         RequireDatabase();
         Guid youth = await YouthEnrolment.AccountAsync(db, "held-notify");
+        await db.ScalarAsync<int>("update identity.app_user set email_confirmed = true where id = @u; select 1;", ("u", youth));
         using Browser browser = db.NewBrowser();
         await browser.GetAsync("/dev/sign-in");
         (await browser.PostAsync("/dev/sign-in/as", null, ("userId", youth.ToString()))).StatusCode.ShouldBe(HttpStatusCode.Redirect);
@@ -134,5 +135,16 @@ public sealed class NotificationSettingsPageTests(ConsoleFixture db)
         Shown(browser.Html).ShouldContain("Nothing comes by email or to your phone until a parent or guardian has agreed to your account");
         browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "push")}\" type=\"checkbox\" value=\"yes\" checked aria-describedby=\"notifications-held\"");
         browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "in_app")}\" type=\"checkbox\" value=\"yes\" checked />");
+
+        // An address never confirmed: no email, and how to confirm it (D196).
+        await db.ScalarAsync<int>(
+            "update identity.youth_capability set has_account_consent = true where user_id = @u; update identity.app_user set email_confirmed = false where id = @u; select 1;",
+            ("u", youth));
+        await browser.GetAsync(Page);
+        string unconfirmed = Shown(browser.Html);
+        unconfirmed.ShouldContain("<p class=\"notice\" id=\"notifications-held\">Nothing comes by email until your email address is confirmed.");
+        unconfirmed.ShouldContain("“Forgot your password?”");
+        browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "email")}\" type=\"checkbox\" value=\"yes\" aria-describedby=\"notifications-held\"");
+        browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "push")}\" type=\"checkbox\" value=\"yes\" checked />");
     }
 }

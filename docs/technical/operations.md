@@ -170,7 +170,8 @@ loses nothing.
 **Retention** (Q4, D176). Each tenant's periods are rows in `platform.retention_policy`, one per
 kind of data, made with the tenant from Q4's defaults (`platform.retention_defaults()`): search log
 and deliveries 90 days, posts, messages and media 2 years, attendance, applications and idle
-households 3, surveys 5, the audit log 7. Portfolios and field observations have no row, so
+households 3, surveys 5, the audit log 7, and notifications that waited for a daily
+email that never went (`daily_email_item`, D196) a week. Portfolios and field observations have no row, so
 they're kept. Change a
 county's period in SQL:
 
@@ -186,7 +187,8 @@ conversations (whole, once their last message is past), and attendance (an enrol
 together, once its last meeting is past, with devices' sync batches by arrival), and
 applications (from their last change; an open one, or one whose enrolment is active, waits), and
 survey responses (a survey's together, once it's over and its newest is past), and media (with
-its bytes, once `unowned_since`, stamped the first night nothing points at it, is past). A thread or
+its bytes, once `unowned_since`, stamped the first night nothing points at it, is past), and
+what waited for a daily email (D196). A thread or
 conversation an open, triaged or escalated report is about waits until the report is closed
 (D177). A pruned enrolment leaves a row in `attendance.pruned_enrollment` with only how many
 records went, so the learner's portfolio keeps its hours (D178). An application a signed waiver
@@ -559,7 +561,10 @@ with channel `email`.
 Someone can choose to have them once a day instead (D195). Their notifications, except deadline
 and session reminders, wait in `notify.digest_item`, and job `notify.send_daily_email` sends one
 email at `Notifications:DigestAt` (7:00 unless set) in the county's zone, with template
-`email.digest` in `notify.delivery`. It counts once towards the 20.
+`email.digest` in `notify.delivery`. It counts once towards the 20. Switching back to "as each
+comes" books that job at once for what waited (D196). The settings tell a person when their
+address is on `notify.suppression_list` and to ask the county, so delete the row to start mail
+again.
 
 ## Badges
 

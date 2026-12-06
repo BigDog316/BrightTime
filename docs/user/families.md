@@ -106,11 +106,15 @@ website. Children under 13 don't get notification emails.
 **How often emails come.** Choose **Once a day, in the morning** to get one email each morning with
 everything since the last one, instead of an email for each. Session and deadline reminders still
 come when they're due. **Stop these emails** in the daily email stops every kind of notification
-email.
+email. Change back to **As each one comes**, and anything still waiting is sent straight away in
+one email.
 
 If something you tick can't reach you, the settings say so above the choices: an account for a
 child under 13 gets no emails, and an account whose parent or guardian hasn't agreed to it yet
-gets nothing by email or on a phone. Notifications still come to the inbox.
+gets nothing by email or on a phone. Notifications still come to the inbox. They also say when
+email can't come because there's no address on the account, or the address isn't confirmed, or
+the county has stopped mail to it. To confirm your address, use **Forgot your password?** on the
+sign-in page and choose a new password from the link we email you.
 
 ## Reminders by text
 

@@ -47,6 +47,15 @@ public sealed record ChannelsHeld(string Reason, IReadOnlyList<string> Channels)
     /// <summary>An account without account consent, or whose state isn't known: no email and no push (D31).</summary>
     public const string NeedsConsent = "needs_consent";
 
+    /// <summary>No address on the account, so nothing by email (D196).</summary>
+    public const string NoEmail = "no_email";
+
+    /// <summary>An address never confirmed: nothing by email until it is (D190, D196).</summary>
+    public const string EmailUnconfirmed = "email_unconfirmed";
+
+    /// <summary>An address on the suppression list: the county stopped mail to it (D190, D196).</summary>
+    public const string EmailSuppressed = "email_suppressed";
+
     public static ChannelsHeld? For(YouthCapabilities can)
     {
         ArgumentNullException.ThrowIfNull(can);
@@ -175,11 +184,35 @@ public sealed class PushDevices(NotificationsDbContext db, IFieldCipher cipher, 
 }
 
 /// <summary>Which kinds of notification arrive on which channels, and when to stay quiet.</summary>
-public sealed class NotificationPreferences(NotificationsDbContext db, ITenantContext tenant, IIdentityQueries identity, IClock clock)
+public sealed class NotificationPreferences(NotificationsDbContext db, ITenantContext tenant, IIdentityQueries identity, IBlindIndexer index, IClock clock)
 {
-    /// <summary>What the account can't be sent, whatever it ticks; null when every channel can reach it (D193).</summary>
-    public async Task<ChannelsHeld?> HeldAsync(UserId user, CancellationToken cancellationToken = default) =>
-        ChannelsHeld.For(await identity.GetCapabilitiesAsync(user, cancellationToken).ConfigureAwait(false));
+    /// <summary>
+    /// What the account can't be sent, whatever it ticks; null when every channel can reach it
+    /// (D193). Consent and age come first; then the address the email jobs need (D196): none, not
+    /// confirmed, or on the suppression list.
+    /// </summary>
+    public async Task<ChannelsHeld?> HeldAsync(UserId user, CancellationToken cancellationToken = default)
+    {
+        if (ChannelsHeld.For(await identity.GetCapabilitiesAsync(user, cancellationToken).ConfigureAwait(false)) is { } held)
+        {
+            return held;
+        }
+
+        EmailOnFile? email = await identity.GetEmailOnFileAsync(user, cancellationToken).ConfigureAwait(false);
+        if (email is null)
+        {
+            return new(ChannelsHeld.NoEmail, [NotificationChannels.Email]);
+        }
+
+        if (!email.Confirmed)
+        {
+            return new(ChannelsHeld.EmailUnconfirmed, [NotificationChannels.Email]);
+        }
+
+        byte[] hash = await index.ComputeAsync(tenant.TenantId, email.Email, cancellationToken).ConfigureAwait(false);
+        bool stopped = await db.InTransactionAsync(ct => db.Suppressions.AnyAsync(s => s.Channel == NotificationChannels.Email && s.AddressHash == hash, ct), cancellationToken).ConfigureAwait(false);
+        return stopped ? new(ChannelsHeld.EmailSuppressed, [NotificationChannels.Email]) : null;
+    }
 
     /// <summary>
     /// Every choice the person can make, with theirs applied over the defaults: everything on but
@@ -252,6 +285,20 @@ public sealed class NotificationPreferences(NotificationsDbContext db, ITenantCo
             else if (settings.DailyEmail == false && digest is not null)
             {
                 db.EmailDigests.Remove(digest);
+
+                // What waited for the morning goes now, in one email; what comes next comes as it comes (D196).
+                if (await db.DigestItems.AnyAsync(i => i.UserId == user.Value, ct).ConfigureAwait(false))
+                {
+                    DateTimeOffset now = clock.UtcNow;
+                    await db.EnqueueJobAsync(new JobRequest
+                    {
+                        JobType = DailyEmailJob.JobType,
+                        TenantId = tenant.TenantId,
+                        Payload = new DailyEmailJob.Payload(
+                            NotificationRequestedHandler.IdFor(tenant.TenantId.Value, $"daily-email\n{user.Value:N}\nnow\n{now.UtcTicks}"), user.Value, now),
+                        MaxAttempts = 5,
+                    }, ct).ConfigureAwait(false);
+                }
             }
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);

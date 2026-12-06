@@ -12,6 +12,7 @@ using BrightTime.Modules.Notifications;
 using BrightTime.Modules.Notifications.Contracts;
 using BrightTime.Modules.Notifications.Emails;
 using BrightTime.Modules.Notifications.Persistence;
+using BrightTime.Modules.Notifications.Retention;
 using BrightTime.Modules.Platform.Contracts.Messages;
 using BrightTime.Seed;
 using BrightTime.SharedKernel.Ids;
@@ -188,5 +189,60 @@ public sealed class DailyEmailTests(DatabaseFixture database)
         mail.Sent.Count.ShouldBe(1);
         (await CountAsync("select count(*) from notify.delivery where user_id = @u and channel = 'email'")).ShouldBe(1);
         (await CountAsync("select count(*) from notify.digest_item where user_id = @u")).ShouldBe(0);
+
+        // Back to "as each comes" (D196): what waited goes now, in one email, and the morning sends nothing.
+        await Sql.ExecAsync(db, null, "update notify.preference set is_enabled = true where user_id = @u and notification_kind = 'new_message' and channel = 'email'", [("u", user)]);
+        await NotifyAsync("new_message", "notify.message.new", new() { ["org"] = "Switched Back" }, "/messages/5");
+        (await CountAsync("select count(*) from notify.digest_item where user_id = @u")).ShouldBe(1);
+        await using (AsyncServiceScope scope = worker.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(new TenantId(tenant), TimeZoneInfo.Utc, Locale.English);
+            NotificationPreferences preferences = ActivatorUtilities.CreateInstance<NotificationPreferences>(scope.ServiceProvider);
+            NotificationSettings now = await preferences.GetAsync(new UserId(user), Ct);
+            now.DailyEmail.ShouldBe(true);
+            (await preferences.SetAsync(new UserId(user), now with { DailyEmail = false }, Ct)).Value.DailyEmail.ShouldBe(false);
+        }
+
+        (await CountAsync("select count(*) from notify.email_digest where user_id = @u")).ShouldBe(0);
+        (await CountAsync("select count(*) from platform.job where job_type = 'notify.send_daily_email' and state = 'ready' and run_after <= now()")).ShouldBe(1, "booked for now");
+        await Sql.ExecAsync(db, null, "update platform.job set queue = @q where job_type = 'notify.send_daily_email' and state = 'ready' and run_after <= now()", [("q", queue)]);
+        await TestHost.DrainAsync(worker, Ct);
+        mail.Sent.Count.ShouldBe(2);
+        mail.Sent.Last().TextBody.ShouldContain("Switched Back");
+        (await CountAsync("select count(*) from notify.digest_item where user_id = @u")).ShouldBe(0);
+        await Sql.ExecAsync(db, null, "update platform.job set queue = @q, run_after = now() where job_type = 'notify.send_daily_email' and state = 'ready'", [("q", queue)]);
+        await TestHost.DrainAsync(worker, Ct);
+        mail.Sent.Count.ShouldBe(2, "the morning's email has nothing left to send");
+
+        // Switching back with nothing waiting books nothing.
+        await using (AsyncServiceScope scope = worker.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(new TenantId(tenant), TimeZoneInfo.Utc, Locale.English);
+            NotificationPreferences preferences = ActivatorUtilities.CreateInstance<NotificationPreferences>(scope.ServiceProvider);
+            NotificationSettings now = await preferences.GetAsync(new UserId(user), Ct);
+            await preferences.SetAsync(new UserId(user), now with { DailyEmail = true }, Ct);
+            await preferences.SetAsync(new UserId(user), now with { DailyEmail = false }, Ct);
+        }
+
+        (await CountAsync("select count(*) from platform.job where job_type = 'notify.send_daily_email' and state = 'ready'")).ShouldBe(0);
+
+        // What a daily email never took is forgotten by the nightly sweep after the tenant's period (D196).
+        await Sql.ExecAsync(db, null,
+            """
+            insert into notify.digest_item (id, tenant_id, user_id, notification_kind, title_key, created_at)
+            values (gen_random_uuid(), @t, @u, 'new_message', 'notify.message.new', now() - interval '8 days'),
+                   (gen_random_uuid(), @t, @u, 'new_message', 'notify.message.new', now() - interval '6 days');
+            """, [("u", user), ("t", tenant)]);
+        (await Sql.ScalarAsync<int>(db, null, "select retain_days from platform.retention_policy where tenant_id = @t and data_class = 'daily_email_item'", [("t", tenant)]))
+            .ShouldBe(7);
+        await using (AsyncServiceScope scope = worker.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(new TenantId(tenant), TimeZoneInfo.Utc, Locale.English);
+            DigestItemPruner pruner = ActivatorUtilities.CreateInstance<DigestItemPruner>(scope.ServiceProvider);
+            pruner.DataClass.ShouldBe("daily_email_item");
+            (await pruner.PruneAsync(DateTimeOffset.UtcNow.AddDays(-7), Ct)).ShouldBe(1);
+        }
+
+        (await CountAsync("select count(*) from notify.digest_item where user_id = @u")).ShouldBe(1, "the one inside the week stays");
     }
 }

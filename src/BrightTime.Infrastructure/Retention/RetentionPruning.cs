@@ -30,6 +30,9 @@ public static class DataClass
 
     /// <summary>A household nobody has used for the period: its owner's account is deleted, after notice (D186).</summary>
     public const string Household = "household";
+
+    /// <summary>Notifications waiting for someone's daily email, kept only if that email never went (D196).</summary>
+    public const string DailyEmailItem = "daily_email_item";
 }
 
 /// <summary>

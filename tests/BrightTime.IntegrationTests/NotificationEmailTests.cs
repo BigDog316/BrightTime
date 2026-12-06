@@ -10,6 +10,7 @@ using BrightTime.Modules.Identity.Consent;
 using BrightTime.Modules.Identity.Contracts;
 using BrightTime.Modules.Identity.Persistence;
 using BrightTime.Modules.Notifications;
+using BrightTime.Modules.Notifications.Contracts;
 using BrightTime.Modules.Notifications.Emails;
 using BrightTime.Modules.Notifications.Persistence;
 using BrightTime.Modules.Platform.Contracts.Messages;
@@ -111,10 +112,21 @@ public sealed class NotificationEmailTests(DatabaseFixture database)
                 [("q", queue)]);
         }
 
+        // What the settings say can't come, and why (D193, D196).
+        async Task<string?> HeldAsync()
+        {
+            await using AsyncServiceScope scope = worker.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(new TenantId(tenant), TimeZoneInfo.Utc, Locale.English);
+            ChannelsHeld? held = await ActivatorUtilities.CreateInstance<NotificationPreferences>(scope.ServiceProvider).HeldAsync(new UserId(user), Ct);
+            held?.Channels.ShouldBe([NotificationChannels.Email]);
+            return held?.Reason;
+        }
+
         async Task<string> LastDeliveryAsync() => await Sql.ScalarAsync<string>(db, null,
             "select state || ' ' || coalesce(error_code, '-') from notify.delivery where user_id = @u and channel = 'email' order by queued_at desc, id desc limit 1", [("u", user)]);
 
         // Nobody has chosen email: nothing is booked.
+        (await HeldAsync()).ShouldBeNull("a confirmed address, not stopped");
         (await NotifyAsync()).ShouldBe(0);
 
         // Chosen for session reminders: emailed once, in the account's language, as the push says it.
@@ -161,15 +173,22 @@ public sealed class NotificationEmailTests(DatabaseFixture database)
         await Sql.ExecAsync(db, null,
             "update notify.preference set is_enabled = true where user_id = @u and channel = 'email'; update identity.app_user set email_confirmed = false where id = @u",
             [("u", user)]);
+        (await HeldAsync()).ShouldBe(ChannelsHeld.EmailUnconfirmed, "the settings say why");
         (await NotifyAsync()).ShouldBe(1);
         await TestHost.DrainAsync(worker, Ct);
         mail.Sent.Count.ShouldBe(1);
         (await Sql.ScalarAsync<long>(db, null, "select count(*) from notify.delivery where user_id = @u and channel = 'email'", [("u", user)])).ShouldBe(1);
         await Sql.ExecAsync(db, null, "update identity.app_user set email_confirmed = true where id = @u", [("u", user)]);
 
+        // No address at all: said too.
+        await Sql.ExecAsync(db, null, "update identity.app_user set email = null, normalized_email = null where id = @u", [("u", user)]);
+        (await HeldAsync()).ShouldBe(ChannelsHeld.NoEmail);
+        await Sql.ExecAsync(db, null, "update identity.app_user set email = @e, normalized_email = upper(@e) where id = @u", [("u", user), ("e", email)]);
+
         // On the suppression list: kept as suppressed, not sent.
         await Sql.ExecAsync(db, null, "insert into notify.suppression_list (tenant_id, channel, address_hash, reason) values (@t, 'email', @h, 'hard_bounce')",
             [("t", tenant), ("h", addressHash)]);
+        (await HeldAsync()).ShouldBe(ChannelsHeld.EmailSuppressed, "the settings say the county stopped it");
         (await NotifyAsync()).ShouldBe(1);
         await TestHost.DrainAsync(worker, Ct);
         mail.Sent.Count.ShouldBe(1);

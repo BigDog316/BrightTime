@@ -9256,7 +9256,7 @@ nothing is suggested); `SuggestionListTests`; `AddressSuggestionsWebTests` (a li
 combobox until the script runs).
 The whole suite, 1918 tests, passed here.
 
-### D195 — One notification email a day (**proposed**)
+### D195 — One notification email a day (**accepted 2026-12-06**)
 
 D190 sends a notification email for each notification as it comes, up to 20 a day. A family with
 two children in three programs could get a dozen. Sam chose on 2026-12-06 to let a person have

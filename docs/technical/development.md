@@ -74,11 +74,15 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
   - `Render<TScreen>()`, and wait for what the screen loads (`WaitForAssertion`);
   - fire events with bUnit's async helpers (`ChangeAsync`, `InputAsync`, `KeyDownAsync`,
     `ClickAsync`, `SubmitAsync`): the analysers refuse the blocking ones;
-  - read what was sent with `api.SentTo(method, path)`, whose `Body` was read as it arrived.
+  - read what was sent with `api.SentTo(method, path)`, whose `Body` was read as it arrived, and
+    where the screen went with `Address`;
+  - find a button by its words with `Button(screen, "Save")`; a screen for someone signed out
+    starts with `StartAsync(api, signIn: false)`; a platform service (passkeys, location) is a
+    stand-in registered before `StartAsync`, since the app's own registrations only fill gaps.
   bUnit is pinned at 2.11.3, the newest that takes ASP.NET Core 10.0.12; 2.12 and later need
   10.0.13.
 
-The full suite is 1936 tests (at D198), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1981 tests (at D199), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 
 **Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
 native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a

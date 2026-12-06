@@ -17,14 +17,14 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class ApplyScreenTests
 {
-    private const string Ada = "a0a00000-0000-0000-0000-0000000000a1";
-    private const string ListingId = "1a1a0000-0000-0000-0000-0000000001a1";
-    private const string ApplicationId = "a9a90000-0000-0000-0000-0000000009a9";
-    private const string WaiverId = "3a3a0000-0000-0000-0000-0000000003a3";
+    internal const string Ada = "a0a00000-0000-0000-0000-0000000000a1";
+    internal const string ListingId = "1a1a0000-0000-0000-0000-0000000001a1";
+    internal const string ApplicationId = "a9a90000-0000-0000-0000-0000000009a9";
+    internal const string WaiverId = "3a3a0000-0000-0000-0000-0000000003a3";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static string ListingJson(string mode) => $$"""
+    internal static string ListingJson(string mode) => $$"""
         {"id":"{{ListingId}}","slug":"rowing-camp","kind":"program","title":"Rowing Camp","summary":"Learn to row.","description":null,
          "contentLanguage":"en","descriptionLanguage":"en","isMachineTranslated":false,
          "organisation":{"id":"0a0a0000-0000-0000-0000-00000000000a","slug":"kettle-rowing","name":"Kettle Rowing"},
@@ -34,12 +34,12 @@ public sealed class ApplyScreenTests
          "places":[],"upcoming":[],"deadlines":[]}
         """;
 
-    private const string Rules = """
+    internal const string Rules = """
         [{"id":"7a7a0000-0000-0000-0000-0000000007a1","kind":"age_at_start","config":{"min":8,"max":14},"isHard":true},
          {"id":"7a7a0000-0000-0000-0000-0000000007a2","kind":"grade_range","config":{"min":3,"max":8},"isHard":false}]
         """;
 
-    private const string Household = $$"""
+    internal const string Household = $$"""
         {"id":"f0f00000-0000-0000-0000-0000000000f0","householdSize":3,"primaryLanguage":"en","needsInterpreter":false,
          "members":[
            {"id":"{{Ada}}","role":"youth","firstName":"Adaeze","lastName":"Okoro","preferredName":"Ada","dateOfBirth":"2014-03-04","grade":6,
@@ -49,14 +49,14 @@ public sealed class ApplyScreenTests
          "contacts":[]}
         """;
 
-    private static string Application(string status, string eligibility = """{"isEligible":true,"rules":[]}""", string answers = "{}") => $$"""
+    internal static string Application(string status, string eligibility = """{"isEligible":true,"rules":[]}""", string answers = "{}") => $$"""
         {"id":"{{ApplicationId}}","listingId":"{{ListingId}}","listingTitle":"Rowing Camp","organisationId":"0a0a0000-0000-0000-0000-00000000000a",
          "memberId":"{{Ada}}","memberFirstName":"Adaeze","status":"{{status}}","formId":"f1f10000-0000-0000-0000-000000000f1f",
          "answers":{{answers}},"eligibility":{{eligibility}},"startedAt":"2026-10-28T12:00:00Z",
          "submittedAt":{{(status == "draft" ? "null" : "\"2026-10-28T13:00:00Z\"")}},"withdrawnAt":null}
         """;
 
-    private const string Form = """
+    internal const string Form = """
         {"formId":"f1f10000-0000-0000-0000-000000000f1f","version":1,"hash":"ab12",
          "questions":[
            {"key":"school_name","kind":"short_text","label":"School","help":null,"required":true,"sensitive":false,"choices":null,"maxLength":null,"min":null,"max":null},
@@ -66,7 +66,7 @@ public sealed class ApplyScreenTests
            {"key":"photo_release","kind":"consent","label":"Photos are fine.","help":null,"required":true,"sensitive":false,"choices":null,"maxLength":null,"min":null,"max":null}]}
         """;
 
-    private const string Waivers = $$"""
+    internal const string Waivers = $$"""
         [{"waiverId":"{{WaiverId}}","title":"Water safety","version":2,"bodyMarkdown":"Rowers wear life jackets.\n\nCoaches watch from a boat.",
           "hash":"c0ffee","isRequired":true,"signedAt":null}]
         """;
@@ -93,14 +93,14 @@ public sealed class ApplyScreenTests
         .Json(HttpMethod.Get, $"applications/{ApplicationId}/fees", Fees)
         .Json(HttpMethod.Get, $"applications/{ApplicationId}/payments", payments);
 
-    private static FakeApi SignedIn(string kind = "adult") => new FakeApi()
+    internal static FakeApi SignedIn(string kind = "adult") => new FakeApi()
         .Json(HttpMethod.Get, "public/tenant", FakeApi.Tenant)
         .Json(HttpMethod.Post, "auth/token", FakeApi.Tokens)
         .Json(HttpMethod.Get, "me", FakeApi.Me(kind))
         .Json(HttpMethod.Get, "me/capabilities", FakeApi.Capabilities)
         .Json(HttpMethod.Get, "me/saved-items", "[]");
 
-    private static FakeApi Draft(string eligibility = """{"isEligible":null,"rules":[{"ruleId":null,"kind":"grade_range","isHard":true,"met":null}]}""") => SignedIn()
+    internal static FakeApi Draft(string eligibility = """{"isEligible":null,"rules":[{"ruleId":null,"kind":"grade_range","isHard":true,"met":null}]}""") => SignedIn()
         .Json(HttpMethod.Get, $"applications/{ApplicationId}", Application("draft", eligibility, """{"school_name":"PS 12","tshirt":"large"}"""))
         .Json(HttpMethod.Get, $"applications/{ApplicationId}/form", Form)
         .Json(HttpMethod.Get, $"applications/{ApplicationId}/waivers", Waivers);

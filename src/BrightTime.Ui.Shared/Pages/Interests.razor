@@ -29,6 +29,7 @@ else
                     <label class="check"><input type="checkbox" checked="@_chosen.Contains(term.Code)" @onchange="e => Toggle(term.Code, e)" /> @term.Name</label>
                 }
             </fieldset>
+            <ProblemNotice Problem="_saveProblem" />
             <div class="actions">
                 <button type="submit" class="primary" disabled="@_busy">@T["app.save"]</button>
             </div>
@@ -42,6 +43,7 @@ else
     private IReadOnlyList<Term>? _terms;
     private readonly HashSet<string> _chosen = new(StringComparer.Ordinal);
     private ApiProblem? _problem;
+    private ApiProblem? _saveProblem;
     private bool _busy;
 
     protected override Task OnInitializedAsync() => Session.IsSignedIn ? LoadAsync() : Task.CompletedTask;
@@ -62,6 +64,7 @@ else
     private async Task SaveAsync()
     {
         _busy = true;
+        _saveProblem = null;
         ApiResult saved = await Api.SetInterestsAsync(_chosen.Select(c => (c, Weight)));
         _busy = false;
         if (saved.IsSuccess)
@@ -70,7 +73,8 @@ else
         }
         else
         {
-            _problem = saved.Problem;
+            // Said beside the save, which can be pressed again: a reload would drop what was ticked.
+            _saveProblem = saved.Problem;
         }
     }
 

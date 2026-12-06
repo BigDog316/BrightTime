@@ -2,6 +2,7 @@ using System.Net;
 using BrightTime.Ui.Shared.Api;
 using BrightTime.Ui.Shared.State;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BrightTime.Ui.Shared.Tests;
@@ -37,12 +38,33 @@ public abstract class ScreenPressTests : BunitContext
         .Json(HttpMethod.Get, "me", FakeApi.Me(kind))
         .Json(HttpMethod.Get, "me/capabilities", FakeApi.Capabilities);
 
-    /// <summary>The app's services over the stand-in, started and signed in, before anything renders.</summary>
-    internal async Task StartAsync(FakeApi api)
+    /// <summary>The app's services over the stand-in, started and (unless not) signed in, before anything renders.</summary>
+    internal async Task StartAsync(FakeApi api, bool signIn = true)
     {
         api.AddTo(Services);
         await Services.GetRequiredService<AppState>().StartAsync(Ct);
-        (await Services.GetRequiredService<AppSession>().SignInAsync("parent@example.net", "pw", Ct)).ShouldBeNull();
+        if (signIn)
+        {
+            (await Services.GetRequiredService<AppSession>().SignInAsync("parent@example.net", "pw", Ct)).ShouldBeNull();
+        }
+    }
+
+    /// <summary>Where the screen has sent the app, relative to its base.</summary>
+    protected string Address
+    {
+        get
+        {
+            NavigationManager navigation = Services.GetRequiredService<NavigationManager>();
+            return "/" + navigation.ToBaseRelativePath(navigation.Uri);
+        }
+    }
+
+    /// <summary>The one button that says this.</summary>
+    protected static AngleSharp.Dom.IElement Button<TComponent>(IRenderedComponent<TComponent> screen, string says)
+        where TComponent : IComponent
+    {
+        ArgumentNullException.ThrowIfNull(screen);
+        return screen.FindAll("button").Where(b => string.Equals(b.TextContent.Trim(), says, StringComparison.Ordinal)).ShouldHaveSingleItem();
     }
 
     /// <summary>The screen's text as a reader sees it: entities decoded, the isolates around values dropped.</summary>

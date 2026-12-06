@@ -8,7 +8,7 @@ server work: D30 to D41; M3 from D42).
 
 ## State
 
-**Where things stand (2026-12-06, through D198).** M1 to M7 are built.
+**Where things stand (2026-12-06, through D199).** M1 to M7 are built.
 - **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
 - **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
 - **M8 is under way:**
@@ -55,11 +55,12 @@ server work: D30 to D41; M3 from D42).
     on switching back, and a week's retention for what waited (D196), and a misspelt search
     corrected against the catalogue's own words, then searched by them (D197), and the app's
     screens pressed in tests with bUnit, which found quiet hours set in the app weren't saved
-    (D198);
+    (D198), and every other screen with a form pressed for a save and a refusal, which found the
+    place screen wiping the search distance and two refused saves offering a reload (D199);
   - left: counsel's review of the notice, rights and terms, the manual accessibility audit and
     screen-reader pass (`docs/accessibility/audit.md`), the store checklists, and the vendor pen
     test (plan/09).
-- **The full suite** is 1936 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 1981 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -836,6 +837,11 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   reminders, the address combobox and the corrected-search notice are typed into and pressed.
   The first test found the quiet-hours fields' `@bind` read only `HH:mm:ss`, so a window typed in
   was saved as none; they now read `HH:mm` too.
+- **Every form in the app pressed** (D199): `AccountPressTests`, `HouseholdPressTests`,
+  `LearningPressTests` and `ApplicationPressTests` press the 18 screens with a form D198 left, for
+  a save and a refusal. `ScreenPressTests` gained `StartAsync(api, signIn: false)`, `Address` and
+  `Button(screen, words)`. Fixes: `HomeArea` sends back the distance it loaded and says a refused
+  save beside it, as `Interests` now does; `Register` keeps the email trimmed.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -1079,6 +1085,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D198 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D162 on 2026-12-02, D163 to D172 on 2026-12-03, D173 to D187 on 2026-12-04, D188 to D194 on 2026-12-05, D195 to D198 on 2026-12-06).
+D199 (every form in the app pressed in tests, and what they found) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

@@ -17,13 +17,13 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class HouseholdScreenTests
 {
-    private const string Me = "0b3c8f5e-0000-0000-0000-000000000001";
-    private const string Ada = "a0a00000-0000-0000-0000-0000000000a1";
-    private const string Kofi = "a0a00000-0000-0000-0000-0000000000a2";
+    internal const string Me = "0b3c8f5e-0000-0000-0000-000000000001";
+    internal const string Ada = "a0a00000-0000-0000-0000-0000000000a1";
+    internal const string Kofi = "a0a00000-0000-0000-0000-0000000000a2";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const string Household = $$"""
+    internal const string Household = $$"""
         {"id":"f0f00000-0000-0000-0000-0000000000f0","householdSize":3,"primaryLanguage":"es","needsInterpreter":true,
          "members":[
            {"id":"{{Ada}}","role":"youth","firstName":"Adaeze","lastName":"Okoro","preferredName":"Ada","dateOfBirth":"2011-03-04","grade":9,

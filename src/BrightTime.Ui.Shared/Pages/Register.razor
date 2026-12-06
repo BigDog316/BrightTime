@@ -132,7 +132,9 @@
     {
         _busy = true;
         _problem = null;
-        ApiResult registered = await Api.RegisterAsync(_email.Trim(), Words.BirthMonth(_year, _month));
+        // Trimmed where it's kept too: the check-email notice repeats it.
+        _email = _email.Trim();
+        ApiResult registered = await Api.RegisterAsync(_email, Words.BirthMonth(_year, _month));
         _busy = false;
         if (registered.IsSuccess)
         {

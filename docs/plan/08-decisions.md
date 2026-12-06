@@ -9529,6 +9529,64 @@ no other app screen binds a time.
 Tests: `NotificationSettingsPressTests` (3), `TextRemindersPressTests` (3), `SearchPressTests` (3).
 The whole suite, 1936 tests, passed here.
 
+### D199 — Every form in the app pressed in tests, and what they found (**proposed**)
+
+D198 pressed three of the app's screens and recorded the rest as a gap. Sam chose on 2026-12-06
+to press the other 18 screens with a form, each for a save and a refusal, and to fix in this slice
+whatever the tests found.
+
+**What each test holds.** For every screen:
+- what is filled in, chosen or ticked is exactly what the save sends (`SentTo`), trimmed where the
+  screen trims, and empty fields sent as none;
+- the screen then shows what came back: a notice, the list reloaded, or the next page
+  (`ScreenPressTests.Address`, where bUnit's navigation manager now is);
+- a refusal from the server is said on the screen, in the catalogue's words for its code, and
+  what was typed or chosen stays, with the save able to be pressed again.
+
+**The screens.**
+- **Account:** signing in, and back to the page that asked (only a path inside the app); a wrong
+  password said beside the email; a password link asked for; making an account from the birth
+  month and the email, under 13 on the screen sending nothing, and the server's under-13 answer
+  still winning; a passkey added with its name (a stand-in for the phone's passkeys), a
+  cancelled one sending nothing, and an older sign-in asked to sign in again.
+- **Household and child:** the household's details; the first person added saving the household
+  first; a young person's details, support needs and account each saved; a contact; removing
+  either asking first; a child added from a name, birth month and relationship; consent given
+  against the words shown (their hash sent); the profile handed over to the email typed; where
+  the feed searches from, chosen from the phone's position (a stand-in).
+- **Learning and portfolio:** interests; a skill added, its level changed and removed; a goal new
+  and changed (sent whole, where it stands kept); a project and its activity; a picture refused
+  as the wrong type before anything is sent, then sent with what it shows; the portfolio's
+  settings and its link name; a playlist started, refused for a missing badge, a reflection and
+  a quiz's answers.
+- **Applying:** the young person chosen, a refused start, and one already started opening with
+  the same idempotency key sent each time; answers saved; Send asking for a missing answer, then
+  an unsigned waiver, before anything goes; a waiver signed by name; what is shared and until the
+  end of the day chosen; a refused send said beside it; a draft deleted; an offered place taken.
+
+**Four bugs the tests found, fixed.**
+- **The place screen wiped the search distance.** Its save sent no distance, and the route sets
+  both the neighbourhood and the distance, so saving a neighbourhood cleared a distance set
+  before. The screen now sends back the distance it loaded. No screen sets a distance yet, so
+  only one set through the API was at risk.
+- **The place screen's refused save offered a reload.** It was said in the page's load notice,
+  whose "Try again" reloads and puts back the neighbourhood saved before. It's now said beside
+  the save, with no reload.
+- **The interests screen, the same.** A refused save was said with a "Try again" that reloads.
+  It's now beside the save.
+- **Making an account repeated the email untrimmed.** "Check your email at  teen@example.net ."
+  kept the spaces typed around the address. The screen now keeps it trimmed, as it sends it.
+
+**Known gaps.**
+- **Screens that act by buttons alone** (a survey's answers, your data, messages, the check-in
+  roster, saved items, and others) still have render-only tests. Every screen with a form is
+  now pressed.
+- **bUnit is not a WebView**, as D198 said: nothing here lays out, focuses or reads aloud.
+
+Tests: `AccountPressTests` (10), `HouseholdPressTests` (13), `LearningPressTests` (15),
+`ApplicationPressTests` (7). The fixtures of the render tests they share are now `internal`.
+The whole suite, 1981 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

@@ -19,24 +19,24 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class PlaylistScreenTests
 {
-    private const string River = "b1b10000-0000-0000-0000-000000000001";
-    private const string Birds = "b1b10000-0000-0000-0000-000000000002";
-    private const string Maps = "b1b10000-0000-0000-0000-000000000003";
-    private const string Think = "57e90000-0000-0000-0000-000000000001";
-    private const string Ranger = "57e90000-0000-0000-0000-000000000002";
-    private const string Attend = "57e90000-0000-0000-0000-000000000003";
-    private const string ReadUp = "57e90000-0000-0000-0000-000000000004";
+    internal const string River = "b1b10000-0000-0000-0000-000000000001";
+    internal const string Birds = "b1b10000-0000-0000-0000-000000000002";
+    internal const string Maps = "b1b10000-0000-0000-0000-000000000003";
+    internal const string Think = "57e90000-0000-0000-0000-000000000001";
+    internal const string Ranger = "57e90000-0000-0000-0000-000000000002";
+    internal const string Attend = "57e90000-0000-0000-0000-000000000003";
+    internal const string ReadUp = "57e90000-0000-0000-0000-000000000004";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static string Step(string id, int order, string kind, string title, bool required = true, bool review = false, string extra = "") => $$"""
+    internal static string Step(string id, int order, string kind, string title, bool required = true, bool review = false, string extra = "") => $$"""
         {"id":"{{id}}","order":{{order}},"kind":"{{kind}}","title":"{{title}}","instructions":{{(order == 1 ? "\"Write what you expect to find.\"" : "null")}},
          "listingId":{{(kind == "attend_listing" ? "\"1d1d0000-0000-0000-0000-000000000001\"" : "null")}},
          "externalUrl":{{(kind == "external_activity" ? "\"https://rivers.example.org/guide\"" : "null")}},"expectedMinutes":{{(order == 1 ? "30" : "null")}},
          "isRequired":{{(required ? "true" : "false")}},"requiresReview":{{(review ? "true" : "false")}}{{extra}}}
         """;
 
-    private static readonly string[] RiverSteps =
+    internal static readonly string[] RiverSteps =
     [
         Step(Think, 1, "reflection", "What lives in a river?"),
         Step(Ranger, 2, "mentor_checkin", "Check in with a ranger", review: true),
@@ -44,7 +44,7 @@ public sealed class PlaylistScreenTests
         Step(ReadUp, 4, "external_activity", "Read the river guide"),
     ];
 
-    private static string Mine(string state2 = "needs_rework", bool finished = false) => $$"""
+    internal static string Mine(string state2 = "needs_rework", bool finished = false) => $$"""
         [{"playlistId":"{{River}}","slug":"river-walk","title":"Watershed Explorer","organisation":"Kettle Parks","isOrdered":true,
           "startedAt":"2026-10-01T12:00:00Z","completedAt":null,"awardedAssertionId":null,"description":"Three steps\nalong the river.","completionBadge":"Watershed Explorer",
           "steps":[
@@ -59,12 +59,12 @@ public sealed class PlaylistScreenTests
                     "reflection":"Twelve sparrows and a heron.","reviewNote":null,"completedAt":"2026-09-20T12:00:00Z"}]}]
         """;
 
-    private static string Public(string id, string slug, string title, string steps) => $$"""
+    internal static string Public(string id, string slug, string title, string steps) => $$"""
         {"id":"{{id}}","slug":"{{slug}}","title":"{{title}}","description":"Make a map of the creek.","organisation":"Kettle Library","isOrdered":false,
          "ageMin":13,"ageMax":19,"estimatedHours":6.5,"completionBadge":"Mapper","completionBadgeClassId":null,"requiresBadge":"Bird Counter","steps":[{{steps}}]}
         """;
 
-    private static readonly string MapsPlaylist = Public(Maps, "map-makers", "Map Makers", string.Join(",", RiverSteps[2], RiverSteps[3]));
+    internal static readonly string MapsPlaylist = Public(Maps, "map-makers", "Map Makers", string.Join(",", RiverSteps[2], RiverSteps[3]));
 
     private static readonly string Published = "[" + Public(River, "river-walk", "Watershed Explorer", RiverSteps[0]) + "," + MapsPlaylist + "]";
 
@@ -217,12 +217,12 @@ public sealed class PlaylistScreenTests
         (await RenderAsync<Account>(adult)).ShouldNotContain("href=\"playlists\"");
     }
 
-    private const string Quiz = "57e90000-0000-0000-0000-000000000010";
-    private const string Upload = "57e90000-0000-0000-0000-000000000011";
-    private const string Basket = "e0000000-0000-0000-0000-000000000021";
+    internal const string Quiz = "57e90000-0000-0000-0000-000000000010";
+    internal const string Upload = "57e90000-0000-0000-0000-000000000011";
+    internal const string Basket = "e0000000-0000-0000-0000-000000000021";
 
     /// <summary>A playlist whose only step is pictures of their work (D104), not yet done.</summary>
-    private const string UploadPlaylist = $$"""
+    internal const string UploadPlaylist = $$"""
         [{"playlistId":"{{River}}","slug":"river-walk","title":"Watershed Explorer","organisation":"Kettle Parks","isOrdered":false,
           "startedAt":"2026-10-01T12:00:00Z","completedAt":null,"awardedAssertionId":null,
           "steps":[{"step":{"id":"{{Upload}}","order":1,"kind":"upload_artifact","title":"Show what you made","instructions":null,"listingId":null,"externalUrl":null,
@@ -231,7 +231,7 @@ public sealed class PlaylistScreenTests
         """;
 
     /// <summary>Two projects: one with a picture, one with words alone.</summary>
-    private const string MyProjects = $$"""
+    internal const string MyProjects = $$"""
         [{"id":"{{Basket}}","title":"A woven basket","description":null,"listingId":null,"activity":null,"organisation":null,"status":"draft","visibility":"private",
           "reviewNote":null,"approvedAt":null,"updatedAt":"2026-10-03T12:00:00Z","pictures":[{"mediaId":"ed000000-0000-0000-0000-000000000002","alt":"A basket","caption":null}]},
          {"id":"e0000000-0000-0000-0000-000000000022","title":"Words only","description":"No pictures.","listingId":null,"activity":null,"organisation":null,"status":"draft",
@@ -270,7 +270,7 @@ public sealed class PlaylistScreenTests
     }
 
     /// <summary>A playlist whose only step is a quiz (D92), tried once and short of its pass mark.</summary>
-    private const string QuizPlaylist = $$"""
+    internal const string QuizPlaylist = $$"""
         [{"playlistId":"{{River}}","slug":"river-walk","title":"Watershed Explorer","organisation":"Kettle Parks","isOrdered":false,
           "startedAt":"2026-10-01T12:00:00Z","completedAt":null,"awardedAssertionId":null,
           "steps":[{"step":{"id":"{{Quiz}}","order":1,"kind":"quiz","title":"River quiz","instructions":null,"listingId":null,"externalUrl":null,

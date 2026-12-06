@@ -18,50 +18,50 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class LearnerRecordScreenTests
 {
-    private const string Walk = "9a9a0000-0000-0000-0000-000000000001";
-    private const string Done = "9a9a0000-0000-0000-0000-000000000002";
-    private const string Teamwork = "5c5c0000-0000-0000-0000-000000000001";
-    private const string Fieldwork = "5c5c0000-0000-0000-0000-000000000002";
-    private const string Maps = "5c5c0000-0000-0000-0000-000000000003";
-    private const string Rivers = "5c5c0000-0000-0000-0000-000000000004";
-    private const string Rowing = "1d1d0000-0000-0000-0000-000000000001";
+    internal const string Walk = "9a9a0000-0000-0000-0000-000000000001";
+    internal const string Done = "9a9a0000-0000-0000-0000-000000000002";
+    internal const string Teamwork = "5c5c0000-0000-0000-0000-000000000001";
+    internal const string Fieldwork = "5c5c0000-0000-0000-0000-000000000002";
+    internal const string Maps = "5c5c0000-0000-0000-0000-000000000003";
+    internal const string Rivers = "5c5c0000-0000-0000-0000-000000000004";
+    internal const string Rowing = "1d1d0000-0000-0000-0000-000000000001";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const string Terms = $$"""
+    internal const string Terms = $$"""
         [{"id":"{{Teamwork}}","vocabulary":"skill","name":"Teamwork","parentId":null},
          {"id":"{{Fieldwork}}","vocabulary":"skill","name":"Field research","parentId":null},
          {"id":"{{Maps}}","vocabulary":"skill","name":"Map reading","parentId":null},
          {"id":"{{Rivers}}","vocabulary":"interest","name":"Rivers","parentId":null}]
         """;
 
-    private const string GoalList = $$"""
+    internal const string GoalList = $$"""
         [{"id":"{{Walk}}","title":"Lead a river walk","detail":"For the younger group","targetTermId":"{{Rivers}}","target":"Rivers",
           "targetDate":"2027-06-01","status":"active","createdAt":"2026-10-01T12:00:00Z","achievedAt":null},
          {"id":"{{Done}}","title":"Swim a length","detail":null,"targetTermId":null,"target":null,
           "targetDate":null,"status":"achieved","createdAt":"2026-09-01T12:00:00Z","achievedAt":"2026-10-20T12:00:00Z"}]
         """;
 
-    private const string SkillList = """
+    internal const string SkillList = """
         [{"id":"aa000000-0000-0000-0000-000000000001","termId":"5c5c0000-0000-0000-0000-000000000002","name":"Field research","level":3,"endorsed":true,
           "endorsedBy":"Kettle Rowing Club","assertedAt":"2026-10-02T12:00:00Z"},
          {"id":"aa000000-0000-0000-0000-000000000002","termId":"5c5c0000-0000-0000-0000-000000000001","name":"Teamwork","level":2,"endorsed":false,
           "endorsedBy":null,"assertedAt":"2026-10-01T12:00:00Z"}]
         """;
 
-    private static string Project(string id, string title, string status, string visibility = "private", string? listing = Rowing, string? note = null) => $$"""
+    internal static string Project(string id, string title, string status, string visibility = "private", string? listing = Rowing, string? note = null) => $$"""
         {"id":"{{id}}","title":"{{title}}","description":"Line one\nLine two","listingId":{{(listing is null ? "null" : $"\"{listing}\"")}},
          "activity":{{(listing is null ? "null" : "\"Junior Rowing\"")}},"organisation":{{(listing is null ? "null" : "\"Kettle Rowing Club\"")}},
          "status":"{{status}}","visibility":"{{visibility}}","reviewNote":{{(note is null ? "null" : $"\"{note}\"")}},"approvedAt":null,"updatedAt":"2026-10-03T12:00:00Z"}
         """;
 
-    private static readonly string ProjectList = "[" + string.Join(",",
+    internal static readonly string ProjectList = "[" + string.Join(",",
         Project("e0000000-0000-0000-0000-000000000001", "Mussel map", "draft", note: "Add a key to the map."),
         Project("e0000000-0000-0000-0000-000000000002", "River poem", "draft", listing: null),
         Project("e0000000-0000-0000-0000-000000000003", "Boat sketch", "approved"),
         Project("e0000000-0000-0000-0000-000000000004", "Race report", "published", "link_only")) + "]";
 
-    private static string Portfolio(string visibility = "private", bool canShow = true) => $$"""
+    internal static string Portfolio(string visibility = "private", bool canShow = true) => $$"""
         {"displayName":"Kofi R","headline":null,"bio":null,"visibility":"{{visibility}}","publicSlug":null,"totalHours":12.5,"canShow":{{(canShow ? "true" : "false")}},
          "participation":[
            {"id":"7a7a0000-0000-0000-0000-0000000000c1","title":"Junior Rowing","organisation":"Kettle Rowing Club","startedOn":"2026-09-01","endedOn":null,

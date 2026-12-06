@@ -38,6 +38,7 @@ else
             {
                 <p class="hint" role="status">@_note</p>
             }
+            <ProblemNotice Problem="_saveProblem" />
             <div class="actions">
                 <button type="submit" class="primary" disabled="@_busy">@T["app.save"]</button>
             </div>
@@ -48,8 +49,12 @@ else
 @code {
     private IReadOnlyList<NeighbourhoodSummary>? _hoods;
     private string _hood = "";
+
+    // Saved with the neighbourhood: the route sets both, so the distance is sent back as it came.
+    private int? _distance;
     private string? _note;
     private ApiProblem? _problem;
+    private ApiProblem? _saveProblem;
     private bool _busy;
 
     protected override Task OnInitializedAsync() => Session.IsSignedIn ? LoadAsync() : Task.CompletedTask;
@@ -62,6 +67,7 @@ else
         _problem = hoods.Problem ?? mine.Problem;
         _hoods = hoods.Value?.OrderBy(h => h.Name, StringComparer.Create(T.Culture, ignoreCase: true)).ToList();
         _hood = mine.Value?.NearNeighbourhood ?? "";
+        _distance = mine.Value?.MaxDistanceMetres;
     }
 
     private async Task NearMeAsync()
@@ -83,7 +89,8 @@ else
     private async Task SaveAsync()
     {
         _busy = true;
-        ApiResult saved = await Api.SetSearchPreferencesAsync(_hood.Length == 0 ? null : _hood, null);
+        _saveProblem = null;
+        ApiResult saved = await Api.SetSearchPreferencesAsync(_hood.Length == 0 ? null : _hood, _distance);
         _busy = false;
         if (saved.IsSuccess)
         {
@@ -91,7 +98,8 @@ else
         }
         else
         {
-            _problem = saved.Problem;
+            // Said beside the save, which can be pressed again: a reload would drop the choice.
+            _saveProblem = saved.Problem;
         }
     }
 }

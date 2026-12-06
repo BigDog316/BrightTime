@@ -9212,7 +9212,7 @@ nothing without it); `NotificationApiTests` and `AppClientContractTests` (`held`
 adult, and the app's client reads it).
 The whole suite, 1910 tests, passed here.
 
-### D194 — The address field as a combobox (**proposed**)
+### D194 — The address field as a combobox (**accepted 2026-12-05**)
 
 D192's suggestions were a list of buttons after the address field, reached with Tab: the arrow
 keys did nothing, and a screen reader wasn't told the field had a list. Sam chose on 2026-12-05

@@ -38,6 +38,7 @@ else if (_terms is { } terms)
     else
     {
         <p>@T["app.terms.why"]</p>
+        <ProblemNotice Problem="_acceptProblem" />
         <button type="button" class="primary" @onclick="AcceptAsync" disabled="@_busy">@T["app.terms.accept"]</button>
     }
 }
@@ -46,6 +47,7 @@ else if (_terms is { } terms)
     private TermsDocument? _terms;
     private MyTerms? _mine;
     private ApiProblem? _problem;
+    private ApiProblem? _acceptProblem;
     private bool _busy;
 
     protected override Task OnInitializedAsync() => LoadAsync();
@@ -65,13 +67,20 @@ else if (_terms is { } terms)
     private async Task AcceptAsync()
     {
         _busy = true;
+        _acceptProblem = null;
         ApiResult<MyTerms> accepted = await Api.AcceptTermsAsync(_terms!.Hash);
         _busy = false;
-        if (!accepted.IsSuccess)
+        if (accepted.Problem is { Code: "terms.stale" })
         {
             // The terms changed while they were open: show the new ones.
-            _problem = accepted.Problem!.Code == "terms.stale" ? null : accepted.Problem;
             await LoadAsync();
+            return;
+        }
+
+        if (!accepted.IsSuccess)
+        {
+            // Said beside the button. A reload here cleared it, so a refusal said nothing (D200).
+            _acceptProblem = accepted.Problem;
             return;
         }
 

@@ -18,12 +18,12 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class PortfolioScreenTests
 {
-    private const string Rowing = "7a7a0000-0000-0000-0000-0000000000c1";
+    internal const string Rowing = "7a7a0000-0000-0000-0000-0000000000c1";
     private const string Chess = "7a7a0000-0000-0000-0000-0000000000c2";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static string Portfolio(string visibility = "link_only", string? slug = "kofi-rows", bool canShow = true) => $$"""
+    internal static string Portfolio(string visibility = "link_only", string? slug = "kofi-rows", bool canShow = true) => $$"""
         {"displayName":"Kofi R","headline":"Rower and chess player","bio":null,"visibility":"{{visibility}}",
          "publicSlug":{{(slug is null ? "null" : $"\"{slug}\"")}},"totalHours":12.5,"canShow":{{(canShow ? "true" : "false")}},
          "participation":[
@@ -33,7 +33,7 @@ public sealed class PortfolioScreenTests
             "sessionsAttended":3,"hours":4,"source":"attendance","isHidden":true}]}
         """;
 
-    private const string Badges = """
+    internal const string Badges = """
         [{"id":"b0b00000-0000-0000-0000-000000000001","name":"River Surveyor","issuer":"Kettle Rowing Club","issuedOn":"2026-10-01T15:00:00Z",
           "expiresOn":"2099-10-01T15:00:00Z","revoked":false,"verify":"https://kettle.test/api/v1/public/badges/abc","credential":"eyJ","page":"https://kettle.test/badges/abc"},
          {"id":"b0b00000-0000-0000-0000-000000000002","name":"First Aid","issuer":"Kettle Library","issuedOn":"2026-08-01T15:00:00Z",

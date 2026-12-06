@@ -153,6 +153,8 @@ else
     private Space? _space;
     private IReadOnlyList<SpaceChallenge> _challenges = [];
     private ApiProblem? _problem;
+    private ApiProblem? _deleteProblem;
+    private Guid? _deleteRefused;
     private ApiProblem? _sendProblem;
     private string? _sendNote;
     private string _draft = string.Empty;
@@ -242,13 +244,18 @@ else
         _busy = true;
         try
         {
+            _deleteProblem = null;
+            _deleteRefused = null;
             ApiResult deleted = await Api.DeletePostAsync(_space.Id, post.Id);
-            _problem = deleted.Problem;
-            if (deleted.Problem is null)
+            if (deleted.Problem is { } refused)
             {
-                _sendNote = T["app.spaces.deleted"];
-                await LoadAsync();
+                _deleteProblem = refused;
+                _deleteRefused = post.Id;
+                return;
             }
+
+            _sendNote = T["app.spaces.deleted"];
+            await LoadAsync();
         }
         finally
         {
@@ -283,6 +290,11 @@ else
         }
         @if (p.FromMe && (p.IsPublished || p.IsHeld))
         {
+            @* A refused take-down is said beside its button: the page's notice is far up a long feed, and its retry only reloads (D200). *@
+            @if (_deleteRefused == p.Id)
+            {
+                <ProblemNotice Problem="_deleteProblem" />
+            }
             <button type="button" @onclick="() => DeleteAsync(p)" disabled="@_busy"
                     aria-label="@T.Format("app.spaces.delete_label", ("time", T.DayTime(p.At)))">@T["app.spaces.delete"]</button>
         }

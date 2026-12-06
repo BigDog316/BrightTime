@@ -18,14 +18,14 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class CheckInScreenTests
 {
-    private const string Kofi = "e0e00000-0000-0000-0000-0000000000a1";
+    internal const string Kofi = "e0e00000-0000-0000-0000-0000000000a1";
     private const string Ama = "e0e00000-0000-0000-0000-0000000000a2";
     private const string Esi = "e0e00000-0000-0000-0000-0000000000a3";
     private const string Token = "Zm9yLXRlc3RzLW9ubHktbm90LWEtcmVhbC1jb2RlLTA";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const string Activities = $$"""
+    internal const string Activities = $$"""
         [{"enrollmentId":"{{Kofi}}","memberFirstName":"Kofi","listingId":"0b0b0000-0000-0000-0000-0000000000b1","listingTitle":"Junior Rowing",
           "meetingStartsAt":"2026-11-04T20:00:00Z","meetingEndsAt":"2026-11-04T21:30:00Z","meetingNow":true},
          {"enrollmentId":"{{Ama}}","memberFirstName":"Ama","listingId":"0b0b0000-0000-0000-0000-0000000000b2","listingTitle":"Chess Club",
@@ -41,7 +41,7 @@ public sealed class CheckInScreenTests
           "occurrenceStartsAt":"2026-10-30T21:00:00Z","state":"excused","checkedInAt":null,"checkedOutAt":null}]
         """;
 
-    private static string Code(int validForSeconds) =>
+    internal static string Code(int validForSeconds) =>
         $$"""{"token":"{{Token}}","expiresAt":"2026-11-04T20:02:00Z","validForSeconds":{{validForSeconds}}}""";
 
     private static FakeApi SignedIn() => new FakeApi()

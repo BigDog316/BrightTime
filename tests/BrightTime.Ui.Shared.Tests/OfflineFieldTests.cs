@@ -23,27 +23,27 @@ public sealed class OfflineFieldTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly Guid Assignment = Guid.Parse("f1e10000-0000-0000-0000-0000000000a1");
+    internal static readonly Guid Assignment = Guid.Parse("f1e10000-0000-0000-0000-0000000000a1");
     private static readonly Guid Campaign = Guid.Parse("f1e10000-0000-0000-0000-0000000000c1");
     private static readonly Guid Hood = Guid.Parse("f1e10000-0000-0000-0000-0000000000d1");
-    private static readonly Guid MillPark = Guid.Parse("f1e10000-0000-0000-0000-0000000000e1");
+    internal static readonly Guid MillPark = Guid.Parse("f1e10000-0000-0000-0000-0000000000e1");
     private static readonly Guid Courts = Guid.Parse("f1e10000-0000-0000-0000-0000000000e2");
-    private static readonly Guid Benches = Guid.Parse("f1e10000-0000-0000-0000-0000000000f1");
+    internal static readonly Guid Benches = Guid.Parse("f1e10000-0000-0000-0000-0000000000f1");
     private static readonly Guid Lights = Guid.Parse("f1e10000-0000-0000-0000-0000000000f2");
 
     /// <summary>A photo as the camera would give it, with a marker to look for in storage.</summary>
-    private static readonly byte[] Photo = [0xFF, 0xD8, 0xFF, .. "PHOTO-MARKER-OF-THE-SWINGS"u8, 0xFF, 0xD9];
+    internal static readonly byte[] Photo = [0xFF, 0xD8, 0xFF, .. "PHOTO-MARKER-OF-THE-SWINGS"u8, 0xFF, 0xD9];
 
     private const string OtherPerson = """{"id":"0b3c8f5e-0000-0000-0000-000000000002","userName":"pat@example.net","accountKind":"adult","locale":null,"roles":[],"permissions":[],"organisations":[]}""";
 
-    private static readonly string AssignmentJson = $$"""
+    internal static readonly string AssignmentJson = $$"""
         {"id":"{{Assignment}}","campaignId":"{{Campaign}}","campaignName":"Parks survey","campaignStatus":"active",
          "collectorUserId":"0b3c8f5e-0000-0000-0000-000000000001","supervisorUserId":null,"neighbourhoodId":"{{Hood}}","state":"assigned",
          "assignedAt":"2026-11-28T15:00:00Z","submittedAt":null,"completedAt":null,"reviewNote":null,"observations":0,"pending":0}
         """;
 
     // The server's outline serialises its (longitude, latitude) pairs as empty objects: the phone ignores the rings.
-    private static readonly string Bundle = $$"""
+    internal static readonly string Bundle = $$"""
         {"assignment":{{AssignmentJson}},"protocol":"Stay with your supervisor.\nPhotograph places, not people.","targetKinds":["park","playground"],
          "requiresPhoto":false,"endsOn":"2026-12-20",
          "area":{"id":"{{Hood}}","code":"riverside","name":"Riverside","rings":[[{},{},{}]],"centroidLongitude":-73.9,"centroidLatitude":42.1},
@@ -54,7 +54,7 @@ public sealed class OfflineFieldTests
         """;
 
     /// <summary>The server's side: what it has taken, by device and client id, and what it refuses.</summary>
-    private sealed class Server
+    internal sealed class Server
     {
         /// <summary>Observation ids handed out in order; each has its photo route.</summary>
         public List<Guid> Pool { get; } = [.. Enumerable.Range(1, 260).Select(i => new Guid($"0b5e0000-0000-0000-0000-{i:x12}"))];
@@ -77,7 +77,7 @@ public sealed class OfflineFieldTests
         public bool LoseAnswer { get; set; }
     }
 
-    private static (FakeApi Api, Server Server) Fake()
+    internal static (FakeApi Api, Server Server) Fake()
     {
         Server server = new();
         FakeApi api = new FakeApi()
@@ -154,12 +154,12 @@ public sealed class OfflineFieldTests
     }
 
     /// <summary>Where the collector stands, about six metres either way.</summary>
-    private sealed class Standing : IFieldLocation
+    internal sealed class Standing : IFieldLocation
     {
         public Task<GeoFix?> FixAsync(CancellationToken cancellationToken = default) => Task.FromResult<GeoFix?>(new GeoFix(42.1003, -73.9004, 6.37));
     }
 
-    private sealed class Camera : IPhotoCapture
+    internal sealed class Camera : IPhotoCapture
     {
         public bool IsSupported => true;
 

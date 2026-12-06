@@ -78,6 +78,7 @@ else if (_items is not null)
     </div>
     @if (_next is not null)
     {
+        <ProblemNotice Problem="_moreProblem" />
         <button type="button" class="more" @onclick="MoreAsync" disabled="@_loading">@T["finder.results.more"]</button>
     }
 }
@@ -86,6 +87,7 @@ else if (_items is not null)
     private List<ListingSummary>? _items;
     private string? _next;
     private ApiProblem? _problem;
+    private ApiProblem? _moreProblem;
     private bool _noInterests;
     private bool _loading;
     private int _fieldOpen;
@@ -137,6 +139,7 @@ else if (_items is not null)
     private async Task MoreAsync()
     {
         _loading = true;
+        _moreProblem = null;
         Accept(Session.IsSignedIn ? await Api.FeedAsync(_next) : await Api.SearchAsync(SearchFilters.StartingSoon, _next), append: true);
     }
 
@@ -145,7 +148,17 @@ else if (_items is not null)
         _loading = false;
         if (!page.IsSuccess)
         {
-            _problem = page.Problem;
+            // More that failed is said beside the button, which tries again; the page's own notice
+            // reloads from the first page, and stayed after a later More worked (D200).
+            if (append)
+            {
+                _moreProblem = page.Problem;
+            }
+            else
+            {
+                _problem = page.Problem;
+            }
+
             return;
         }
 

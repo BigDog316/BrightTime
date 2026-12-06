@@ -55,6 +55,11 @@ else
                     {
                         <p class="hint">@T.Format("app.goals.by", ("date", T.DateShort(by)))</p>
                     }
+                    @* A refused move is said on its card; the page's notice reloads, and is for loading (D200). *@
+                    @if (_refused == g.Id)
+                    {
+                        <ProblemNotice Problem="_moveProblem" />
+                    }
                     <div class="actions">
                         @foreach (string next in Moves(g.Status))
                         {
@@ -72,6 +77,8 @@ else
 @code {
     private IReadOnlyList<GoalView>? _goals;
     private ApiProblem? _problem;
+    private ApiProblem? _moveProblem;
+    private Guid? _refused;
     private Guid? _busy;
     private string _said = "";
 
@@ -97,13 +104,19 @@ else
     {
         _busy = goal.Id;
         _said = "";
+        _moveProblem = null;
+        _refused = null;
         // The server replaces the goal whole, so everything it has goes back with the new status.
         ApiResult<GoalView> moved = await Api.ChangeGoalAsync(goal.Id, new GoalDraft(goal.Title, goal.Detail, goal.TargetTermId, goal.TargetDate, status));
-        _problem = moved.Problem;
         if (moved.Value is { } changed && _goals is { } goals)
         {
             _goals = [.. goals.Select(g => g.Id == changed.Id ? changed : g)];
             _said = T.Format("app.goals.now", ("status", T["app.goals.status." + status]));
+        }
+        else
+        {
+            _moveProblem = moved.Problem;
+            _refused = goal.Id;
         }
 
         _busy = null;

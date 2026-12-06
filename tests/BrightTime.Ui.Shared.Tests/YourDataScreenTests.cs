@@ -22,22 +22,22 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class YourDataScreenTests
 {
-    private const string Wren = "da000000-0000-0000-0000-0000000000a1";
-    private const string Kit = "da000000-0000-0000-0000-0000000000a2";
-    private const string Ola = "da000000-0000-0000-0000-0000000000a3";
-    private const string Copy = "da000000-0000-0000-0000-0000000000c1";
+    internal const string Wren = "da000000-0000-0000-0000-0000000000a1";
+    internal const string Kit = "da000000-0000-0000-0000-0000000000a2";
+    internal const string Ola = "da000000-0000-0000-0000-0000000000a3";
+    internal const string Copy = "da000000-0000-0000-0000-0000000000c1";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static string Child(string id, string name, string kind, string link) => $$"""
+    internal static string Child(string id, string name, string kind, string link) => $$"""
         {"id":"{{id}}","givenName":"{{name}}","birthMonth":"2017-04","accountKind":"{{kind}}","status":"active",
          "link":{"id":"{{id}}","relationship":"parent","status":"{{link}}","verificationMethod":null,"verifiedAt":null},
          "consents":[],"capabilities":{{FakeApi.Capabilities}}}
         """;
 
-    private static readonly string Children = $"[{Child(Wren, "Wren", "child", "verified")},{Child(Kit, "Kit", "youth", "verified")},{Child(Ola, "Ola", "child", "pending")}]";
+    internal static readonly string Children = $"[{Child(Wren, "Wren", "child", "verified")},{Child(Kit, "Kit", "youth", "verified")},{Child(Ola, "Ola", "child", "pending")}]";
 
-    private const string Requests = $$"""
+    internal const string Requests = $$"""
         [{"id":"{{Copy}}","kind":"export","state":"completed","forChild":true,"subjectName":"Wren","details":null,"note":null,
           "createdAt":"2026-12-02T15:00:00Z","dueAt":"2027-01-01T15:00:00Z","closedAt":"2026-12-02T15:00:00Z","availableUntil":"2026-12-09T15:00:00Z"},
          {"id":"da000000-0000-0000-0000-0000000000c2","kind":"export","state":"completed","forChild":false,"subjectName":null,"details":null,"note":null,

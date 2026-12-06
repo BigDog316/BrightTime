@@ -82,6 +82,11 @@ else
                             }
                             <p class="hint">@When(r.StartedOn, r.EndedOn)</p>
                             <p class="hint">@T.Format("portfolio.page.activity_facts", ("sessions", T.Number(r.SessionsAttended)), ("hours", T.Number(r.Hours)))</p>
+                            @* A refused hide or show is said on its card; the page's notice reloads, and is for loading (D200). *@
+                            @if (_refused == r.Id)
+                            {
+                                <ProblemNotice Problem="_hideProblem" />
+                            }
                             @if (r.IsHidden)
                             {
                                 <p><strong>@T["app.portfolio.hidden"]</strong></p>
@@ -170,6 +175,8 @@ else
     private PortfolioView? _portfolio;
     private IReadOnlyList<HeldBadge>? _badges;
     private ApiProblem? _problem;
+    private ApiProblem? _hideProblem;
+    private Guid? _refused;
     private Guid? _busy;
     private string _said = "";
     private string? _making;
@@ -194,12 +201,18 @@ else
     {
         _busy = record.Id;
         _said = "";
+        _hideProblem = null;
+        _refused = null;
         ApiResult<PortfolioView> changed = await Api.HideParticipationAsync(record.Id, hidden);
-        _problem = changed.Problem;
         if (changed.Value is { } view)
         {
             _portfolio = view;
             _said = T[hidden ? "app.portfolio.now_hidden" : "app.portfolio.now_shown"];
+        }
+        else
+        {
+            _hideProblem = changed.Problem;
+            _refused = record.Id;
         }
 
         _busy = null;

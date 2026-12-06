@@ -1,5 +1,6 @@
 using System.Net;
 using BrightTime.Ui.Shared.Api;
+using BrightTime.Ui.Shared.Platform;
 using BrightTime.Ui.Shared.State;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -73,5 +74,41 @@ public abstract class ScreenPressTests : BunitContext
     {
         ArgumentNullException.ThrowIfNull(screen);
         return WebUtility.HtmlDecode(screen.Markup).Replace("⁨", "", StringComparison.Ordinal).Replace("⁩", "", StringComparison.Ordinal);
+    }
+
+    /// <summary>A phone that agrees to pushes.</summary>
+    internal sealed class Phone : IPushRegistrar
+    {
+        public int Asked { get; private set; }
+
+        public Task<PushRegistration?> RegisterAsync(CancellationToken cancellationToken = default)
+        {
+            Asked++;
+            return Task.FromResult<PushRegistration?>(new PushRegistration("android", "push-token-1"));
+        }
+    }
+
+    /// <summary>The share sheet, remembering what it was handed.</summary>
+    internal sealed class ShareSheet : IShareService
+    {
+        public List<(string Title, Uri Link)> Shared { get; } = [];
+
+        public Task ShareAsync(string title, Uri link)
+        {
+            Shared.Add((title, link));
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>The system browser, remembering what it was asked to open.</summary>
+    internal sealed class Browser : IExternalLauncher
+    {
+        public List<Uri> Opened { get; } = [];
+
+        public Task OpenAsync(Uri link)
+        {
+            Opened.Add(link);
+            return Task.CompletedTask;
+        }
     }
 }

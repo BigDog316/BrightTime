@@ -166,8 +166,14 @@ else
         _problem = found.Problem;
         if (found.Value is { } c)
         {
+            // The saved work fills the box once, on opening: checking for feedback later kept
+            // what was typed since only until the reload put the saved copy back over it (D200).
+            if (_challenge is null)
+            {
+                _draft = c.Mine?.Body ?? _draft;
+            }
+
             _challenge = c;
-            _draft = c.Mine?.Body ?? _draft;
         }
     }
 

@@ -9587,6 +9587,71 @@ Tests: `AccountPressTests` (10), `HouseholdPressTests` (13), `LearningPressTests
 `ApplicationPressTests` (7). The fixtures of the render tests they share are now `internal`.
 The whole suite, 1981 tests, passed here.
 
+### D200 — Every screen in the app pressed in tests, and what they found (**proposed**)
+
+D199 pressed every screen with a form and left the 23 that act by buttons alone as render-only.
+Sam chose on 2026-12-06 to press all 23, each for its action and a refusal, and to fix in this
+slice whatever the tests found.
+
+**What each test holds.** For every screen:
+- each button sends what its route expects (`SentTo`), and the screen then says what came back:
+  a notice, the list or card changed, the file handed to the share sheet, or the page it goes to;
+- a refusal from the server is said on the screen, in the catalogue's words for its code, beside
+  the button or on the card it was for, and what was typed or chosen stays;
+- the page's own notice, whose "Try again" reloads, is for loading only: an action's refusal is
+  never said there.
+
+**The screens.**
+- **Account and data:** the language switched; signing out, and out everywhere; the terms agreed
+  to by their hash, and a stale copy read again; a guardian's consent link verified from its
+  token; a copy of your data shared as a file, a correction sent with what it's about, and the
+  account deleted after asking; a household share stopped; a sign-in provider connected (a
+  stand-in for the system browser), disconnected, and one switched off said in words.
+- **Day to day:** a reply, a held one saying why, and a message reported; the inbox, an item
+  opened and marked read, its link followed only inside the app, and pushes asked for only with
+  consent (a stand-in phone); a saved activity removed; the schedule's calendar file shared; the
+  feed's next page; a group's post, reply, take-down and report; a listing saved, reminded,
+  shared, its calendar and the provider's sign-up opened.
+- **A young person's record:** a goal moved on, sent whole; a project sent for approval, shown
+  and removed after asking; a record hidden; the portfolio's link and badges shared or opened,
+  and a download shared; a showcase request answered and taken down; a challenge's work saved,
+  sent, and held back by screening with the words kept.
+- **Taking part:** a field assignment taken onto the phone, a place recorded with its photo (a
+  stand-in camera and position), taken back, sent, and the assignment finished; a roster taken,
+  marked and sent, and the phone set up for it; a check-in code shown again once it ran out; a
+  survey answered; a child's portfolio downloaded.
+
+**What the tests found, fixed.**
+- **A challenge's "Check for feedback" lost what was typed.** The reload put the last saved copy
+  back over the box. The saved work now fills the box only on opening.
+- **A refused new check-in code brought the dead one back.** The refusal restarted the
+  countdown for the code that had run out, so its QR showed again as if it worked. Only a new
+  code now starts the clock.
+- **A refused phone set-up was said nowhere with a roster open.** The register form shows on the
+  roster too, but its refusal went to the page's notice, which shows only on the meetings list.
+  It now has its own, beside "Set up phone".
+- **A refused agreement to the terms said nothing.** It was set, then cleared by the reload that
+  followed. It's now said beside "I agree"; a stale copy still reloads.
+- **Action refusals said with the page's reload.** On the feed's "More", a saved activity's
+  remove, a group post's take-down, a goal's move, a project's send, show or remove, a record's
+  hide, and taking a roster, the refusal went to the page's load notice: at the top of a long
+  list, with a "Try again" that reloads rather than repeats the action, and on the feed and the
+  saved list it stayed after a later press worked. Each is now said on its card or beside its
+  button, and cleared by the next press. The showcase's answers, already without a reload, now
+  say a refusal on their card too.
+
+**Known gaps.**
+- **bUnit is not a WebView**, as D198 said: nothing here lays out, focuses or reads aloud, and
+  the stand-ins (share sheet, system browser, camera, position, push) answer as a phone would
+  without being one.
+- **A failed "mark as read"** in the inbox says nothing; the item stays unread and the link is
+  still followed. Left as it is: nothing is lost.
+
+Tests: `AccountScreensPressTests` (13), `ActivityPressTests` (14), `PortfolioPressTests` (8),
+`AssignmentPressTests` (3), `AttendancePressTests` (5). The stand-in share sheet, browser and
+push phone are on `ScreenPressTests`; the render tests' fixtures the new tests share are now
+`internal`. The whole suite, 2024 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

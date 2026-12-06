@@ -56,6 +56,11 @@ else
                     {
                         <p class="project-text" dir="auto">@description</p>
                     }
+                    @* A refused send, show or remove is said on its card; the page's notice reloads, and is for loading (D200). *@
+                    @if (_refused == p.Id)
+                    {
+                        <ProblemNotice Problem="_actProblem" />
+                    }
                     <div class="actions">
                         @if (p.Status == "draft")
                         {
@@ -104,6 +109,8 @@ else
     private IReadOnlyList<ProjectView>? _projects;
     private PortfolioView? _portfolio;
     private ApiProblem? _problem;
+    private ApiProblem? _actProblem;
+    private Guid? _refused;
     private Guid? _busy;
     private Guid? _confirm;
     private string _said = "";
@@ -143,12 +150,18 @@ else
     {
         _busy = project.Id;
         _said = "";
+        _actProblem = null;
+        _refused = null;
         ApiResult<ProjectView> done = await call();
-        _problem = done.Problem;
         if (done.Value is { } changed && _projects is { } projects)
         {
             _projects = [.. projects.Select(p => p.Id == changed.Id ? changed : p)];
             _said = said;
+        }
+        else
+        {
+            _actProblem = done.Problem;
+            _refused = project.Id;
         }
 
         _busy = null;
@@ -158,12 +171,18 @@ else
     {
         _busy = project.Id;
         _said = "";
+        _actProblem = null;
+        _refused = null;
         ApiResult removed = await Api.RemoveProjectAsync(project.Id);
-        _problem = removed.Problem;
         if (removed.Problem is null && _projects is { } projects)
         {
             _projects = [.. projects.Where(p => p.Id != project.Id)];
             _said = T["app.projects.removed"];
+        }
+        else
+        {
+            _actProblem = removed.Problem;
+            _refused = project.Id;
         }
 
         _confirm = null;

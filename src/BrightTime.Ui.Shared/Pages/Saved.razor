@@ -41,6 +41,11 @@ else
                     <ListingCard Listing="item.Listing" />
                     @if (!_offline)
                     {
+                        @* A refused remove is said beside the item's button, not with the page's reload (D200). *@
+                        @if (_removeRefused == item.Listing.Id)
+                        {
+                            <ProblemNotice Problem="_removeProblem" />
+                        }
                         <button type="button" @onclick="() => RemoveAsync(item)">@T["saved.remove"]</button>
                     }
                 </div>
@@ -54,6 +59,8 @@ else
 
     private List<SavedItem>? _items;
     private ApiProblem? _problem;
+    private ApiProblem? _removeProblem;
+    private Guid? _removeRefused;
     private bool _offline;
 
     protected override Task OnInitializedAsync() => Session.IsSignedIn ? LoadAsync() : Task.CompletedTask;
@@ -82,6 +89,8 @@ else
 
     private async Task RemoveAsync(SavedItem item)
     {
+        _removeProblem = null;
+        _removeRefused = null;
         ApiResult removed = await Api.UnsaveAsync(item.Listing.Id);
         if (removed.IsSuccess)
         {
@@ -90,7 +99,8 @@ else
         }
         else
         {
-            _problem = removed.Problem;
+            _removeProblem = removed.Problem;
+            _removeRefused = item.Listing.Id;
         }
     }
 

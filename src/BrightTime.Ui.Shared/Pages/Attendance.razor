@@ -80,6 +80,10 @@ else
             {
                 <li @key="(meeting.ListingId, meeting.StartsAt)">
                     <span>@meeting.Title, @T.DayTime(meeting.StartsAt)</span>
+                    @if (_takeRefused == (meeting.ListingId, meeting.StartsAt))
+                    {
+                        <ProblemNotice Problem="_takeProblem" />
+                    }
                     <button type="button" @onclick="() => TakeAsync(org, meeting)">@T["app.attendance.take"]</button>
                 </li>
             }
@@ -107,6 +111,9 @@ else
     private Guid? _register;
     private string _label = "";
     private ApiProblem? _problem;
+    private ApiProblem? _takeProblem;
+    private (Guid ListingId, DateTimeOffset StartsAt)? _takeRefused;
+    private ApiProblem? _registerProblem;
 
     // The county's clearance rules (D99) refused this person somewhere: why, and that the marks wait.
     private ApiProblem? _uncleared;
@@ -128,6 +135,8 @@ else
         {
             <p>@T["app.attendance.register_intro"]</p>
             <label>@T["app.attendance.register_label"] <input @bind="_label" maxlength="80" /></label>
+            @* Its own notice: the page's shows only on the meetings list, so a refusal with a roster open said nothing (D200). *@
+            <ProblemNotice Problem="_registerProblem" />
             <button type="button" @onclick="RegisterAsync">@T["app.attendance.register"]</button>
         }
 
@@ -194,7 +203,8 @@ else
     private async Task TakeAsync(Guid org, AttendanceMeeting meeting)
     {
         ApiResult<RosterPack> taken = await Roster.DownloadAsync(org, meeting);
-        _problem = taken.Problem;
+        _takeProblem = taken.Problem;
+        _takeRefused = taken.Problem is null ? null : (meeting.ListingId, meeting.StartsAt);
         if (taken.Value is { } pack)
         {
             await OpenPackAsync(pack);
@@ -244,7 +254,7 @@ else
         }
 
         ApiResult registered = await Roster.RegisterAsync(org, _label.Trim());
-        _problem = registered.Problem;
+        _registerProblem = registered.Problem;
         if (registered.IsSuccess)
         {
             _register = null;

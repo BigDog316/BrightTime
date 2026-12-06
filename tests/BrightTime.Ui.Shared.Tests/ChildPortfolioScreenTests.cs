@@ -21,11 +21,11 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class ChildPortfolioScreenTests
 {
-    private const string ChildId = "c41d0000-0000-0000-0000-000000000001";
+    internal const string ChildId = "c41d0000-0000-0000-0000-000000000001";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static string Child(string kind = "child", string link = "verified") => $$"""
+    internal static string Child(string kind = "child", string link = "verified") => $$"""
         {"id":"{{ChildId}}","givenName":"Nia","birthMonth":"2018-03","accountKind":"{{kind}}","status":"active",
          "link":{"id":"c41d0000-0000-0000-0000-0000000000aa","relationship":"parent","status":"{{link}}","verificationMethod":"signed_form","verifiedAt":"2026-11-01T12:00:00Z"},
          "consents":[],
@@ -33,7 +33,7 @@ public sealed class ChildPortfolioScreenTests
                          "canPublishShowcase":false,"canReceiveSms":false,"canBeMessagedByOrganisation":false} }
         """;
 
-    private const string Portfolio = """
+    internal const string Portfolio = """
         {"totalHours":6,
          "participation":[{"id":"d0d00000-0000-0000-0000-000000000001","title":"Pond Club","organisation":"Kettle Parks","startedOn":"2026-10-01","endedOn":null,
                            "sessionsAttended":4,"hours":6,"source":"attendance","isHidden":false,"listingId":null}],

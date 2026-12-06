@@ -100,8 +100,14 @@ else
         {
             ApiResult<CheckinCode> issued = await Api.CheckinBadgeAsync(EnrollmentId);
             _problem = issued.Problem;
-            _code = issued.Value ?? _code;
-            _arrivedAt = Stopwatch.GetTimestamp();
+
+            // Only a new code starts the clock: a refused one restarted it for the dead code, and
+            // its QR came back as if it worked (D200).
+            if (issued.Value is { } code)
+            {
+                _code = code;
+                _arrivedAt = Stopwatch.GetTimestamp();
+            }
         }
         finally
         {

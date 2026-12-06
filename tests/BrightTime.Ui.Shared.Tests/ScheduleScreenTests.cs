@@ -22,7 +22,7 @@ public sealed class ScheduleScreenTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const string Household = """
+    internal const string Household = """
         {"from":"2026-11-22T12:00:00Z","until":"2026-12-20T12:00:00Z",
          "meetings":[
            {"enrollmentId":"e0000000-0000-0000-0000-000000000001","who":"Ximena","listingId":"10000000-0000-0000-0000-000000000001","listingSlug":"river-robotics","listingTitle":"River Robotics","place":"Kettle Library","startsAt":"2026-11-24T21:00:00Z","endsAt":"2026-11-24T22:30:00Z"},

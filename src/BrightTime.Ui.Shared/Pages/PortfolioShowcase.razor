@@ -21,7 +21,6 @@ else
     <p class="hint">@T["app.showcase.intro"]</p>
     <p class="visually-hidden" role="status">@_said</p>
     <ProblemNotice Problem="_problem" Retry="LoadAsync" />
-    <ProblemNotice Problem="_actProblem" />
     @if (_items is null && _problem is null)
     {
         <Busy />
@@ -44,6 +43,11 @@ else
                     }
                     <div class="body" dir="auto">@item.Body</div>
                     <p><strong>@StateText(item)</strong></p>
+                    @* A refused answer or take-down is said on its card, not at the top of a long list (D200). *@
+                    @if (_refused == item.Id)
+                    {
+                        <ProblemNotice Problem="_actProblem" />
+                    }
                     @if (item.IsWaiting)
                     {
                         <p class="notice">@T["app.showcase.ask"]</p>
@@ -69,6 +73,7 @@ else
     private IReadOnlyList<ShowcaseEntry>? _items;
     private ApiProblem? _problem;
     private ApiProblem? _actProblem;
+    private Guid? _refused;
     private Guid? _busy;
     private string? _said;
 
@@ -86,12 +91,14 @@ else
     {
         _busy = item.Id;
         _actProblem = null;
+        _refused = null;
         try
         {
             ApiResult<ShowcaseEntry> answered = await Api.AnswerShowcaseAsync(item.Id, show);
             if (answered.Value is null)
             {
                 _actProblem = answered.Problem;
+                _refused = item.Id;
                 return;
             }
 
@@ -108,12 +115,14 @@ else
     {
         _busy = item.Id;
         _actProblem = null;
+        _refused = null;
         try
         {
             ApiResult taken = await Api.TakeDownShowcaseAsync(item.Id);
             if (taken.Problem is { } problem)
             {
                 _actProblem = problem;
+                _refused = item.Id;
                 return;
             }
 

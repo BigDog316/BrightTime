@@ -19,13 +19,13 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class SurveyScreenTests
 {
-    private const string Waiting = "5a5a0000-0000-0000-0000-0000000000a1";
+    internal const string Waiting = "5a5a0000-0000-0000-0000-0000000000a1";
     private const string Done = "5a5a0000-0000-0000-0000-0000000000a2";
-    private const string Hood = "5a5a0000-0000-0000-0000-0000000000d1";
+    internal const string Hood = "5a5a0000-0000-0000-0000-0000000000d1";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const string Form = $$"""
+    internal const string Form = $$"""
         {"id":"{{Waiting}}","kind":"youth_voice","title":"Your weekends","intro":"Two minutes.","closesAt":null,
          "questions":[{"key":"q1","kind":"single","text":"Is there enough to do?","required":true,"options":[{"key":"o1","text":"Yes"},{"key":"o2","text":"No"}]},
                       {"key":"q2","kind":"barriers","text":"What stops you?","required":false,"options":[{"key":"cost","text":""},{"key":"transportation","text":""}]},

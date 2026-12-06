@@ -16,22 +16,22 @@ public sealed class OfflineRosterTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly Guid Org = Guid.Parse("0a0a0000-0000-0000-0000-00000000000a");
-    private static readonly Guid Listing = Guid.Parse("1b1b0000-0000-0000-0000-00000000001b");
-    private static readonly Guid Zara = Guid.Parse("2c2c0000-0000-0000-0000-0000000000a1");
-    private static readonly Guid Yusuf = Guid.Parse("2c2c0000-0000-0000-0000-0000000000a2");
+    internal static readonly Guid Org = Guid.Parse("0a0a0000-0000-0000-0000-00000000000a");
+    internal static readonly Guid Listing = Guid.Parse("1b1b0000-0000-0000-0000-00000000001b");
+    internal static readonly Guid Zara = Guid.Parse("2c2c0000-0000-0000-0000-0000000000a1");
+    internal static readonly Guid Yusuf = Guid.Parse("2c2c0000-0000-0000-0000-0000000000a2");
     private static readonly Guid Amani = Guid.Parse("2c2c0000-0000-0000-0000-0000000000a3");
-    private static readonly DateTimeOffset Meeting = new(2026, 10, 21, 15, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Meeting = new(2026, 10, 21, 15, 0, 0, TimeSpan.Zero);
 
     /// <summary>A clock the test moves.</summary>
-    private sealed class Clock : TimeProvider
+    internal sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = Meeting.AddMinutes(10);
 
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class Server
+    internal sealed class Server
     {
         public bool Wipe { get; set; }
 
@@ -43,7 +43,7 @@ public sealed class OfflineRosterTests
         public List<JsonElement> Batches { get; } = [];
     }
 
-    private static (FakeApi Api, Server Server) Fake()
+    internal static (FakeApi Api, Server Server) Fake()
     {
         Server server = new();
         FakeApi api = new FakeApi()

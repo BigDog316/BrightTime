@@ -17,9 +17,9 @@ namespace BrightTime.Ui.Shared.Tests;
 /// </summary>
 public sealed class MessageScreenTests
 {
-    private const string Talk = "c0c00000-0000-0000-0000-0000000000c1";
+    internal const string Talk = "c0c00000-0000-0000-0000-0000000000c1";
     private const string Notice = "c0c00000-0000-0000-0000-0000000000c2";
-    private const string Org = "0a0a0000-0000-0000-0000-00000000000a";
+    internal const string Org = "0a0a0000-0000-0000-0000-00000000000a";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -30,12 +30,12 @@ public sealed class MessageScreenTests
           "includesMinor":true,"lastMessageAt":"2026-11-01T15:00:00Z","unread":0,"closedAt":null}]
         """;
 
-    private static string Thread(string id, string kind, bool readByOrganisation, string roles, string messages) => $$"""
+    internal static string Thread(string id, string kind, bool readByOrganisation, string roles, string messages) => $$"""
         {"id":"{{id}}","orgId":"{{Org}}","orgName":"Kettle Rowing","kind":"{{kind}}","subject":"Welcome","readByOrganisation":{{(readByOrganisation ? "true" : "false")}},
          "roles":{{roles}},"messages":{{messages}}}
         """;
 
-    private const string WithYoungPerson = """
+    internal const string WithYoungPerson = """
         [{"id":"e1000000-0000-0000-0000-000000000001","fromMe":false,"senderRole":"staff","body":"Hello Kofi.\nBring water.","state":"sent","sentAt":"2026-11-01T14:00:00Z"},
          {"id":"e1000000-0000-0000-0000-000000000002","fromMe":true,"senderRole":"youth","body":"Thanks!","state":"sent","sentAt":"2026-11-01T14:30:00Z"},
          {"id":"e1000000-0000-0000-0000-000000000003","fromMe":false,"senderRole":"org_admin_observer","body":"Welcome from all of us.","state":"sent","sentAt":"2026-11-01T15:00:00Z"}]

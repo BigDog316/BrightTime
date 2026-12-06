@@ -55,6 +55,9 @@ off where the behaviour differs.
   page in reading order, then the footer.
 - **Search:** the filters come in visual order, then Search, Clear filters, the list/map
   switch, the results and "Show more results".
+- **The address field** (D194), where a geocoder is set up: a combobox. Down and Up move through
+  the suggestions without leaving the field, Enter takes one, Escape closes the list. Tab moves
+  on without stopping in the list. `AddressComboboxTests` checks this in Chromium and WebKit.
 - **Focus is always visible:** a 3px accent outline everywhere, and the inner border on the
   map.
 - **Language picker:** six links, each named in its own language. Arabic flips the page to

@@ -93,6 +93,10 @@ public sealed class SiteFixture : IAsyncLifetime
             b.UseSetting("Auth:ConnectionString", As("bt_auth_login"));
             b.UseSetting("Auth:DevelopmentSignIn", "true");
 
+            // A geocoder is set up, so the finder's address field offers suggestions (D192, D194);
+            // nothing answers at this address, and the tests answer the suggestions themselves.
+            b.UseSetting("Geocoding:Nominatim:BaseUrl", "http://127.0.0.1:9/");
+
             // Through the host's urls setting: UseKestrel(port) on this derived factory left the server on
             // localhost:5000. localhost listens on IPv4 and IPv6 loopback.
             b.UseSetting(WebHostDefaults.ServerUrlsKey, $"http://localhost:{port}");

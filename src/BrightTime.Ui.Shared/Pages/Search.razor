@@ -3,7 +3,8 @@
    only when tapped, picks the nearest neighbourhood on the device, and sends only its code: the
    position never leaves the phone (D8). A typed address goes to the server for that one search and
    is kept nowhere (D183); a school is the county's own reference data (D184). One place at most.
-   As an address is typed, the server suggests the county's matches once typing pauses (D192). *@
+   As an address is typed, the server suggests the county's matches once typing pauses (D192),
+   in a combobox's list the arrow keys move through (D194). *@
 @inject BrightTimeApi Api
 @inject ILocationProvider Location
 @inject AppRegion Region
@@ -90,18 +91,21 @@
         <div class="field">
             <label for="nearAddress">@T["finder.field.near_address"]</label>
             <input id="nearAddress" type="text" autocomplete="street-address" maxlength="@SearchFilters.MaxAddressLength"
-                   @bind:get="_place.Address" @bind:set="_place.ChooseAddress" @oninput="SuggestAsync" @onkeydown="OnAddressKey"
+                   @bind:get="_place.Address" @bind:set="_place.ChooseAddress" @oninput="SuggestAsync" @onkeydown="OnAddressKey" @onblur="_suggestions.Close"
+                   role="combobox" aria-autocomplete="list" aria-controls="nearAddress-suggestions" aria-expanded="@(_suggestions.IsOpen ? "true" : "false")"
+                   aria-activedescendant="@(_suggestions.ActiveItem is null ? null : Option(_suggestions.Active))"
                    aria-invalid="@(_addressRefused ? "true" : null)" aria-describedby="@(_addressRefused ? "nearAddress-hint err-nearAddress" : "nearAddress-hint")" />
-            @if (_suggestions.Count > 0)
-            {
-                <ul class="address-suggestions" aria-label="@T["finder.suggest.list"]">
-                    @foreach (string place in _suggestions)
-                    {
-                        <li><button type="button" class="secondary" @onclick="() => TakeSuggestion(place)">@place</button></li>
-                    }
-                </ul>
-            }
-            <p class="visually-hidden" role="status">@(_suggestions.Count > 0 ? T.Format("finder.suggest.count", ("count", _suggestions.Count)) : "")</p>
+            @* The field keeps focus: a press on an option doesn't take it, so the list isn't closed under it. *@
+            <ul class="address-suggestions" id="nearAddress-suggestions" role="listbox" aria-label="@T["finder.suggest.list"]" hidden="@(!_suggestions.IsOpen)">
+                @for (int i = 0; i < _suggestions.Items.Count; i++)
+                {
+                    int at = i;
+                    string place = _suggestions.Items[at];
+                    <li role="option" id="@Option(at)" aria-selected="@(at == _suggestions.Active ? "true" : "false")"
+                        @onmousedown:preventDefault @onclick="() => TakeSuggestion(place)">@place</li>
+                }
+            </ul>
+            <p class="visually-hidden" role="status">@(_suggestions.IsOpen ? T.Format("finder.suggest.count", ("count", _suggestions.Items.Count)) : "")</p>
             <p class="hint" id="nearAddress-hint">@T["finder.field.near_address_hint"]</p>
             @if (_addressChoices.Count > 0)
             {
@@ -202,7 +206,7 @@ else if (_items is not null)
     private readonly PlaceChoice _place = new();
     private bool _addressRefused;
     private IReadOnlyList<string> _addressChoices = [];
-    private IReadOnlyList<string> _suggestions = [];
+    private readonly SuggestionList _suggestions = new();
     private CancellationTokenSource? _suggesting;
     private string _sort = SearchFilters.Relevance;
 
@@ -304,7 +308,7 @@ else if (_items is not null)
         _suggesting = null;
         if (typed.Length < SearchFilters.MinSuggestLength)
         {
-            _suggestions = [];
+            _suggestions.Clear();
             return;
         }
 
@@ -315,7 +319,7 @@ else if (_items is not null)
             ApiResult<AddressSuggestions> found = await Api.AddressSuggestionsAsync(typed, mine.Token);
             if (!mine.IsCancellationRequested)
             {
-                _suggestions = found.Value?.Suggestions ?? [];
+                _suggestions.Show(found.Value?.Suggestions ?? []);
             }
         }
         catch (OperationCanceledException)
@@ -330,20 +334,40 @@ else if (_items is not null)
         ForgetSuggestions();
     }
 
+    /// <summary>
+    /// The combobox's keys (D194): the arrows move through the suggestions, Enter takes the one
+    /// they're on, Escape closes the list and drops any question still out. The field isn't in a
+    /// form, so Enter has nothing else to do here.
+    /// </summary>
     private void OnAddressKey(KeyboardEventArgs e)
     {
+        if (e.Key == "Enter" && _suggestions.ActiveItem is { } place)
+        {
+            TakeSuggestion(place);
+            return;
+        }
+
         if (e.Key == "Escape")
         {
-            ForgetSuggestions();
+            StopAsking();
         }
+
+        _suggestions.OnKey(e.Key);
     }
 
+    private static string Option(int index) => $"nearAddress-option-{index}";
+
     private void ForgetSuggestions()
+    {
+        StopAsking();
+        _suggestions.Clear();
+    }
+
+    private void StopAsking()
     {
         _suggesting?.Cancel();
         _suggesting?.Dispose();
         _suggesting = null;
-        _suggestions = [];
     }
 
     private Task ChooseAddressPlaceAsync(string place)

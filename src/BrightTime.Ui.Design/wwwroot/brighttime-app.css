@@ -657,7 +657,26 @@ dl.facts dd {
     padding: 0;
 }
 
-.address-suggestions button {
-    text-align: start;
-    width: 100%;
+.address-suggestions[hidden] {
+    display: none;
+}
+
+/* The combobox's options (D194): outlined, and filled while the arrow keys are on one, so the
+   active one reads without colour. */
+.address-suggestions [role="option"] {
+    min-block-size: var(--bt-tap);
+    padding-block: var(--bt-space-2);
+    padding-inline: var(--bt-space-4);
+    border: 1px solid var(--bt-brand);
+    border-radius: var(--bt-radius);
+    background: var(--bt-paper);
+    color: var(--bt-brand);
+    cursor: pointer;
+}
+
+.address-suggestions [role="option"][aria-selected="true"] {
+    background: var(--bt-brand);
+    color: var(--bt-brand-ink);
+    outline: 3px solid var(--bt-focus);
+    outline-offset: 2px;
 }

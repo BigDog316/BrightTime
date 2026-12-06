@@ -31,7 +31,8 @@ You don't need an account to search.
   and internships), **neighbourhood**, **highest price** or **free only**.
 - Search **near a school** or **near an address**, within a distance if you like. As you type an
   address, matching addresses in the county appear under the box once you pause; pick one, or
-  keep typing. An address is used for that one search and never kept. If it's in more than one place in the county, such as
+  keep typing. With a keyboard, the down and up arrows move through them, Enter picks one and
+  Escape hides them. An address is used for that one search and never kept. If it's in more than one place in the county, such as
   a Main Street in two towns, you're shown each one to pick from.
 - Sort by **best match**, **starts soonest**, **nearest** (once you've chosen a neighbourhood, a
   school or an address) or **newest**.

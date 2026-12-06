@@ -102,8 +102,9 @@
                    data-suggest="@(Geocoder.IsConfigured ? SuggestPath : null)" data-suggest-min="@(Geocoder.IsConfigured ? NearAddress.MinSuggestLength : null)" />
             @if (Geocoder.IsConfigured)
             {
-                @* Filled by address-suggest.js as the person types (D192); empty and hidden without it. *@
-                <ul class="address-suggestions" id="nearAddress-suggestions" aria-label="@T["finder.suggest.list"]" hidden></ul>
+                @* Filled by address-suggest.js as the person types (D192), which also makes the field a
+                   combobox over this list (D194); empty and hidden without it. *@
+                <ul class="address-suggestions" id="nearAddress-suggestions" role="listbox" aria-label="@T["finder.suggest.list"]" hidden></ul>
                 <p class="visually-hidden" role="status" id="nearAddress-suggested" data-count-text="@T["finder.suggest.count"]"></p>
             }
             <p class="hint" id="nearAddress-hint">@T["finder.field.near_address_hint"]</p>

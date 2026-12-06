@@ -9212,6 +9212,50 @@ nothing without it); `NotificationApiTests` and `AppClientContractTests` (`held`
 adult, and the app's client reads it).
 The whole suite, 1910 tests, passed here.
 
+### D194 — The address field as a combobox (**proposed**)
+
+D192's suggestions were a list of buttons after the address field, reached with Tab: the arrow
+keys did nothing, and a screen reader wasn't told the field had a list. Sam chose on 2026-12-05
+to make it an ARIA 1.2 combobox, in the app and on the website.
+
+**The pattern.** The field is `role="combobox"` with `aria-autocomplete="list"`,
+`aria-controls` on the list and `aria-expanded` kept in step. The list is `role="listbox"`, and
+each suggestion is `role="option"` with its own id. Focus stays in the field; the option the
+arrow keys are on is `aria-selected="true"` and named by the field's `aria-activedescendant`.
+- **Down** opens a closed list on its first option, then moves on; **Up** opens on the last, then
+  moves back. Both wrap round.
+- **Enter** takes the option the arrows are on. With none active it does what it did before: on
+  the website it sends the form.
+- **Escape** closes the list and keeps what's typed, and drops a question still out; Down opens
+  the list again. Leaving the field closes it too.
+- **A click or tap** takes an option. Pressing one doesn't take focus from the field, so the list
+  isn't closed under it.
+- The active option is filled and outlined, so it reads without colour. The count is still said
+  once suggestions come ("Addresses that match: 2").
+
+**On the website** `address-suggest.js` adds the combobox's attributes when it starts, so without
+JavaScript the field stays a plain text field over an empty, hidden list. **In the app** the
+state is `SuggestionList` (the items, whether open, the active one), and the screen draws it.
+
+**A browser test at last.** The E2E site now has a geocoder address set
+(`Geocoding:Nominatim:BaseUrl`, at which nothing answers), so `/search` offers suggestions there.
+`AddressComboboxTests` answers `/api/v1/geocode` in the browser and drives the field in Chromium
+and WebKit, closing D192's gap that the website's script had no test that runs it.
+
+**Known gaps.**
+- **In the app, Up and Down also move the caret** to the start or end of the field: Blazor can't
+  stop a key's default for some keys and not others.
+- **The app's screen** still has no test that types into it; `SuggestionList` is tested on its own.
+- **No screen-reader pass** (NVDA, VoiceOver, TalkBack): the pattern is the ARIA practices', and
+  the browser tests check the attributes, not what's spoken.
+- **Not tried against a real Nominatim** (D192).
+
+Tests: `AddressComboboxTests` (the attributes, the arrows wrapping, Enter taking an option without
+searching, Escape, a click, asked without cookies or a referrer; and Enter still searching when
+nothing is suggested); `SuggestionListTests`; `AddressSuggestionsWebTests` (a listbox, and no
+combobox until the script runs).
+The whole suite, 1918 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

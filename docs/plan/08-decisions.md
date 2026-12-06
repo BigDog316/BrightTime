@@ -9372,7 +9372,7 @@ keeps a day-6 item and deletes a day-8 one); `RetentionApiTests` (every tenant s
 `daily_email_item` at 7 days).
 The whole suite, 1920 tests, passed here.
 
-### D197 — Typo tolerance through the catalogue's words (**proposed**)
+### D197 — Typo tolerance through the catalogue's words (**accepted 2026-12-06**)
 
 A misspelt search cost about 66 ms on the synthetic load (D113): when the words as written
 matched nothing, the finder ran `<<%` against every candidate row of `listing_search`. Sam chose on

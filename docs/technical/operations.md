@@ -556,6 +556,11 @@ is the deployment's to do. SMTP reports no bounces or complaints after it accept
 none are recorded; to stop mail to an address, add its keyed hash to `notify.suppression_list`
 with channel `email`.
 
+Someone can choose to have them once a day instead (D195). Their notifications, except deadline
+and session reminders, wait in `notify.digest_item`, and job `notify.send_daily_email` sends one
+email at `Notifications:DigestAt` (7:00 unless set) in the county's zone, with template
+`email.digest` in `notify.delivery`. It counts once towards the 20.
+
 ## Badges
 
 - Set `Security:SigningKeys:default` (or one key per organisation) in the Api before anyone awards

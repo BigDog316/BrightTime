@@ -70,6 +70,28 @@ create table preference (
   constraint ck_preference_channel check (channel in ('email','sms','push','in_app'))
 );
 
+-- One notification email a day instead of one as each comes (D195): a row is the choice.
+create table email_digest (
+  user_id    uuid primary key references identity.app_user(id) on delete cascade,
+  tenant_id  uuid not null references platform.tenant(id) on delete cascade,
+  chosen_at  timestamptz not null default now()
+);
+
+-- A notification waiting for its person's daily email (D195): what to say and where it leads.
+-- Deleted once that email is sent, or can't be.
+create table digest_item (
+  id          uuid primary key,
+  tenant_id   uuid not null references platform.tenant(id) on delete cascade,
+  user_id     uuid not null references identity.app_user(id) on delete cascade,
+  notification_kind text not null,
+  title_key   text not null,
+  arguments   jsonb not null default '{}'::jsonb,
+  deep_link   text,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz
+);
+create index ix_digest_item_user on digest_item (user_id, created_at);
+
 create table push_device (
   id          uuid primary key,
   tenant_id   uuid not null references platform.tenant(id) on delete cascade,

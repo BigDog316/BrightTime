@@ -431,8 +431,11 @@ public sealed record InboxItem(Guid Id, string Kind, string Title, string Body, 
 
 public sealed record ChannelChoice(string Kind, string Channel, bool Enabled);
 
-/// <summary>Notification settings; <c>Held</c> (answers only) names the channels that send the account nothing (D193).</summary>
-public sealed record NotificationSettings(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoice> Choices, ChannelsHeld? Held = null);
+/// <summary>
+/// Notification settings; <c>Held</c> (answers only) names the channels that send the account
+/// nothing (D193); <c>DailyEmail</c> is email once a day (D195), and null on a save keeps it.
+/// </summary>
+public sealed record NotificationSettings(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoice> Choices, ChannelsHeld? Held = null, bool? DailyEmail = null);
 
 /// <summary>Channels that bring the account nothing whatever is ticked, and why: <c>under_13</c> or <c>needs_consent</c>.</summary>
 public sealed record ChannelsHeld(string Reason, IReadOnlyList<string> Channels);

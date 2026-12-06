@@ -119,9 +119,13 @@ public sealed class TextRemindersScreenTests
         html.IndexOf("notifications-held", StringComparison.Ordinal).ShouldBeLessThan(html.IndexOf("<form", StringComparison.Ordinal));
         System.Text.RegularExpressions.Regex.Count(html, "aria-describedby=\"notifications-held\"").ShouldBe(1, "only the email box is described by it");
 
-        const string Free = """{"quietFrom":null,"quietTo":null,"held":null,"choices":[{"kind":"session_reminder","channel":"email","enabled":true}]}""";
+        html.ShouldContain("name=\"email-often\" checked aria-describedby=\"email-often-hint\" /> As each one comes", Case.Sensitive, "as each comes until chosen otherwise (D195)");
+
+        const string Free = """{"quietFrom":null,"quietTo":null,"held":null,"dailyEmail":true,"choices":[{"kind":"session_reminder","channel":"email","enabled":true}]}""";
         using FakeApi adult = SignedIn().Json(HttpMethod.Get, "me/notification-preferences", Free).Json(HttpMethod.Get, "me/texts", Settings(offered: false));
-        Shown(await RenderAsync<NotificationPreferences>(adult)).ShouldNotContain("notifications-held");
+        string daily = Shown(await RenderAsync<NotificationPreferences>(adult));
+        daily.ShouldNotContain("notifications-held");
+        daily.ShouldContain("name=\"email-often\" checked aria-describedby=\"email-often-hint\" /> Once a day, in the morning");
     }
 
     [Fact]

@@ -55,6 +55,14 @@ else
             </fieldset>
         }
 
+        @* How often email comes (D195): each as it comes, or the day's together in the morning. *@
+        <fieldset>
+            <legend>@T["app.email_often.legend"]</legend>
+            <p class="hint" id="email-often-hint">@T["app.email_often.hint"]</p>
+            <label class="check"><input type="radio" name="email-often" value="each" checked="@(!_daily)" aria-describedby="email-often-hint" /> @T["app.email_often.each"]</label>
+            <label class="check"><input type="radio" name="email-often" value="daily" checked="@_daily" aria-describedby="email-often-hint" /> @T["app.email_often.daily"]</label>
+        </fieldset>
+
         <fieldset>
             <legend>@T["app.quiet.heading"]</legend>
             <p class="hint" id="quiet-hint">@T["app.quiet.explain"]</p>
@@ -87,6 +95,7 @@ else
 
     private NotificationSettings? _settings;
     private ChannelsHeld? _held;
+    private bool _daily;
     private string? _quietFrom;
     private string? _quietTo;
     private string? _problem;
@@ -102,6 +111,7 @@ else
             _held = await Get<NotificationPreferences>().HeldAsync(Actor, HttpContext.RequestAborted);
             _quietFrom = Clock(_settings.QuietFrom);
             _quietTo = Clock(_settings.QuietTo);
+            _daily = _settings.DailyEmail == true;
             _textsOffered = (await Get<TextMessages>().GetAsync(Actor, HttpContext.RequestAborted)).Offered;
         }
     }
@@ -112,6 +122,7 @@ else
         _quietFrom = FormValue("quiet-from").Trim();
         _quietTo = FormValue("quiet-to").Trim();
         List<ChannelChoice> choices = [.. _settings!.Choices.Select(c => c with { Enabled = FormValue(Field(c)) == "yes" })];
+        _daily = FormValue("email-often") == "daily";
         _settings = _settings with { Choices = choices };
 
         if (!TryTime(_quietFrom, out TimeOnly? from) || !TryTime(_quietTo, out TimeOnly? to))
@@ -120,7 +131,7 @@ else
             return;
         }
 
-        Result<NotificationSettings> saved = await Get<NotificationPreferences>().SetAsync(Actor, new NotificationSettings(from, to, choices), HttpContext.RequestAborted);
+        Result<NotificationSettings> saved = await Get<NotificationPreferences>().SetAsync(Actor, new NotificationSettings(from, to, choices, _daily), HttpContext.RequestAborted);
         if (saved.IsSuccess)
         {
             Navigation.NavigateTo("/account/notifications?done=saved");

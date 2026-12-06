@@ -41,6 +41,14 @@ else
                 </fieldset>
             }
 
+            @* How often email comes (D195): each as it comes, or the day's together in the morning. *@
+            <fieldset>
+                <legend>@T["app.email_often.legend"]</legend>
+                <p class="hint" id="email-often-hint">@T["app.email_often.hint"]</p>
+                <label class="check"><input type="radio" name="email-often" checked="@(!_daily)" @onchange="() => Often(false)" aria-describedby="email-often-hint" /> @T["app.email_often.each"]</label>
+                <label class="check"><input type="radio" name="email-often" checked="@_daily" @onchange="() => Often(true)" aria-describedby="email-often-hint" /> @T["app.email_often.daily"]</label>
+            </fieldset>
+
             <fieldset>
                 <legend>@T["app.quiet.heading"]</legend>
                 <p class="hint">@T["app.quiet.explain"]</p>
@@ -83,6 +91,7 @@ else
     private List<ChannelChoice>? _choices;
     private ChannelsHeld? _held;
     private bool _halfWindow;
+    private bool _daily;
     private TimeOnly? _quietFrom;
     private TimeOnly? _quietTo;
     private ApiProblem? _problem;
@@ -111,12 +120,19 @@ else
     {
         _choices = [.. s.Choices];
         _held = s.Held;
+        _daily = s.DailyEmail == true;
         _quietFrom = Time(s.QuietFrom);
         _quietTo = Time(s.QuietTo);
     }
 
     private static TimeOnly? Time(string? value) =>
         TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly t) ? t : null;
+
+    private void Often(bool daily)
+    {
+        _saved = false;
+        _daily = daily;
+    }
 
     private void Set(ChannelChoice choice, ChangeEventArgs e)
     {
@@ -139,7 +155,8 @@ else
         ApiResult<NotificationSettings> saved = await Api.SetNotificationSettingsAsync(new NotificationSettings(
             _quietFrom?.ToString("HH:mm", CultureInfo.InvariantCulture),
             _quietTo?.ToString("HH:mm", CultureInfo.InvariantCulture),
-            _choices!));
+            _choices!,
+            DailyEmail: _daily));
         _busy = false;
         _problem = saved.Problem;
         if (saved.Value is { } s)

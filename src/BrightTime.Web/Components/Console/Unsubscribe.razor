@@ -60,5 +60,6 @@ else
         _stopped = await Get<EmailUnsubscribe>().ApplyAsync(FormValue(EmailUnsubscribe.TokenParameter), HttpContext.RequestAborted);
     }
 
-    private string KindName(string kind) => T["app.notify_kind." + kind];
+    /// <summary>The kind's name, or "every kind of notification" for a daily email's link (D195).</summary>
+    private string KindName(string kind) => kind == EmailUnsubscribe.AllKinds ? T["site.unsubscribe.all"] : T["app.notify_kind." + kind];
 }

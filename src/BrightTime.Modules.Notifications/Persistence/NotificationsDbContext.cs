@@ -36,6 +36,40 @@ public sealed class NotificationRecord
     public DateTimeOffset? ExpiresAt { get; init; }
 }
 
+/// <summary><c>notify.email_digest</c>: the person chose one notification email a day (D195).</summary>
+public sealed class EmailDigestRecord
+{
+    public Guid UserId { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public DateTimeOffset ChosenAt { get; init; }
+}
+
+/// <summary><c>notify.digest_item</c>: a notification waiting for its person's daily email (D195).</summary>
+public sealed class DigestItemRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public Guid UserId { get; init; }
+
+    public required string NotificationKind { get; init; }
+
+    /// <summary>The catalogue key the email words it with, as the push does.</summary>
+    public required string TitleKey { get; init; }
+
+    /// <summary>JSON: the title's arguments.</summary>
+    public string Arguments { get; init; } = "{}";
+
+    public string? DeepLink { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset? ExpiresAt { get; init; }
+}
+
 /// <summary><c>notify.preference</c>: whether one kind arrives on one channel, and its quiet hours.</summary>
 public sealed class PreferenceRecord
 {
@@ -202,6 +236,10 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     public DbSet<SuppressionRecord> Suppressions => Set<SuppressionRecord>();
 
+    public DbSet<EmailDigestRecord> EmailDigests => Set<EmailDigestRecord>();
+
+    public DbSet<DigestItemRecord> DigestItems => Set<DigestItemRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -247,6 +285,21 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
         {
             b.ToTable("suppression_list");
             b.HasKey(x => new { x.TenantId, x.Channel, x.AddressHash });
+        });
+
+        modelBuilder.Entity<EmailDigestRecord>(b =>
+        {
+            b.ToTable("email_digest");
+            b.HasKey(x => x.UserId);
+            b.Property(x => x.UserId).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<DigestItemRecord>(b =>
+        {
+            b.ToTable("digest_item");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Arguments).HasColumnType("jsonb");
         });
 
         modelBuilder.ApplySnakeCaseNames();

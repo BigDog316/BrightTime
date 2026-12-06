@@ -163,6 +163,9 @@ A notification email (D190) records its address as a keyed hash in `notify.deliv
 words aren't kept. Its unsubscribe link names the person (their id) and the kind, signed with a
 keyed hash under the tenant's data key; it can only turn that kind's email off, and it's sent
 with no referrer and kept out of search engines.
+For someone who chose one email a day (D195), each notification waits in `notify.digest_item` (its
+kind, title key, arguments and link) until that email goes, and is then deleted. It's in a copy of
+the person's data and is deleted with the account. The daily email's link turns off every kind.
 
 Lookups on an encrypted value use a keyed **blind index** (for example
 `identity.app_user.phone_blind_index`), and exact tokens such as a phone's push token a keyed

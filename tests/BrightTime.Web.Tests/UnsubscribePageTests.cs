@@ -10,7 +10,7 @@ namespace BrightTime.Web.Tests;
 /// <summary>
 /// The page a notification email's "Stop these emails" link opens (D190), with nobody signed in:
 /// opening it asks and changes nothing; the button stops that kind of email; a link that isn't
-/// good says so.
+/// good says so. A daily email's link (D195) stops every kind.
 /// </summary>
 [Collection(ConsoleDatabase.Name)]
 public sealed class UnsubscribePageTests(ConsoleFixture db)
@@ -64,6 +64,21 @@ public sealed class UnsubscribePageTests(ConsoleFixture db)
             browser.Html.ShouldNotContain("name=\"t\"");
             await browser.GetAsync("/unsubscribe");
             Shown(browser.Html).ShouldContain("This link doesn't work.");
+
+            // A daily email's link (D195): asks about every kind, and stops them all.
+            string all;
+            await using (AsyncServiceScope scope = db.Factory.Services.CreateAsyncScope())
+            {
+                scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(new TenantId(db.Data.TenantId), TimeZoneInfo.Utc, Locale.English);
+                all = await scope.ServiceProvider.GetRequiredService<EmailUnsubscribe>().TokenAsync(user, EmailUnsubscribe.AllKinds, TestContext.Current.CancellationToken);
+            }
+
+            string allPage = "/unsubscribe?t=" + Uri.EscapeDataString(all);
+            await browser.GetAsync(allPage);
+            Shown(browser.Html).ShouldContain("Stop emails for: every kind of notification?");
+            (await browser.PostAsync(allPage, "unsubscribe", ("t", all))).StatusCode.ShouldBe(HttpStatusCode.OK);
+            Shown(browser.Html).ShouldContain("Done. We won't email you for: every kind of notification.");
+            (await db.ScalarAsync<long>("select count(*) from notify.preference where user_id = @u and channel = 'email' and is_enabled", ("u", user))).ShouldBe(0);
         }
         finally
         {

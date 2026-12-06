@@ -77,6 +77,9 @@ public sealed partial class NotificationEmailJob(
         ["GeneralFailure", "ServiceNotAvailable", "MailboxBusy", "LocalErrorInProcessing", "InsufficientStorage", "ClientNotPermitted"],
         StringComparer.Ordinal);
 
+    /// <summary>Whether an SMTP answer (a <c>SmtpStatusCode</c> name) is worth trying again.</summary>
+    public static bool IsWorthTryingAgain(string code) => TryAgain.Contains(code);
+
     /// <summary>The delivery's id, the person and what to say: no address (the worker reads every tenant's jobs).</summary>
     public sealed record Payload(
         Guid DeliveryId,

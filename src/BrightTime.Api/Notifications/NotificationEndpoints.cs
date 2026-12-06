@@ -16,13 +16,14 @@ public sealed record DeviceResponse(Guid Id, string Platform, DateTimeOffset Reg
 
 public sealed record ChannelChoiceDto(string? Kind, string? Channel, bool Enabled);
 
-public sealed record NotificationSettingsDto(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoiceDto>? Choices);
+/// <summary>Settings to save; <c>dailyEmail</c> left out keeps that choice as it was (D195).</summary>
+public sealed record NotificationSettingsDto(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoiceDto>? Choices, bool? DailyEmail = null);
 
 /// <summary>
 /// The settings as saved, and the channels that send this account nothing whatever is ticked
 /// (D193): <c>held</c> is null when every channel can reach it.
 /// </summary>
-public sealed record NotificationSettingsResponse(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoiceDto> Choices, ChannelsHeld? Held);
+public sealed record NotificationSettingsResponse(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoiceDto> Choices, bool DailyEmail, ChannelsHeld? Held);
 
 public sealed record InboxItemResponse(Guid Id, string Kind, string Title, string Body, string? DeepLink, DateTimeOffset CreatedAt, bool IsRead);
 
@@ -75,7 +76,7 @@ public static class NotificationEndpoints
         }
 
         Result<NotificationSettings> set = await preferences.SetAsync(Actor(user),
-            new NotificationSettings(from, to, [.. (body.Choices ?? []).Select(c => new ChannelChoice(c.Kind ?? string.Empty, c.Channel ?? string.Empty, c.Enabled))]), ct);
+            new NotificationSettings(from, to, [.. (body.Choices ?? []).Select(c => new ChannelChoice(c.Kind ?? string.Empty, c.Channel ?? string.Empty, c.Enabled))], body.DailyEmail), ct);
         return set.IsSuccess ? Results.Ok(Dto(set.Value, await preferences.HeldAsync(Actor(user), ct))) : ApiProblems.From(set.Error);
     }
 
@@ -97,6 +98,7 @@ public static class NotificationEndpoints
         s.QuietFrom?.ToString("HH:mm", CultureInfo.InvariantCulture),
         s.QuietTo?.ToString("HH:mm", CultureInfo.InvariantCulture),
         [.. s.Choices.Select(c => new ChannelChoiceDto(c.Kind, c.Channel, c.Enabled))],
+        s.DailyEmail == true,
         held);
 
     private static TimeOnly? Time(string? text, string field, Dictionary<string, string[]> errors)

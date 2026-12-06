@@ -75,9 +75,13 @@ public sealed class NotificationSettingsPageTests(ConsoleFixture db)
             browser.Html.ShouldContain("value=\"21:00\"");
             (await SavedAsync()).ShouldBeEmpty();
 
+            // As each comes until chosen otherwise (D195).
+            browser.Html.ShouldContain("name=\"email-often\" value=\"each\" checked");
+            browser.Html.ShouldNotContain("value=\"daily\" checked");
+
             HttpResponseMessage saved = await browser.PostAsync(Page, "settings",
                 (Box("deadline_reminder", "email"), "yes"), (Box("deadline_reminder", "push"), "yes"), (Box("deadline_reminder", "in_app"), "yes"),
-                (Box("badge_awarded", "in_app"), "yes"), ("quiet-from", "21:00"), ("quiet-to", "07:00"));
+                (Box("badge_awarded", "in_app"), "yes"), ("email-often", "daily"), ("quiet-from", "21:00"), ("quiet-to", "07:00"));
             saved.StatusCode.ShouldBe(HttpStatusCode.Redirect);
             saved.Headers.Location!.PathAndQuery.ShouldBe(Page + "?done=saved");
             (await SavedAsync()).ShouldBe(
@@ -88,6 +92,8 @@ public sealed class NotificationSettingsPageTests(ConsoleFixture db)
             Shown(browser.Html).ShouldContain("Saved.");
             browser.Html.ShouldContain("name=\"quiet-from\" type=\"time\" value=\"21:00\"");
             browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "email")}\" type=\"checkbox\" value=\"yes\" checked");
+            browser.Html.ShouldContain("name=\"email-often\" value=\"daily\" checked");
+            (await db.ScalarAsync<long>("select count(*) from notify.email_digest where user_id = @u", ("u", user))).ShouldBe(1);
 
             await SwitchTextsAsync(true);
             await browser.GetAsync(Page);
@@ -96,7 +102,7 @@ public sealed class NotificationSettingsPageTests(ConsoleFixture db)
         finally
         {
             await SwitchTextsAsync(false);
-            await db.ScalarAsync<int>("delete from notify.preference where user_id = @u; select 1;", ("u", user));
+            await db.ScalarAsync<int>("delete from notify.preference where user_id = @u; delete from notify.email_digest where user_id = @u; select 1;", ("u", user));
         }
     }
 

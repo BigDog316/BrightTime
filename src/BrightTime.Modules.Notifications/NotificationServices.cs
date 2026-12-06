@@ -29,8 +29,11 @@ public sealed record DeviceView(Guid Id, string Platform, DateTimeOffset Registe
 
 public sealed record ChannelChoice(string Kind, string Channel, bool Enabled);
 
-/// <summary>A person's notification settings: one quiet window, and which kinds arrive where.</summary>
-public sealed record NotificationSettings(TimeOnly? QuietFrom, TimeOnly? QuietTo, IReadOnlyList<ChannelChoice> Choices);
+/// <summary>
+/// A person's notification settings: one quiet window, which kinds arrive where, and whether
+/// email comes once a day (D195). Saving with <c>DailyEmail</c> null leaves that as it was.
+/// </summary>
+public sealed record NotificationSettings(TimeOnly? QuietFrom, TimeOnly? QuietTo, IReadOnlyList<ChannelChoice> Choices, bool? DailyEmail = null);
 
 /// <summary>
 /// Channels that bring an account nothing, whatever it has ticked, and why (D193). The one rule
@@ -172,7 +175,7 @@ public sealed class PushDevices(NotificationsDbContext db, IFieldCipher cipher, 
 }
 
 /// <summary>Which kinds of notification arrive on which channels, and when to stay quiet.</summary>
-public sealed class NotificationPreferences(NotificationsDbContext db, ITenantContext tenant, IIdentityQueries identity)
+public sealed class NotificationPreferences(NotificationsDbContext db, ITenantContext tenant, IIdentityQueries identity, IClock clock)
 {
     /// <summary>What the account can't be sent, whatever it ticks; null when every channel can reach it (D193).</summary>
     public async Task<ChannelsHeld?> HeldAsync(UserId user, CancellationToken cancellationToken = default) =>
@@ -186,7 +189,8 @@ public sealed class NotificationPreferences(NotificationsDbContext db, ITenantCo
         db.InTransactionAsync(async ct =>
         {
             List<PreferenceRecord> mine = await db.Preferences.AsNoTracking().Where(p => p.UserId == user.Value).ToListAsync(ct).ConfigureAwait(false);
-            return Settings(mine);
+            bool daily = await db.EmailDigests.AnyAsync(d => d.UserId == user.Value, ct).ConfigureAwait(false);
+            return Settings(mine, daily);
         }, cancellationToken);
 
     public Task<Result<NotificationSettings>> SetAsync(UserId user, NotificationSettings settings, CancellationToken cancellationToken = default) =>
@@ -239,11 +243,22 @@ public sealed class NotificationPreferences(NotificationsDbContext db, ITenantCo
                 }
             }
 
+            // Once a day or as each comes (D195); left as it was when not given.
+            EmailDigestRecord? digest = await db.EmailDigests.FirstOrDefaultAsync(d => d.UserId == user.Value, ct).ConfigureAwait(false);
+            if (settings.DailyEmail == true && digest is null)
+            {
+                db.EmailDigests.Add(new EmailDigestRecord { UserId = user.Value, TenantId = tenant.TenantId.Value, ChosenAt = clock.UtcNow });
+            }
+            else if (settings.DailyEmail == false && digest is not null)
+            {
+                db.EmailDigests.Remove(digest);
+            }
+
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
-            return Result<NotificationSettings>.Success(Settings(mine));
+            return Result<NotificationSettings>.Success(Settings(mine, settings.DailyEmail ?? digest is not null));
         }, cancellationToken);
 
-    private static NotificationSettings Settings(IReadOnlyList<PreferenceRecord> mine)
+    private static NotificationSettings Settings(IReadOnlyList<PreferenceRecord> mine, bool daily)
     {
         PreferenceRecord? push = mine.FirstOrDefault(p => p.Channel == NotificationChannels.Push && p.QuietFromLocal is not null);
         return new NotificationSettings(
@@ -252,7 +267,8 @@ public sealed class NotificationPreferences(NotificationsDbContext db, ITenantCo
             [.. from kind in NotificationKinds.UserConfigurable
                 from channel in NotificationChannels.UserConfigurable
                 select new ChannelChoice(kind, channel,
-                    mine.FirstOrDefault(p => p.NotificationKind == kind && p.Channel == channel)?.IsEnabled ?? DefaultOn(channel))]);
+                    mine.FirstOrDefault(p => p.NotificationKind == kind && p.Channel == channel)?.IsEnabled ?? DefaultOn(channel))],
+            daily);
     }
 
     /// <summary>A channel's setting before the person makes one: email only once they choose it (D190).</summary>
@@ -314,6 +330,7 @@ public sealed class NotificationRequestedHandler(
     IFieldCipher cipher,
     NotificationTextFactory words,
     IPushSender push,
+    DailyEmailSchedule daily,
     IClock clock) : IModuleMessageHandler<NotificationRequested>
 {
     public async Task HandleAsync(NotificationRequested message, CancellationToken cancellationToken)
@@ -374,7 +391,13 @@ public sealed class NotificationRequestedHandler(
 
             // Email, when the person chose this kind by email (D190): at once, since an email
             // wakes nobody; the job checks the rest when it runs.
-            if (NotificationKinds.UserConfigurable.Contains(message.Kind) && On(NotificationChannels.Email))
+            if (NotificationKinds.UserConfigurable.Contains(message.Kind) && On(NotificationChannels.Email)
+                && !DailyEmailSchedule.ComesAtOnce.Contains(message.Kind)
+                && await db.EmailDigests.AnyAsync(d => d.UserId == message.UserId, ct).ConfigureAwait(false))
+            {
+                await HoldForDailyEmailAsync(message, ct).ConfigureAwait(false);
+            }
+            else if (NotificationKinds.UserConfigurable.Contains(message.Kind) && On(NotificationChannels.Email))
             {
                 await db.EnqueueJobAsync(new JobRequest
                 {
@@ -432,6 +455,43 @@ public sealed class NotificationRequestedHandler(
                     .ExecuteUpdateAsync(s => s.SetProperty(d => d.RevokedAt, now), ct), cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// Keeps the notification for the person's daily email (D195), and books that email for the
+    /// next send time, once: later ones the same day join the same job.
+    /// </summary>
+    private async Task HoldForDailyEmailAsync(NotificationRequested message, CancellationToken ct)
+    {
+        Guid itemId = IdFor(tenant.TenantId.Value, "digest\n" + message.DedupeKey);
+        if (!await db.DigestItems.AnyAsync(i => i.Id == itemId, ct).ConfigureAwait(false))
+        {
+            db.DigestItems.Add(new DigestItemRecord
+            {
+                Id = itemId,
+                TenantId = tenant.TenantId.Value,
+                UserId = message.UserId,
+                NotificationKind = message.Kind,
+                TitleKey = message.TitleKey,
+                Arguments = JsonSerializer.Serialize(message.Arguments),
+                DeepLink = message.DeepLink,
+                CreatedAt = clock.UtcNow,
+                ExpiresAt = message.ExpiresAt,
+            });
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        DateTimeOffset sendAt = daily.NextAfter(clock.UtcNow, tenant.TimeZone);
+        string day = sendAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        await db.EnqueueJobAsync(new JobRequest
+        {
+            JobType = DailyEmailJob.JobType,
+            TenantId = tenant.TenantId,
+            Payload = new DailyEmailJob.Payload(IdFor(tenant.TenantId.Value, $"daily-email\n{message.UserId:N}\n{day}"), message.UserId, sendAt),
+            UniqueKey = $"{DailyEmailJob.JobType}:{message.UserId:N}:{day}",
+            RunAfter = sendAt,
+            MaxAttempts = 5,
+        }, ct).ConfigureAwait(false);
     }
 
     /// <summary>A stable id per tenant and dedupe key: version 8, from SHA-256.</summary>
@@ -532,6 +592,12 @@ public static class NotificationsModule
         // Notification emails (D190), booked by the handler above, with their unsubscribe links.
         services.AddScoped<EmailUnsubscribe>();
         services.AddJobHandler<NotificationEmailJob>();
+
+        // One email a day for those who chose it (D195), at Notifications:DigestAt in each tenant's zone.
+        services.TryAddSingleton(configuration?.GetValue<TimeOnly?>(DailyEmailSchedule.SettingName) is { } at
+            ? new DailyEmailSchedule(at)
+            : DailyEmailSchedule.Default);
+        services.AddJobHandler<DailyEmailJob>();
         return services;
     }
 }

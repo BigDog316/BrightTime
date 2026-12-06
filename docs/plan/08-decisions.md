@@ -9256,6 +9256,70 @@ nothing is suggested); `SuggestionListTests`; `AddressSuggestionsWebTests` (a li
 combobox until the script runs).
 The whole suite, 1918 tests, passed here.
 
+### D195 — One notification email a day (**proposed**)
+
+D190 sends a notification email for each notification as it comes, up to 20 a day. A family with
+two children in three programs could get a dozen. Sam chose on 2026-12-06 to let a person have
+them once a day instead.
+
+**The choice.** Notification settings, in the app and on the website, ask **How often emails
+come**: **As each one comes** (as before) or **Once a day, in the morning**. It's one choice for
+the account, kept as a row in `notify.email_digest`; which kinds come by email is still chosen
+kind by kind. The API's settings carry it as `dailyEmail`. A `PUT` without it leaves it as it was,
+so the older app's saves don't undo it.
+
+**What waits.** Every kind waits except deadline and session reminders
+(`DailyEmailSchedule.ComesAtOnce`): a reminder is about a time, and the morning may be too late.
+The inbox and the phone are unchanged; only email waits.
+
+**How it goes.** For a kind on by email, for someone who chose once a day, the handler keeps the
+notification in `notify.digest_item` (its kind, title key, arguments, link and expiry, once per
+notification). It then books `notify.send_daily_email` for the next send time,
+`Notifications:DigestAt` (7:00 unless set) in the county's zone. The job is booked once per person
+per day (`UniqueKey`), so later notifications join it.
+- **At the send time** the job takes what waited until then, newest first, and checks each again.
+  A kind switched off by email since, or one past its expiry (a deadline gone), is left out.
+- **The account is checked as for any notification email** (D190, D193): email allowed, a
+  confirmed address not on the suppression list, and under the day's limit. The daily email
+  counts once towards the 20.
+- **One email** lists each notification's title, words and **Open** link, up to 50, then "And 12
+  more." It is sent through `Email:*`, with a row in `notify.delivery` (`email.digest`).
+- **What it took is deleted** once it's sent, or once it can't be. A mail server that can't take it
+  now keeps them for the job's next try, as D190's job does.
+- Something that comes after the send time waits for the next day's email. On a day the clocks go
+  forward over the send time (only a time in the hour they skip), it goes an hour later.
+
+**Stopping it.** The daily email's **Stop these emails** link and its `List-Unsubscribe` header
+stop every kind of notification email, since that's what the email is. The stop page says so
+("every kind of notification"). A link from a single notification email still stops only its
+kind.
+
+**Known gaps.**
+- **One time for everyone.** Nobody can choose their own hour.
+- **Changing back to "as each comes"** doesn't send what's already waiting: it still comes in the
+  next morning's email.
+- **A daily email held back** by the day's limit or the suppression list drops what waited. It's
+  all still in the inbox.
+- **Nothing prunes `notify.digest_item`.** If a job dies after its five tries, what it held goes
+  out in the next day's email. If no next email comes, it stays until the account is deleted.
+- **Not tried against a mail server:** the tests write to a folder, and it wasn't walked in
+  mailpit.
+- **The app's save** has no test that presses it: screen tests render, they don't submit.
+- **The new words are machine-drafted** in five languages (Q13).
+
+Migration `0010-daily-notification-email` adds both tables, with row-level security and the
+worker's grants. A copy of one's data includes them (`daily_email`,
+`waiting_for_daily_email`), and deleting an account deletes them.
+
+Tests: `DailyEmailTests` (the next send time in New York, over the clocks changing; the whole
+flow: four held, a reminder sent at once, one job at 7:00, a kind switched off and an expired one
+left out, one email newest first, the items deleted, its link stopping every kind, and a day with
+nothing still wanted sending nothing); `NotificationSettingsPageTests` (as each comes until
+chosen, once a day saved); `NotificationApiTests` and `AppClientContractTests` (`dailyEmail`,
+and a `PUT` without it keeping it); `TextRemindersScreenTests` (the app's radios);
+`UnsubscribePageTests` (a link for every kind).
+The whole suite, 1920 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

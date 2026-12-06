@@ -126,6 +126,7 @@ Generate a symmetric key with `openssl rand -base64 32`, and an RSA key with
 | `Privacy:ErasureLedger` | ● | | **Required outside Development.** The folder where each completed deletion is written down, kept off the host like the WAL archive (D173) |
 | `Privacy:ErasureLedgerDays` | ● | `44` | Days a ledger record is kept after its deletion; the worker refuses to start unless it's more than `Privacy:BackupRetentionDays` (D176) |
 | `Privacy:BackupRetentionDays` | ● | `14` | Days you keep a base backup and the WAL since it: say what you really keep (D176) |
+| `Notifications:DigestAt` | ● | `07:00` | When the daily notification email goes, in each county's zone, for those who chose it (D195) |
 | `Retention:OutboxDays` | ● | `30` | Days a dispatched outbox message is kept; one never dispatched is kept (D176) |
 | `Retention:JobDays` | ● | `30` | Days a job that succeeded or was cancelled is kept; a dead one is kept (D176) |
 

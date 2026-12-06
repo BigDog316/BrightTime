@@ -103,6 +103,11 @@ your mail app's own unsubscribe button does the same. To have them again, switch
 here, in the app or on the website. You don't need the app to get emails: choose them on the
 website. Children under 13 don't get notification emails.
 
+**How often emails come.** Choose **Once a day, in the morning** to get one email each morning with
+everything since the last one, instead of an email for each. Session and deadline reminders still
+come when they're due. **Stop these emails** in the daily email stops every kind of notification
+email.
+
 If something you tick can't reach you, the settings say so above the choices: an account for a
 child under 13 gets no emails, and an account whose parent or guardian hasn't agreed to it yet
 gets nothing by email or on a phone. Notifications still come to the inbox.

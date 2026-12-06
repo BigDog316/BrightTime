@@ -430,6 +430,8 @@ begin
       ('notify',    'delivery'),
       ('notify',    'push_device'),
       ('notify',    'phone_verification'),
+      ('notify',    'email_digest'),
+      ('notify',    'digest_item'),
       ('analytics', 'youth_pseudonym'),
       ('analytics', 'participation_youth_day'),
       ('integration','security_incident'),

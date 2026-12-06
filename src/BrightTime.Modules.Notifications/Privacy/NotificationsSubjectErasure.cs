@@ -15,6 +15,8 @@ public sealed class NotificationsSubjectErasure(NotificationsDbContext db) : ISu
         ["notify.phone_verification.user_id"] = Erased.Deleted,
         ["notify.preference.user_id"] = Erased.Deleted,
         ["notify.push_device.user_id"] = Erased.Deleted,
+        ["notify.email_digest.user_id"] = Erased.Deleted,
+        ["notify.digest_item.user_id"] = Erased.Deleted,
         ["notify.delivery.user_id"] = Erased.Unlinked,
         ["notify.broadcast.sent_by"] = Erased.StaffWork,
     };
@@ -30,5 +32,7 @@ public sealed class NotificationsSubjectErasure(NotificationsDbContext db) : ISu
             "delete from notify.preference where user_id = @person",
             "delete from notify.push_device where user_id = @person",
             "delete from notify.phone_verification where user_id = @person",
+            "delete from notify.email_digest where user_id = @person",
+            "delete from notify.digest_item where user_id = @person",
         ], cancellationToken);
 }

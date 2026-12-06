@@ -114,6 +114,7 @@ public sealed class NotificationApiTests(ApiFixture api)
         JsonElement defaults = await me.GetFromJsonAsync<JsonElement>("api/v1/me/notification-preferences", Ct);
         defaults.GetProperty("quietFrom").ValueKind.ShouldBe(JsonValueKind.Null);
         defaults.GetProperty("held").ValueKind.ShouldBe(JsonValueKind.Null, "an adult can be sent everything (D193)");
+        defaults.GetProperty("dailyEmail").GetBoolean().ShouldBeFalse("email comes as each happens until chosen otherwise (D195)");
         // Everything on but email, which waits to be chosen (D190).
         defaults.GetProperty("choices").EnumerateArray().ShouldAllBe(c => c.GetProperty("enabled").GetBoolean() == (c.GetProperty("channel").GetString() != "email"));
 
@@ -122,17 +123,23 @@ public sealed class NotificationApiTests(ApiFixture api)
             quietFrom = "21:30",
             quietTo = "07:00",
             choices = new[] { new { kind = "deadline_reminder", channel = "push", enabled = false } },
+            dailyEmail = true,
         }, Ct);
         set.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         JsonElement mine = await me.GetFromJsonAsync<JsonElement>("api/v1/me/notification-preferences", Ct);
         mine.GetProperty("quietFrom").GetString().ShouldBe("21:30");
         mine.GetProperty("quietTo").GetString().ShouldBe("07:00");
+        mine.GetProperty("dailyEmail").GetBoolean().ShouldBeTrue();
         mine.GetProperty("choices").EnumerateArray()
             .Single(c => c.GetProperty("kind").GetString() == "deadline_reminder" && c.GetProperty("channel").GetString() == "push")
             .GetProperty("enabled").GetBoolean().ShouldBeFalse();
         mine.GetProperty("choices").EnumerateArray().Where(c => c.GetProperty("channel").GetString() == "email")
             .ShouldAllBe(c => !c.GetProperty("enabled").GetBoolean(), "saving other choices doesn't choose email");
+
+        // A save that doesn't say keeps it, as an app from before D195 sends.
+        (await me.PutAsJsonAsync("api/v1/me/notification-preferences", new { quietFrom = "21:30", quietTo = "07:00" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await me.GetFromJsonAsync<JsonElement>("api/v1/me/notification-preferences", Ct)).GetProperty("dailyEmail").GetBoolean().ShouldBeTrue();
 
         HttpResponseMessage half = await me.PutAsJsonAsync("api/v1/me/notification-preferences", new { quietFrom = "21:30" }, Ct);
         half.StatusCode.ShouldBe(HttpStatusCode.BadRequest);

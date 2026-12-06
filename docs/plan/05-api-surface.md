@@ -690,7 +690,7 @@ person searched for or where they are.
 - **Devices:** `POST /devices` and `DELETE /devices/{id}`.
 - **Settings and inbox:** `GET` and `PUT /me/notification-preferences` (choices by kind and
   channel, and one quiet window; since D193 the answer's `held` names the channels that can't
-  reach the account); `GET /me/notifications`; `POST /me/notifications/{id}/read`.
+  reach the account, and since D195 `dailyEmail` says whether email comes once a day); `GET /me/notifications`; `POST /me/notifications/{id}/read`.
 - **Texts** (2026-12-05, D188): `GET` and `PUT /me/texts` (whether offered, eligibility, the
   masked phone, the choices, the terms); `POST /me/texts/phone` sends a code,
   `POST /me/texts/phone/confirm` confirms it, `DELETE /me/texts/phone` removes it. The app uses

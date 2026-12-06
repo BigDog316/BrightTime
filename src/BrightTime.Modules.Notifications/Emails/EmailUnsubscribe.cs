@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BrightTime.Modules.Notifications.Emails;
 
-/// <summary>Which notification emails a link stops: one person's, of one kind.</summary>
+/// <summary>Which notification emails a link stops: one person's, of one kind or of all (<see cref="EmailUnsubscribe.AllKinds"/>).</summary>
 public sealed record UnsubscribeLink(Guid UserId, string Kind);
 
 /// <summary>
@@ -37,6 +37,9 @@ public sealed class EmailUnsubscribe(NotificationsDbContext db, ITenantContext t
     /// <summary>The API's one-click address for <c>List-Unsubscribe</c> (RFC 8058), which stops at once.</summary>
     public const string OneClickPath = "api/v1/email/unsubscribe";
 
+    /// <summary>The kind in a daily email's link (D195), which stops every kind: that's what the email is.</summary>
+    public const string AllKinds = "all";
+
     private const int MacBytes = 16;
 
     public async Task<string> TokenAsync(Guid userId, string kind, CancellationToken cancellationToken = default)
@@ -51,7 +54,7 @@ public sealed class EmailUnsubscribe(NotificationsDbContext db, ITenantContext t
     {
         string[] parts = (token ?? "").Split('.');
         if (parts.Length != 3 || !Guid.TryParseExact(parts[0], "N", out Guid userId)
-            || !NotificationKinds.UserConfigurable.Contains(parts[1]) || FromBase64Url(parts[2]) is not { Length: MacBytes } given)
+            || !(NotificationKinds.UserConfigurable.Contains(parts[1]) || parts[1] == AllKinds) || FromBase64Url(parts[2]) is not { Length: MacBytes } given)
         {
             return null;
         }
@@ -71,10 +74,11 @@ public sealed class EmailUnsubscribe(NotificationsDbContext db, ITenantContext t
         // Nobody is signed in, so the account itself can't be read here (it's behind the
         // authenticated-actor policy); its preferences can. A deleted account is kept as a
         // tombstone, so the row always has an account to point at.
+        string[] kinds = link.Kind == AllKinds ? [.. NotificationKinds.UserConfigurable] : [link.Kind];
         await db.InTransactionAsync(ct => db.Database.ExecuteSqlInterpolatedAsync(
             $"""
              insert into notify.preference (user_id, tenant_id, notification_kind, channel, is_enabled)
-             values ({link.UserId}, {tenant.TenantId.Value}, {link.Kind}, {NotificationChannels.Email}, false)
+             select {link.UserId}, {tenant.TenantId.Value}, k, {NotificationChannels.Email}, false from unnest({kinds}) as k
              on conflict (user_id, notification_kind, channel) do update set is_enabled = false
              """, ct), cancellationToken).ConfigureAwait(false);
         return link;

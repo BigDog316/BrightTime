@@ -9469,7 +9469,7 @@ configuration unbound) and `KettleSeedDatabaseTests` ("Orquesta juvenil" found i
 with nothing said, "orqesta juvenil" corrected and found).
 The whole suite, 1927 tests, passed here.
 
-### D198 — The app's screens pressed in tests, and quiet hours that save (**proposed**)
+### D198 — The app's screens pressed in tests, and quiet hours that save (**accepted 2026-12-06**)
 
 Each of D189, D191, D193, D194, D195 and D196 recorded the same gap. The app's screen tests render
 a screen to HTML and read it, so nothing typed into a screen or pressed a save. Sam chose on

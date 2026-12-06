@@ -9529,7 +9529,7 @@ no other app screen binds a time.
 Tests: `NotificationSettingsPressTests` (3), `TextRemindersPressTests` (3), `SearchPressTests` (3).
 The whole suite, 1936 tests, passed here.
 
-### D199 — Every form in the app pressed in tests, and what they found (**proposed**)
+### D199 — Every form in the app pressed in tests, and what they found (**accepted 2026-12-06**)
 
 D198 pressed three of the app's screens and recorded the rest as a gap. Sam chose on 2026-12-06
 to press the other 18 screens with a form, each for a save and a refusal, and to fix in this slice

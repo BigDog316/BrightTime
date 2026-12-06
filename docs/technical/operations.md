@@ -117,6 +117,9 @@ There is no production deployment yet. What one needs, from what is built:
   - add no security headers of its own: Web and Api send them (D153), and a second policy from
     the proxy would be enforced too, refusing the website's nonce'd script and its widgets' framing;
   - keep query strings out of the access log;
+  - accept response headers well past 4 KB: a network organiser's sign-in answers with about
+    4.3 KB of them, the sign-in cookie carrying every permission, and nginx's default 4 KB buffer
+    turns it into a 502 (`proxy_buffer_size 32k` in `dev.conf`);
   - terminate TLS, with HSTS.
 
   List the proxy in `Network:TrustedProxies`.

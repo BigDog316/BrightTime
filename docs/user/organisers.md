@@ -2,7 +2,9 @@
 
 This guide is for the county's network organisers: the people who decide which organisations and
 listings appear on BrightTime, and who run the site itself. Sign in, then use the links at the top
-of the console: **Review queue**, **Moderation**, **Taxonomy**, **Collections**, **Neighbourhood pages**, **Wording** and **Audit log**.
+of the console, one for each part of this guide: **Review queue**, **Moderation**, **Audit log**,
+**Taxonomy**, **Collections**, **Neighbourhood pages** and so on, to **Wording** and **Clearance
+rules**.
 The county's moderators see **Moderation** alone.
 
 - [The review queue](#the-review-queue)
@@ -12,10 +14,27 @@ The county's moderators see **Moderation** alone.
 - [Moderation: held messages](#moderation-held-messages)
 - [Moderation: held posts](#moderation-held-posts)
 - [Moderation history](#moderation-history)
+- [The showcase](#the-showcase)
 - [Taxonomy](#taxonomy)
 - [Collections](#collections)
 - [Neighbourhood pages](#neighbourhood-pages)
+- [Clearance rules](#clearance-rules)
+- [Training courses](#training-courses)
+- [Assets](#assets)
+- [Field campaigns](#field-campaigns)
+- [Surveys](#surveys)
+- [Ecosystem dashboard](#ecosystem-dashboard)
+- [Research requests](#research-requests)
+- [Public API keys](#public-api-keys)
+- [Widgets](#widgets)
+- [District connections](#district-connections)
+- [Supply and need](#supply-and-need)
+- [Desert scores](#desert-scores)
+- [Curriculum vetting](#curriculum-vetting)
 - [Wording](#wording)
+- [Security incidents](#security-incidents)
+- [Accessibility reports](#accessibility-reports)
+- [Requests about people's data](#requests-about-peoples-data)
 - [The audit log](#the-audit-log)
 - [Consent by signed form](#consent-by-signed-form)
 - [What you can't see](#what-you-cant-see)
@@ -30,6 +49,9 @@ The **Review queue** has four lists:
   version until you approve it.
 - **Published listings changed since review**: a change to a live listing's schedule, places or
   deadline goes live at once. Look these over, and unpublish anything that shouldn't be there.
+
+
+![The review queue: listings waiting for review, edits waiting, published listings changed, and organisations applying](images/web-organiser-review.png)
 
 ## Reviewing an organisation
 
@@ -73,6 +95,9 @@ Decide:
   approved yet, you can't publish, but you can still send it back with a note.
 - **Request changes**, saying what the provider should change.
 - **Reject**, saying why. The provider will need to start a new listing.
+
+
+![Reviewing a listing: its organisation and status, changes since the last review, the decision, and the listing as families will see it](images/web-organiser-review-listing.png)
 
 For a published listing with an edit waiting, the page shows each change against what families
 see now, and any **new pictures**, which families don't see until you approve. Check that each
@@ -152,6 +177,9 @@ it (by role), why it was held, and the post it answers if it's a reply. Write a 
   archived, its author has left the space, or the post it answers is no longer there.
 - **Remove it**: only its author sees it, marked as removed.
 
+
+![A post held for a moderator: its space, written by a young person, held for a phone number, with Publish it and Remove it](images/web-organiser-moderation.png)
+
 If you wrote it, or you're a member of the organisation whose space it is, another moderator decides it.
 
 ## Moderation history
@@ -197,6 +225,9 @@ For each term:
 The **skills** vocabulary is what young people choose from for their portfolios, and what
 organisations endorse. It starts empty: add the skills your county wants to recognise.
 
+
+![Taxonomy: the categories, each with its code, order and names in six languages](images/web-organiser-taxonomy.png)
+
 Saving a term updates the listings tagged with it in search shortly afterwards. **Retire** stops
 editors and filters offering a term; listings already tagged keep it until they're re-tagged.
 **Restore** brings it back.
@@ -215,6 +246,9 @@ programs. Families find them under **Collections** on the site, and featured one
 4. Under **Add activities**, find published activities by title and **Add** them. Each can have a
    note on why it's there. **Move up**, **Move down** and **Remove** put them in order.
 5. **Publish** it. It needs at least one activity.
+
+
+![Collections: each one's state, when it shows, how many activities and its place, then Start a collection](images/web-organiser-collections.png)
 
 **A picture.** Under **Picture**, choose a wide photo to go across the top of the collection's
 page, and say what it shows for people who can't see it. Use a PNG or JPEG of up to 3 MB, at least
@@ -379,8 +413,11 @@ people came, how often, how many meetings were held, and today's seats and waitl
   it hid.
 - It's worked out each night. **Work it out now** does it straight away.
 - Choose an **Organisation** to see one organisation's own view, as its staff see it.
+
 - Civic viewers (council or funder staff given that role) can read this dashboard, supply and need,
   and desert scores. They can't work anything out or load data.
+
+![The ecosystem dashboard for the last 30 days by neighbourhood: counts of people under 10 shown as fewer than 10, and how many were hidden](images/web-organiser-dashboard.png)
 
 ## Research requests
 
@@ -545,6 +582,7 @@ people live there.
   - If any row is wrong, nothing is loaded, and you're told which lines to fix.
   - Loading a year again replaces that year's figures for the neighbourhoods in the file.
 - **Read the table** by age and category. The neighbourhoods with fewest seats per 1,000 come first.
+
   - A program counts in every age band its ages overlap, and in each neighbourhood it has a site
     in, with its seats split evenly across its sites.
   - Programs that don't list how many places they have count as programs but not seats.
@@ -561,6 +599,8 @@ people live there.
     timetable shows as expired.
   - **Travel times from a neighbourhood**, on the same page, lists the program sites by how long
     they take, on foot and by bus with the number of changes.
+
+![Supply and need: for each neighbourhood, its programs, seats, free seats, the middle price and seats within reach, with no figure until population figures are loaded](images/web-organiser-supply.png)
 
 ## Desert scores
 
@@ -683,6 +723,9 @@ refused or error) and the detail. Newest first. Nothing in it can be edited or r
 
 Filter it by **action** (the start of the action's name, such as `enrollment.`), by **person**
 (their email address), by **subject id**, by **outcome**, and by a **from** and **to** date.
+
+
+![The audit log: filters, then each entry's time, who, action, outcome, subject and detail](images/web-organiser-audit.png)
 
 ## Consent by signed form
 

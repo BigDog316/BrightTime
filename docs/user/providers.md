@@ -14,6 +14,11 @@ of it happens in the **console** on the website. Taking attendance on a phone ha
 - [Attendance](#attendance)
 - [Messages](#messages)
 - [Spaces](#spaces)
+- [Mentors](#mentors)
+- [Gigs](#gigs)
+- [Training](#training)
+- [Curriculum](#curriculum)
+- [Dashboard](#dashboard)
 - [Reports](#reports)
 - [Badges](#badges)
 - [Playlists](#playlists)
@@ -127,6 +132,9 @@ before the county can approve it.
 The **Listings** tab groups your listings by state: **drafts**, **waiting for review**, **changes
 requested**, **published**, **unpublished**, **rejected** and **archived**.
 
+
+![An organisation's listings in the console, by state, with New listing](images/web-provider-org.png)
+
 **Writing a listing.** The editor has these sections:
 
 | Section | What goes in it |
@@ -141,6 +149,8 @@ requested**, **published**, **unpublished**, **rejected** and **archived**.
 | Access and support | Meals provided, transport provided and getting there, languages spoken, anything else about access |
 | Contact for families | An email and phone number |
 | When it shows | **Show from** a date (empty means as soon as it's approved) and **take down after** a date |
+
+![The listing editor in the console: its status, links to each section, then Basics](images/web-provider-listing.png)
 
 **Preview as families will see it** shows the finished page and the next sessions, before anyone
 else sees it.
@@ -215,6 +225,9 @@ person. The website's family pages come later.
 5. **Use this form** for a listing. A listing asks for one form; choosing another replaces it.
    **Retire** stops any listing starting to use a version.
 
+
+![Forms in the console: a published form, with its version and number of questions](images/web-provider-form.png)
+
 **Eligibility** (owners and admins) says who can apply to an activity. Families see these rules
 before they apply.
 - Rules are by **age** (taken on a date you choose, usually the first day), **school grade**, or
@@ -247,6 +260,9 @@ the waitlist**, **decline**, or **mark as being reviewed**, with an optional not
 at once, tick them in the queue and **apply to selected**. The page tells you which it left as
 they were, and why. The last place always goes to exactly one applicant, even if two people
 accept at the same moment.
+
+
+![An activity's applications in the console: its places, the queue by status, and an accepted applicant](images/web-provider-applications.png)
 
 **The waitlist.** When places free up, staff **offer places** to the front of the waitlist. Each family
 offered a place takes it or declines; an offer they don't answer expires.
@@ -283,6 +299,9 @@ page. Where your county hasn't set up online payments, every payment is in perso
   **corrected marks** lists every change.
 - If some marks couldn't be saved, the reason is shown next to each name; the rest were saved.
 
+
+![A meeting's roster in the console: each young person, their mark, and why a saved mark changed](images/web-provider-roster.png)
+
 **On a phone, without a signal.** In the app, open **Attendance**:
 1. The first time, **Set up phone**: give the phone a name. It's then registered to send
    attendance for your organisation.
@@ -290,6 +309,9 @@ page. Where your county hasn't set up online payments, every payment is in perso
 3. Mark it anywhere, signal or not. Marks are kept sealed on the phone.
 4. **Send now** when you're back online. Each mark is sent once, however many times you press
    it. If someone else marked a person first, the app says so.
+
+
+![Taking a roster in the app: a mark made on the phone, waiting to send](images/app-roster.png)
 
 For safety, a phone that hasn't been online for 72 hours locks the roster until it reconnects.
 If a phone is lost and its access withdrawn, it deletes everything it held the next time it
@@ -319,6 +341,9 @@ and the kiosk screen, are still to come: until then, mark the young person on yo
   Families don't reply and never see each other. A young person gets it only with consent and
   an admin reading along; the page tells you how many were left out.
 
+
+![Messages in the console: a conversation with a family, then announcing to an activity's families](images/web-provider-messages.png)
+
 Families read and answer in the app, under **Messages**. They see your organisation's name, not yours,
 and each conversation lists who is in it.
 
@@ -327,6 +352,9 @@ and each conversation lists who is in it.
 A **space** is an activity's own place for its young people and the staff you choose to post and
 reply. Each activity can have one. **Spaces** lists your organisation's; anyone on your staff can
 read them.
+
+
+![A space in the console: what it's for, its two members of staff, and the young person who joined](images/web-provider-space.png)
 
 - **Open one** for a published activity (owners, admins and staff). You're its first member of
   staff; add a second, because **no young person joins a space with fewer than two staff**. You
@@ -477,6 +505,9 @@ many meetings were held, and today's seats and waitlists.
   you work with.
 - It's worked out each night.
 
+
+![The organisation's dashboard: small numbers shown as fewer than 10, by program](images/web-provider-dashboard.png)
+
 ## Reports
 
 **Reports** makes a file when you download it, as **PDF**, **Excel** or **CSV**. Nothing is kept on
@@ -492,10 +523,16 @@ marked.
 A name appears only where the family shares it with your organisation. Keep downloaded copies
 safe: some name young people.
 
+
+![Reports in the console: choose an activity and a file type, and download](images/web-provider-reports.png)
+
 ## Badges
 
 Your organisation can award **digital badges** to the young people in your programs, in the Open
 Badges standard, so they can show them anywhere that reads badges. They're on the **Badges** tab.
+
+
+![Badges in the console: a published badge held by one young person, and the form for a new one](images/web-provider-badges.png)
 
 - Owners and admins make **a new badge**: its name, what it is, the **criteria** (what someone
   did to earn it), and optionally how many months it lasts. It's a draft until it's

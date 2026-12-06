@@ -45,10 +45,16 @@ and `pip install markdown pymupdf playwright`:
 python tools/docs-pdf/build.py . docs/pdf
 ```
 
+The guides' pictures are in [user/images/](user/images/): `web-*` from the website and console at
+760 pixels wide, `app-*` from the app on an Android emulator, scaled to 400. They were taken on
+6 December 2026 (as built through D200) from the compose stack with the Kettle County seed, plus a
+made-up family, a young person and their records added through the API. The PDFs draw `app-*`
+pictures phone-sized.
+
 ## Records of decisions and progress
 
 - [plan/](plan/README.md): the plan as approved, and [plan/08-decisions.md](plan/08-decisions.md),
-  which records every decision (D1 to D165) and every open question.
+  which records every decision (D1 to D200) and every open question.
 - [m1-report.md](m1-report.md), [m3-report.md](m3-report.md), [m4-report.md](m4-report.md),
   [m5-report.md](m5-report.md), [m6-report.md](m6-report.md) and [m7-report.md](m7-report.md):
   the milestone reports.

@@ -5,6 +5,7 @@ Edge through Playwright with the heading outline embedded; the outline gives eve
 from which the contents page and the running headers are made. PyMuPDF merges the parts, draws the
 headers and footers, turns the contents into links, and writes the bookmarks.
 """
+import base64
 import html
 import os
 import re
@@ -19,7 +20,7 @@ from playwright.sync_api import sync_playwright
 
 REPO, OUT = sys.argv[1], sys.argv[2]
 GITHUB = "https://github.com/BigDog316/BrightTime"
-EDITION = "As built through decision D157 \u00b7 2 December 2026"
+EDITION = "As built through decision D200 \u00b7 6 December 2026"
 FONTS = "C:/Windows/Fonts"
 
 NAVY = "#17324d"
@@ -127,6 +128,11 @@ td code {{ font-size: 8pt; overflow-wrap: break-word; }}
 .figure {{ margin: 4pt 0 12pt; break-inside: avoid; }}
 .figure svg {{ width: 100%; height: auto; display: block; }}
 th[style*="center"], td[style*="center"] {{ text-align: center; }}
+p.shot {{ margin: 4pt 0 12pt; break-inside: avoid; text-align: center; }}
+p.shot img {{ display: inline-block; box-sizing: border-box; border: 0.75pt solid #c9d3de; border-radius: 3pt; }}
+p.shot img.screen {{ width: auto; height: auto; max-width: 5.2in; max-height: 5.6in; }}
+p.shot img.phone {{ width: 2.3in; height: auto; border-radius: 8pt; margin: 0 8pt; }}
+p:has(+ p.shot) {{ break-after: avoid; }}
 blockquote {{ margin: 6pt 0 10pt; padding: 6pt 10pt; background: #fff8e6;
              border-left: 3pt solid {AMBER}; }}
 hr {{ border: 0; border-top: 0.75pt solid #d5dde6; margin: 14pt 0; }}
@@ -233,6 +239,25 @@ def break_code(body: str) -> str:
     return "".join(p if p.startswith("<pre") else re.sub(r"(<code>)(.*?)</code>", soften, p, flags=re.S) for p in parts)
 
 
+def inline_images(body: str, path: str) -> str:
+    """Screenshots go in as data: the page is set from a string, so it has no address to resolve
+    a relative src against. A paragraph holding only pictures becomes a figure, two phones' screens
+    side by side; a phone's screen (images/app-*) is drawn narrower than a web page's."""
+    here = os.path.join(REPO, os.path.dirname(path))
+
+    def embed(m: re.Match) -> str:
+        src = m.group(2)
+        if src.startswith(("http://", "https://", "data:")):
+            return m.group(0)
+        with open(os.path.normpath(os.path.join(here, src)), "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        kind = "phone" if os.path.basename(src).startswith("app-") else "screen"
+        return f'{m.group(1)}data:image/png;base64,{data}" class="{kind}"'
+
+    body = re.sub(r'(<img[^>]*?src=")([^"]+)"', embed, body)
+    return re.sub(r"<p>((?:\s*<img [^>]*>)+)\s*</p>", r'<p class="shot">\1</p>', body)
+
+
 def chapter_html(path: str, title_override: str | None, number: int, chapter_paths: dict[str, str]) -> str:
     md = open(os.path.join(REPO, path), encoding="utf-8").read()
     md = strip_local_contents(md)
@@ -251,6 +276,7 @@ def chapter_html(path: str, title_override: str | None, number: int, chapter_pat
     body = re.sub(r"<pre><code>(?:(?!</code>).)*[\u2500-\u257f](?:(?!</code>).)*</code></pre>",
                   lambda m: f'<div class="figure">{figure}</div>', body, flags=re.S)
     body = break_code(body)
+    body = inline_images(body, path)
     # A short table stays on one page; a long one breaks, repeating its header.
     body = re.sub(r"<table>(.*?)</table>",
                   lambda m: ('<table class="keep">' if m.group(1).count("<tr") <= 14 else "<table>") + m.group(1) + "</table>",

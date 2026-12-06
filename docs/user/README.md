@@ -14,6 +14,9 @@ one kind of person.
 One person can be more than one of these. A parent who also coaches a team uses both the families
 and the organisations guide, with the same account.
 
+The pictures in these guides come from Kettle County, BrightTime's demonstration county. Every
+person, organisation, place and phone number in them is made up.
+
 ## Where BrightTime runs
 
 - **The website**, on the county's own address (for the seed region, `kettle.localhost` in

@@ -6,13 +6,18 @@ or guardian adds you to their account; their guide is [here](families.md).
 - [Getting your own account](#getting-your-own-account)
 - [Finding things to do](#finding-things-to-do)
 - [What your account can do](#what-your-account-can-do)
+- [Your schedule (app)](#your-schedule-app)
 - [Messages](#messages)
 - [Groups (app)](#groups-app)
 - [Staying safe](#staying-safe)
 - [Your portfolio and badges (app)](#your-portfolio-and-badges-app)
 - [Your skills, projects and goals (app)](#your-skills-projects-and-goals-app)
 - [Playlists (app)](#playlists-app)
+- [Your record so far (app)](#your-record-so-far-app)
+- [Surveys (app)](#surveys-app)
+- [Field work (app)](#field-work-app)
 - [Taking it with you (app)](#taking-it-with-you-app)
+- [Notices about your data (app)](#notices-about-your-data-app)
 
 ## Getting your own account
 
@@ -66,6 +71,8 @@ programs yourself, whether programs can message you, whether you can post in gro
 you can upload photos of your work. It depends on your age and on consent from a parent or
 guardian. A program can also confirm your account.
 
+![What your account can do, at the foot of Account in the app](images/app-teen-account.png)
+
 To sign up for programs yourself, you need to **agree to the terms of use**. Read them under
 **Terms** in the app or on the website, and tap **I agree**.
 
@@ -86,6 +93,8 @@ program can only message you once your consent allows it.
 When an activity you're enrolled in opens a group, you're in it under **Groups** in the app, as
 long as your consent allows posting and you're 13 or over. It has the other young people in the
 activity and some of its staff, and always says who is in it and that the organisation can read it.
+
+![A group in the app: a post held for a moderator because it has a phone number in it, then the group's posts and replies](images/app-group.png)
 
 - Write a post, or reply to one. Keep your phone number, address, email and other apps out of it:
   a post with any of them waits for a moderator, and only you see it until then, with what to take
@@ -154,6 +163,10 @@ each program you attend adds its sessions and hours.
   name has it in, your portfolio goes back to **private** and your inbox says why. Choose another
   display name to show it again; your link name stays the same.
 
+![Your portfolio in the app: what you've taken part in, with sessions and hours, and your badges](images/app-portfolio.png)
+
+![A portfolio shown to everyone, as others see it on the website: a display name, a headline, hours, activities and projects, never a legal name](images/web-portfolio.png)
+
 **Badges** are awarded by the organisations whose programs you take part in, for something you
 did, like *River Surveyor*. They're listed under your records, with who gave each one and when.
 - Each badge is a digital credential in the **Open Badges** standard, so you can take it to other
@@ -165,6 +178,8 @@ did, like *River Surveyor*. They're listed under your records, with who gave eac
   organisation takes a badge back (for example, it was given by mistake), the page says so, with
   the reason, and greys the pictures, and your list marks it as **revoked**, with the date and the
   reason.
+
+![A badge's check page on the website: genuine and still standing, who awarded it and when, and never who holds it](images/web-badge.png)
 
 ## Your skills, projects and goals (app)
 
@@ -198,6 +213,8 @@ in.
 - Adding a picture to an approved project makes it a draft again, like any change. **Remove this
   picture** takes one away at once, and the project stays approved.
 
+![Your projects in the app: an approved project, shown to everyone on the portfolio page](images/app-projects.png)
+
 **The showcase** is BrightTime's public page of young people's work. Staff at your activities may
 ask to show a project they approved, or challenge work they accepted. You're told when they ask,
 and you'll find their requests in **Portfolio** › **Showcase**. Turn the notice off under
@@ -217,6 +234,8 @@ never on your portfolio page.
 - Give a goal a skill or interest it's about, and a date to aim for, if you like.
 - Mark it **I did it**, **Put it on hold** or **Set it aside**, and **Work on it again** whenever
   you want.
+
+![Your goals in the app, each with its aim date and what you can mark it](images/app-goals.png)
 
 ## Playlists (app)
 
@@ -251,6 +270,8 @@ far along you are, then others to try.
 
 **Home** shows how many sessions you've come to, your hours and your badges, with a link to your
 portfolio, where you can see them all.
+
+![Home in the app for a young person: your next meeting, your record so far, then Picked for you](images/app-teen-home.png)
 
 ## Surveys (app)
 

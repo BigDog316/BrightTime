@@ -7,18 +7,24 @@ children's profiles and consent. Young people with their own account have
 - [Finding activities](#finding-activities)
 - [Saving activities and reminders](#saving-activities-and-reminders)
 - [Your feed, interests and area (app)](#your-feed-interests-and-area-app)
-- [Notifications (app)](#notifications-app)
+- [Notifications](#notifications)
 - [Reminders by text](#reminders-by-text)
 - [Your account](#your-account)
 - [Children's profiles and consent (app)](#childrens-profiles-and-consent-app)
 - [Giving a child their own sign-in at 13](#giving-a-child-their-own-sign-in-at-13)
 - [Your child's portfolio (app)](#your-childs-portfolio-app)
+- [Your data (app)](#your-data-app)
+- [Notices about your data (app)](#notices-about-your-data-app)
+- [Your schedule (app)](#your-schedule-app)
 - [Your household (app)](#your-household-app)
 - [Applying (app)](#applying-app)
 - [Paying fees (app)](#paying-fees-app)
 - [Messages (app)](#messages-app)
 - [Check-in and attendance (app)](#check-in-and-attendance-app)
+- [Your family at a glance](#your-family-at-a-glance)
+- [Surveys](#surveys)
 - [Your privacy](#your-privacy)
+- [Accessibility](#accessibility)
 
 ## Finding activities
 
@@ -44,6 +50,8 @@ site also has **collections** (activities a network organiser has grouped, such 
 camps*), a page for each **neighbourhood** with what's on there this week, and a page for each
 **organisation**.
 
+![Search results on the website for "swim" at age 9: each result gives the kind, the price, the next session, the organisation, and why it matched](images/web-search.png)
+
 **In the app**, tap the search box, then the filters. They include a school or an address to search
 near, as on the website. The app adds a few more filters: **drop in, no sign-up**, **food
 provided** and **transport provided**. **Near me** uses your phone's
@@ -57,6 +65,8 @@ wheelchair access, meals and transport. Under **How to join** it says what to do
 - contact the organisation; or
 - *Registration through BrightTime opens soon*, for programs that will take applications here.
   Until then, contact the organisation to save a place.
+
+![A listing's page on the website: what it is, at a glance (ages, price, where, languages, topics), and how to join](images/web-listing.png)
 
 Some places show only the neighbourhood, not the street address, for example a program held in a
 shelter. The exact address is shared once you register.
@@ -88,11 +98,15 @@ shown, for example *matches 2 of your interests* or *starts in 3 days*.
 - **Your area** is the neighbourhood your feed searches from. Choose one, or tap **Use my
   location** to pick the closest. BrightTime never keeps your address or where you are.
 
+![The app's home page: Your family at the top, then Picked for you, each card saying why it was shown](images/app-home.png)
+
 ## Notifications
 
 The **Inbox** holds every notification BrightTime sends you. Under **Account → Notifications**
 in the app, or **Sign-in and security → Notification settings** on the website, you choose, for each kind (session reminders, deadline reminders, changes to saved activities,
 new messages, and for young people their work being checked and badges they earn), whether it reaches you **in your inbox**, **on your phone** or **by email**.
+
+![Notification settings on the website: for each kind, on your phone, by email or in your inbox](images/web-notification-settings.png)
 
 **Quiet hours** stop your phone showing notifications between two times you choose. They still
 go to your inbox.
@@ -198,6 +212,8 @@ confirm.
 To give one, tap **Read and give consent**. You see the exact words you're agreeing to, and
 BrightTime records that you agreed to those words. **Withdraw consent** takes it back at any time.
 
+![A child's page in the app: their portfolio and record, then each consent with when it was given](images/app-child.png)
+
 Some consents disclose more about a child, and need a **signed form** instead of an email. The
 app says so. Ask the program or your network organiser for the form. Once they've checked it,
 the consent shows as given.
@@ -292,6 +308,8 @@ Under **Account**, choose **My schedule**. It shows the next four weeks:
 reminder an hour before each meeting and a day before each deadline. The file has no names in
 it. It doesn't update by itself, so add it again if things change.
 
+![My schedule in the app: the next four weeks of meetings, day by day, with the time and the place](images/app-schedule.png)
+
 ## Your household (app)
 
 Under **Account**, choose **Your household**. You enter your household once, and every program you
@@ -313,6 +331,8 @@ apply to uses it.
 
 **Remove from household** takes a person off. Programs already sharing their details stop seeing
 them.
+
+![Your household in the app: its size and language, then the people in it](images/app-household.png)
 
 ### Who can see your household
 
@@ -344,6 +364,9 @@ takes you there.
    your contacts, or support needs you marked for programs), and, if you like, a date the share
    ends. You can stop sharing at any time under **Your household**.
 6. **Send the application.**
+
+![An application in the app: the activity's own questions, answered for Maya](images/app-apply-questions.png)
+![The same application further down: ticking what the organisation may see, then Send the application](images/app-apply-share.png)
 
 When registration first opens, lots of families may be applying at once. If so, you're told to
 try again in a few seconds, and your answers are kept. Try again after that time: you can't end up
@@ -390,6 +413,9 @@ at the top of your **Inbox**. Tapping a new-message notification opens the conve
   organisation's name, not their own.
 - **Reply** by typing under **Your reply** and tapping **Send**. Tap **Check for new messages** to
   see anything that has arrived since you opened it.
+
+![A conversation in the app: who is in it, the organisation's message with Report under it, and a reply](images/app-message.png)
+
 - **Announcements** go to every family in an activity. You can't reply to one, and nobody sees who
   else got it.
 - **Report** a message that worries you: tap **Report** under it, choose what's wrong, and say what
@@ -417,6 +443,9 @@ Present*.
 - **Show check-in code** shows a square code for staff to scan when you arrive. It works once, for
   two minutes, and the screen counts down. When it runs out, the code goes away: tap **Show a new
   code**. The code doesn't contain your child's name or anything else about them.
+
+  ![A check-in code in the app: a square code for staff to scan, with the time left](images/app-check-in-code.png)
+
 - **Attendance** lists what staff have recorded, newest first: present, late, absent or excused.
   Staff notes aren't shown.
 

@@ -830,6 +830,8 @@
   "app.notifications.settings": "通知设置",
   "app.notifications.title": "收件箱",
   "app.notifications.unread": "（新）",
+  "app.notify_held.needs_consent": "在父母或监护人同意你的账户之前，无论这里勾选什么，都不会通过电子邮件或手机收到任何内容。通知仍会进入你的收件箱。",
+  "app.notify_held.under_13": "由于你未满 13 岁，无论这里勾选什么，都不会收到电子邮件。通知仍会发送到你的手机和收件箱。",
   "app.notify_kind.badge_awarded": "你获得的徽章",
   "app.notify_kind.deadline_reminder": "截止日期提醒",
   "app.notify_kind.new_message": "新消息",

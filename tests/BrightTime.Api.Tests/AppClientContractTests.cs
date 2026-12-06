@@ -121,6 +121,7 @@ public sealed class AppClientContractTests(ApiFixture api)
         NotificationSettings settings = Ok(await client.NotificationSettingsAsync(Ct));
         NotificationSettings quiet = Ok(await client.SetNotificationSettingsAsync(settings with { QuietFrom = "21:00", QuietTo = "07:00" }, Ct));
         quiet.QuietFrom.ShouldBe("21:00");
+        quiet.Held.ShouldBeNull();
 
         // A child, its disclosures, and the claim that waits for 13.
         Child child = Ok(await client.CreateChildAsync("Ada", DateTime.UtcNow.AddYears(-8).ToString("yyyy-MM", CultureInfo.InvariantCulture), "parent", Ct));

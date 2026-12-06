@@ -15,7 +15,7 @@ namespace BrightTime.Ui.Shared.Tests;
 /// Reminders by text in the app (D188), from a stand-in API: nothing offered until the county
 /// switches them on; a young person told who has to agree; the terms, in English, before a
 /// number; the reminders chosen once a phone is on file; the way there from notification
-/// settings; and what the client sends.
+/// settings, which also say what can't reach the account (D193); and what the client sends.
 /// </summary>
 public sealed class TextRemindersScreenTests
 {
@@ -104,6 +104,24 @@ public sealed class TextRemindersScreenTests
         html.ShouldNotContain("account/texts");
         html.ShouldNotContain("role=\"alert\"");
         html.ShouldContain("On your phone");
+    }
+
+    [Fact]
+    public async Task Notification_settings_say_what_cant_reach_the_account_before_the_choices()
+    {
+        const string Held = """
+            {"quietFrom":null,"quietTo":null,"held":{"reason":"under_13","channels":["email"]},
+             "choices":[{"kind":"session_reminder","channel":"email","enabled":true},{"kind":"session_reminder","channel":"push","enabled":true}]}
+            """;
+        using FakeApi under13 = SignedIn("youth").Json(HttpMethod.Get, "me/notification-preferences", Held).Json(HttpMethod.Get, "me/texts", Settings(offered: false));
+        string html = Shown(await RenderAsync<NotificationPreferences>(under13));
+        html.ShouldContain("<p class=\"notice\" id=\"notifications-held\">Because you're under 13, nothing comes by email, whatever is ticked here.");
+        html.IndexOf("notifications-held", StringComparison.Ordinal).ShouldBeLessThan(html.IndexOf("<form", StringComparison.Ordinal));
+        System.Text.RegularExpressions.Regex.Count(html, "aria-describedby=\"notifications-held\"").ShouldBe(1, "only the email box is described by it");
+
+        const string Free = """{"quietFrom":null,"quietTo":null,"held":null,"choices":[{"kind":"session_reminder","channel":"email","enabled":true}]}""";
+        using FakeApi adult = SignedIn().Json(HttpMethod.Get, "me/notification-preferences", Free).Json(HttpMethod.Get, "me/texts", Settings(offered: false));
+        Shown(await RenderAsync<NotificationPreferences>(adult)).ShouldNotContain("notifications-held");
     }
 
     [Fact]

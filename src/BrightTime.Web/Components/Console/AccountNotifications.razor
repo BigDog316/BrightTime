@@ -10,7 +10,8 @@
 
 @* Notification settings on the website (D191): the same choices as the app's (D33), which kinds
    come on which channel and one quiet window for the phone, so a family without the app can turn
-   email on (D190). Where the county offers them, the way to reminders by text (D188). *@
+   email on (D190). Where the county offers them, the way to reminders by text (D188). What the
+   account can't be sent, whatever it ticks, is said above the choices (D193). *@
 
 <PageTitle>@T["account.notifications.title"] · BrightTime</PageTitle>
 
@@ -32,6 +33,11 @@ else
         <p class="notice error" role="alert" id="notifications-error">@_problem</p>
     }
 
+    @if (_held is not null)
+    {
+        <p class="notice" id="notifications-held">@T["app.notify_held." + _held.Reason]</p>
+    }
+
     <form method="post" class="editor" @formname="settings" @onsubmit="SaveAsync">
         <AntiforgeryToken />
         @foreach (IGrouping<string, ChannelChoice> kind in _settings.Choices.GroupBy(c => c.Kind))
@@ -41,7 +47,8 @@ else
                 @foreach (ChannelChoice choice in kind)
                 {
                     <div class="field checkbox">
-                        <input id="@Field(choice)" name="@Field(choice)" type="checkbox" value="yes" checked="@choice.Enabled" />
+                        <input id="@Field(choice)" name="@Field(choice)" type="checkbox" value="yes" checked="@choice.Enabled"
+                               aria-describedby="@(_held?.Holds(choice.Channel) == true ? "notifications-held" : null)" />
                         <label for="@Field(choice)">@T["app.channel." + choice.Channel]</label>
                     </div>
                 }
@@ -79,6 +86,7 @@ else
     [SupplyParameterFromQuery(Name = "done")] public string? Done { get; set; }
 
     private NotificationSettings? _settings;
+    private ChannelsHeld? _held;
     private string? _quietFrom;
     private string? _quietTo;
     private string? _problem;
@@ -91,6 +99,7 @@ else
         if (Availability.CanSignIn)
         {
             _settings = await Get<NotificationPreferences>().GetAsync(Actor, HttpContext.RequestAborted);
+            _held = await Get<NotificationPreferences>().HeldAsync(Actor, HttpContext.RequestAborted);
             _quietFrom = Clock(_settings.QuietFrom);
             _quietTo = Clock(_settings.QuietTo);
             _textsOffered = (await Get<TextMessages>().GetAsync(Actor, HttpContext.RequestAborted)).Offered;

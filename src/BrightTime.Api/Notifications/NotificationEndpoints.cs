@@ -18,6 +18,12 @@ public sealed record ChannelChoiceDto(string? Kind, string? Channel, bool Enable
 
 public sealed record NotificationSettingsDto(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoiceDto>? Choices);
 
+/// <summary>
+/// The settings as saved, and the channels that send this account nothing whatever is ticked
+/// (D193): <c>held</c> is null when every channel can reach it.
+/// </summary>
+public sealed record NotificationSettingsResponse(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoiceDto> Choices, ChannelsHeld? Held);
+
 public sealed record InboxItemResponse(Guid Id, string Kind, string Title, string Body, string? DeepLink, DateTimeOffset CreatedAt, bool IsRead);
 
 /// <summary>
@@ -55,7 +61,7 @@ public static class NotificationEndpoints
         await devices.UnregisterAsync(Actor(user), id, ct) ? Results.NoContent() : ApiProblems.NotFound("You have no open device with that id.");
 
     private static async Task<IResult> SettingsAsync(ClaimsPrincipal user, NotificationPreferences preferences, CancellationToken ct) =>
-        Results.Ok(Dto(await preferences.GetAsync(Actor(user), ct)));
+        Results.Ok(Dto(await preferences.GetAsync(Actor(user), ct), await preferences.HeldAsync(Actor(user), ct)));
 
     private static async Task<IResult> SetSettingsAsync(NotificationSettingsDto body, ClaimsPrincipal user, NotificationPreferences preferences, CancellationToken ct)
     {
@@ -70,7 +76,7 @@ public static class NotificationEndpoints
 
         Result<NotificationSettings> set = await preferences.SetAsync(Actor(user),
             new NotificationSettings(from, to, [.. (body.Choices ?? []).Select(c => new ChannelChoice(c.Kind ?? string.Empty, c.Channel ?? string.Empty, c.Enabled))]), ct);
-        return set.IsSuccess ? Results.Ok(Dto(set.Value)) : ApiProblems.From(set.Error);
+        return set.IsSuccess ? Results.Ok(Dto(set.Value, await preferences.HeldAsync(Actor(user), ct))) : ApiProblems.From(set.Error);
     }
 
     private static async Task<IResult> InboxAsync(ClaimsPrincipal user, NotificationInbox inbox, Text text, CancellationToken ct)
@@ -87,10 +93,11 @@ public static class NotificationEndpoints
     private static async Task<IResult> ReadAsync(Guid id, ClaimsPrincipal user, NotificationInbox inbox, CancellationToken ct) =>
         await inbox.MarkReadAsync(Actor(user), id, ct) ? Results.NoContent() : ApiProblems.NotFound("No unread notification has that id.");
 
-    private static NotificationSettingsDto Dto(NotificationSettings s) => new(
+    private static NotificationSettingsResponse Dto(NotificationSettings s, ChannelsHeld? held) => new(
         s.QuietFrom?.ToString("HH:mm", CultureInfo.InvariantCulture),
         s.QuietTo?.ToString("HH:mm", CultureInfo.InvariantCulture),
-        [.. s.Choices.Select(c => new ChannelChoiceDto(c.Kind, c.Channel, c.Enabled))]);
+        [.. s.Choices.Select(c => new ChannelChoiceDto(c.Kind, c.Channel, c.Enabled))],
+        held);
 
     private static TimeOnly? Time(string? text, string field, Dictionary<string, string[]> errors)
     {

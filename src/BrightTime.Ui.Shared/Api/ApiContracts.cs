@@ -431,7 +431,11 @@ public sealed record InboxItem(Guid Id, string Kind, string Title, string Body, 
 
 public sealed record ChannelChoice(string Kind, string Channel, bool Enabled);
 
-public sealed record NotificationSettings(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoice> Choices);
+/// <summary>Notification settings; <c>Held</c> (answers only) names the channels that send the account nothing (D193).</summary>
+public sealed record NotificationSettings(string? QuietFrom, string? QuietTo, IReadOnlyList<ChannelChoice> Choices, ChannelsHeld? Held = null);
+
+/// <summary>Channels that bring the account nothing whatever is ticked, and why: <c>under_13</c> or <c>needs_consent</c>.</summary>
+public sealed record ChannelsHeld(string Reason, IReadOnlyList<string> Channels);
 
 /// <summary>A reminder that can come by text (D188), and whether it does.</summary>
 public sealed record TextChoice(string Kind, bool Enabled);

@@ -102,6 +102,10 @@ your mail app's own unsubscribe button does the same. To have them again, switch
 here, in the app or on the website. You don't need the app to get emails: choose them on the
 website. Children under 13 don't get notification emails.
 
+If something you tick can't reach you, the settings say so above the choices: an account for a
+child under 13 gets no emails, and an account whose parent or guardian hasn't agreed to it yet
+gets nothing by email or on a phone. Notifications still come to the inbox.
+
 ## Reminders by text
 
 Where your county has turned them on, deadline and session reminders can come **by text** to a

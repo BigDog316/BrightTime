@@ -47,6 +47,7 @@ public sealed class NotificationSettingsPageTests(ConsoleFixture db)
             (await browser.GetAsync(Page)).StatusCode.ShouldBe(HttpStatusCode.OK);
             string first = Shown(browser.Html);
             first.ShouldContain("Email is off until you turn it on.");
+            browser.Html.ShouldNotContain("notifications-held", customMessage: "an adult can be sent everything");
             first.ShouldNotContain("[account.");
             first.ShouldNotContain("[app.");
             browser.Html.ShouldContain($"id=\"{Box("deadline_reminder", "email")}\" name=\"{Box("deadline_reminder", "email")}\" type=\"checkbox\" value=\"yes\" />");
@@ -97,5 +98,35 @@ public sealed class NotificationSettingsPageTests(ConsoleFixture db)
             await SwitchTextsAsync(false);
             await db.ScalarAsync<int>("delete from notify.preference where user_id = @u; select 1;", ("u", user));
         }
+    }
+
+    [Fact]
+    public async Task An_account_that_cant_be_sent_email_or_pushes_is_told_so_above_the_choices()
+    {
+        RequireDatabase();
+        Guid youth = await YouthEnrolment.AccountAsync(db, "held-notify");
+        using Browser browser = db.NewBrowser();
+        await browser.GetAsync("/dev/sign-in");
+        (await browser.PostAsync("/dev/sign-in/as", null, ("userId", youth.ToString()))).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+
+        // A young person with account consent can be sent everything.
+        (await browser.GetAsync(Page)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        browser.Html.ShouldNotContain("notifications-held");
+
+        // Under 13: no email (D190); the phone and the inbox still.
+        await db.ScalarAsync<int>("update identity.youth_capability set is_under_13 = true where user_id = @u; select 1;", ("u", youth));
+        await browser.GetAsync(Page);
+        string under13 = Shown(browser.Html);
+        under13.ShouldContain("<p class=\"notice\" id=\"notifications-held\">Because you're under 13, nothing comes by email, whatever is ticked here.");
+        under13.IndexOf("notifications-held", StringComparison.Ordinal).ShouldBeLessThan(under13.IndexOf("class=\"editor\"", StringComparison.Ordinal), "said before the choices");
+        browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "email")}\" type=\"checkbox\" value=\"yes\" aria-describedby=\"notifications-held\"");
+        browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "push")}\" type=\"checkbox\" value=\"yes\" checked />");
+
+        // Without account consent: neither email nor pushes (D31).
+        await db.ScalarAsync<int>("update identity.youth_capability set is_under_13 = false, has_account_consent = false where user_id = @u; select 1;", ("u", youth));
+        await browser.GetAsync(Page);
+        Shown(browser.Html).ShouldContain("Nothing comes by email or to your phone until a parent or guardian has agreed to your account");
+        browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "push")}\" type=\"checkbox\" value=\"yes\" checked aria-describedby=\"notifications-held\"");
+        browser.Html.ShouldContain($"name=\"{Box("deadline_reminder", "in_app")}\" type=\"checkbox\" value=\"yes\" checked />");
     }
 }

@@ -830,6 +830,8 @@
   "app.notifications.settings": "Paramèt notifikasyon",
   "app.notifications.title": "Bwat resepsyon",
   "app.notifications.unread": "(nouvo)",
+  "app.notify_held.needs_consent": "Anyen p ap vin pa imèl ni sou telefòn ou jiskaske yon paran oswa yon gadyen aksepte kont ou, kèlkeswa sa ou chwazi isit la. Notifikasyon yo toujou rive nan bwat resepsyon ou.",
+  "app.notify_held.under_13": "Paske ou poko gen 13 an, anyen p ap vin pa imèl, kèlkeswa sa ou chwazi isit la. Notifikasyon yo toujou rive sou telefòn ou ak nan bwat resepsyon ou.",
   "app.notify_kind.badge_awarded": "Badj ou genyen",
   "app.notify_kind.deadline_reminder": "Rapèl dat limit",
   "app.notify_kind.new_message": "Nouvo mesaj",

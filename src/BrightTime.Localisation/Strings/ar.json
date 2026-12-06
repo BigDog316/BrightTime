@@ -830,6 +830,8 @@
   "app.notifications.settings": "إعدادات الإشعارات",
   "app.notifications.title": "صندوق الوارد",
   "app.notifications.unread": "(جديد)",
+  "app.notify_held.needs_consent": "لا يصلك شيء عبر البريد الإلكتروني أو على هاتفك حتى يوافق أحد والديك أو وليّ أمرك على حسابك، مهما اخترت هنا. تصل الإشعارات مع ذلك إلى صندوق الوارد.",
+  "app.notify_held.under_13": "لأن عمرك أقل من 13 عامًا، لا يصلك شيء عبر البريد الإلكتروني مهما اخترت هنا. تصل الإشعارات مع ذلك إلى هاتفك وصندوق الوارد.",
   "app.notify_kind.badge_awarded": "الشارات التي تحصل عليها",
   "app.notify_kind.deadline_reminder": "تذكيرات المواعيد النهائية",
   "app.notify_kind.new_message": "الرسائل الجديدة",

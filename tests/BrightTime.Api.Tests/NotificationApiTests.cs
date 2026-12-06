@@ -113,6 +113,7 @@ public sealed class NotificationApiTests(ApiFixture api)
 
         JsonElement defaults = await me.GetFromJsonAsync<JsonElement>("api/v1/me/notification-preferences", Ct);
         defaults.GetProperty("quietFrom").ValueKind.ShouldBe(JsonValueKind.Null);
+        defaults.GetProperty("held").ValueKind.ShouldBe(JsonValueKind.Null, "an adult can be sent everything (D193)");
         // Everything on but email, which waits to be chosen (D190).
         defaults.GetProperty("choices").EnumerateArray().ShouldAllBe(c => c.GetProperty("enabled").GetBoolean() == (c.GetProperty("channel").GetString() != "email"));
 

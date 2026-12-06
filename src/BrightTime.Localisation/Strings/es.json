@@ -830,6 +830,8 @@
   "app.notifications.settings": "Ajustes de notificaciones",
   "app.notifications.title": "Bandeja de entrada",
   "app.notifications.unread": "(nuevo)",
+  "app.notify_held.needs_consent": "No llega nada por correo electrónico ni a tu teléfono hasta que tu madre, padre o tutor acepte tu cuenta, marques lo que marques aquí. Las notificaciones siguen llegando a tu bandeja.",
+  "app.notify_held.under_13": "Como tienes menos de 13 años, no llega nada por correo electrónico, marques lo que marques aquí. Las notificaciones siguen llegando a tu teléfono y a tu bandeja.",
   "app.notify_kind.badge_awarded": "Insignias que ganas",
   "app.notify_kind.deadline_reminder": "Recordatorios de fechas límite",
   "app.notify_kind.new_message": "Mensajes nuevos",

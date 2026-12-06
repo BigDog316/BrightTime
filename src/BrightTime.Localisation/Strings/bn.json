@@ -830,6 +830,8 @@
   "app.notifications.settings": "নোটিফিকেশন সেটিংস",
   "app.notifications.title": "ইনবক্স",
   "app.notifications.unread": "(নতুন)",
+  "app.notify_held.needs_consent": "তোমার মা-বাবা বা অভিভাবক তোমার অ্যাকাউন্টে সম্মতি না দেওয়া পর্যন্ত, এখানে যা-ই বেছে নাও, ইমেইলে বা ফোনে কিছু আসবে না। নোটিফিকেশন তবুও ইনবক্সে আসবে।",
+  "app.notify_held.under_13": "তোমার বয়স ১৩-এর কম, তাই এখানে যা-ই বেছে নাও, ইমেইলে কিছু আসবে না। নোটিফিকেশন তবুও তোমার ফোনে ও ইনবক্সে আসবে।",
   "app.notify_kind.badge_awarded": "তোমার পাওয়া ব্যাজ",
   "app.notify_kind.deadline_reminder": "শেষ তারিখের রিমাইন্ডার",
   "app.notify_kind.new_message": "নতুন বার্তা",

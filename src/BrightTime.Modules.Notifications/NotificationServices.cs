@@ -32,6 +32,29 @@ public sealed record ChannelChoice(string Kind, string Channel, bool Enabled);
 /// <summary>A person's notification settings: one quiet window, and which kinds arrive where.</summary>
 public sealed record NotificationSettings(TimeOnly? QuietFrom, TimeOnly? QuietTo, IReadOnlyList<ChannelChoice> Choices);
 
+/// <summary>
+/// Channels that bring an account nothing, whatever it has ticked, and why (D193). The one rule
+/// the senders and the settings screens share.
+/// </summary>
+public sealed record ChannelsHeld(string Reason, IReadOnlyList<string> Channels)
+{
+    /// <summary>An account under 13: no email (D190); the phone and the inbox still.</summary>
+    public const string Under13 = "under_13";
+
+    /// <summary>An account without account consent, or whose state isn't known: no email and no push (D31).</summary>
+    public const string NeedsConsent = "needs_consent";
+
+    public static ChannelsHeld? For(YouthCapabilities can)
+    {
+        ArgumentNullException.ThrowIfNull(can);
+        return !can.HasAccountConsent ? new(NeedsConsent, [NotificationChannels.Email, NotificationChannels.Push])
+            : can.IsUnder13 ? new(Under13, [NotificationChannels.Email])
+            : null;
+    }
+
+    public bool Holds(string channel) => Channels.Contains(channel);
+}
+
 public sealed record InboxItem(Guid Id, string Kind, string TitleKey, IReadOnlyDictionary<string, string> Arguments, string? DeepLink, DateTimeOffset CreatedAt, bool IsRead);
 
 /// <summary>One push to one device, already in the words its phone was registered in.</summary>
@@ -149,8 +172,12 @@ public sealed class PushDevices(NotificationsDbContext db, IFieldCipher cipher, 
 }
 
 /// <summary>Which kinds of notification arrive on which channels, and when to stay quiet.</summary>
-public sealed class NotificationPreferences(NotificationsDbContext db, ITenantContext tenant)
+public sealed class NotificationPreferences(NotificationsDbContext db, ITenantContext tenant, IIdentityQueries identity)
 {
+    /// <summary>What the account can't be sent, whatever it ticks; null when every channel can reach it (D193).</summary>
+    public async Task<ChannelsHeld?> HeldAsync(UserId user, CancellationToken cancellationToken = default) =>
+        ChannelsHeld.For(await identity.GetCapabilitiesAsync(user, cancellationToken).ConfigureAwait(false));
+
     /// <summary>
     /// Every choice the person can make, with theirs applied over the defaults: everything on but
     /// email, which is off until they choose it (D190).
@@ -379,7 +406,7 @@ public sealed class NotificationRequestedHandler(
         // A child profile has no phone of its own, and an account that may not be messaged gets
         // no push: the capability says so for under-13 accounts (D31).
         YouthCapabilities can = await identity.GetCapabilitiesAsync(new UserId(message.UserId), cancellationToken).ConfigureAwait(false);
-        if (!can.HasAccountConsent)
+        if (ChannelsHeld.For(can)?.Holds(NotificationChannels.Push) == true)
         {
             return;
         }

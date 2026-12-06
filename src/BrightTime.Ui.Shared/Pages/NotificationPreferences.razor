@@ -1,6 +1,7 @@
 @page "/notifications/settings"
 @* Which kinds arrive where, and one quiet window for pushes (D33); and where the county offers
-   them, the way to reminders by text (D188). *@
+   them, the way to reminders by text (D188). What the account can't be sent, whatever it ticks,
+   is said above the choices, and half a quiet window is refused, as on the website (D193). *@
 @inject BrightTimeApi Api
 @inject AppSession Session
 
@@ -19,6 +20,11 @@ else
     }
     else if (_choices is not null)
     {
+        @if (_held is not null)
+        {
+            <p class="notice" id="notifications-held">@T["app.notify_held." + _held.Reason]</p>
+        }
+
         <form class="stack" @onsubmit="SaveAsync">
             @foreach (IGrouping<string, ChannelChoice> kind in _choices.GroupBy(c => c.Kind))
             {
@@ -27,7 +33,8 @@ else
                     @foreach (ChannelChoice choice in kind)
                     {
                         <label class="check">
-                            <input type="checkbox" checked="@choice.Enabled" @onchange="e => Set(choice, e)" />
+                            <input type="checkbox" checked="@choice.Enabled" @onchange="e => Set(choice, e)"
+                                   aria-describedby="@(_held?.Channels.Contains(choice.Channel) == true ? "notifications-held" : null)" />
                             @T["app.channel." + choice.Channel]
                         </label>
                     }
@@ -49,6 +56,10 @@ else
                 </div>
             </fieldset>
 
+            @if (_halfWindow)
+            {
+                <p class="notice error" role="alert">@T["error.preferences.quiet_hours"]</p>
+            }
             @if (_saved)
             {
                 <p class="notice success" role="status">@T["app.saved_settings"]</p>
@@ -70,6 +81,8 @@ else
 
 @code {
     private List<ChannelChoice>? _choices;
+    private ChannelsHeld? _held;
+    private bool _halfWindow;
     private TimeOnly? _quietFrom;
     private TimeOnly? _quietTo;
     private ApiProblem? _problem;
@@ -97,6 +110,7 @@ else
     private void Accept(NotificationSettings s)
     {
         _choices = [.. s.Choices];
+        _held = s.Held;
         _quietFrom = Time(s.QuietFrom);
         _quietTo = Time(s.QuietTo);
     }
@@ -112,12 +126,19 @@ else
 
     private async Task SaveAsync()
     {
+        // Both ends of the window, or neither: half of one is refused here, as the server and the
+        // website refuse it, rather than quietly saved as no window.
+        _saved = false;
+        _halfWindow = (_quietFrom is null) != (_quietTo is null);
+        if (_halfWindow)
+        {
+            return;
+        }
+
         _busy = true;
-        // Both ends of the window, or neither: the server refuses half of one.
-        bool window = _quietFrom is not null && _quietTo is not null;
         ApiResult<NotificationSettings> saved = await Api.SetNotificationSettingsAsync(new NotificationSettings(
-            window ? _quietFrom!.Value.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
-            window ? _quietTo!.Value.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
+            _quietFrom?.ToString("HH:mm", CultureInfo.InvariantCulture),
+            _quietTo?.ToString("HH:mm", CultureInfo.InvariantCulture),
             _choices!));
         _busy = false;
         _problem = saved.Problem;

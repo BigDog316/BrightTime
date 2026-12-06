@@ -100,7 +100,7 @@ public sealed partial class NotificationEmailJob(
 
         UserId user = new(job.UserId);
         YouthCapabilities can = await identity.GetCapabilitiesAsync(user, cancellationToken).ConfigureAwait(false);
-        if (can.IsUnder13 || !can.HasAccountConsent
+        if (ChannelsHeld.For(can)?.Holds(NotificationChannels.Email) == true
             || await identity.GetNotificationAddressAsync(user, cancellationToken).ConfigureAwait(false) is not { } address)
         {
             return;

@@ -9174,6 +9174,44 @@ reads them); `AddressSuggestionsWebTests` (the field, the empty list, the live c
 script on `/search`); `SearchPageTests` (no suggestions without a geocoder).
 The whole suite, 1908 tests, passed here.
 
+### D193 — Notification settings say what can't reach an account (**proposed**)
+
+D190 sends nothing by email to an account under 13, and nothing by email or push to one without
+account consent, whatever it has ticked; D191 left the settings saying nothing about it, in the
+app and on the website. The app also saved half a quiet window as no window, where the website and
+the API refuse it. Sam chose on 2026-12-05 to tidy both.
+
+**One rule.** `ChannelsHeld.For(capabilities)` says which channels can't reach an account, and
+why: without account consent, or when the account's state isn't known, `needs_consent` with email
+and push; under 13, `under_13` with email; otherwise none. The push path and the email job
+(`NotificationEmailJob`) now both ask it, so the screens and the senders can't disagree. What
+each sends is unchanged.
+
+**Saying so.** `NotificationPreferences.HeldAsync` gives it to the screens.
+- **The API:** `GET` and `PUT /me/notification-preferences` answer with `held`, `{ reason,
+  channels }` or null. A `PUT` that sends it is not refused; it's ignored.
+- **The website and the app:** above the choices, a notice in the reader's words ("Because you're
+  under 13, nothing comes by email, whatever is ticked here. Notifications still come to your phone
+  and your inbox."). Each box for a held channel points at it with `aria-describedby`. The boxes
+  still show and still save, so the choices are there once the account can be sent them.
+
+**Half a quiet window in the app** is refused on the screen with the website's words ("Set both
+the start and the end of quiet hours, or neither."), and nothing is sent. Before, the app saved no
+window and said **Saved.**
+
+**Known gaps.**
+- **An email address that isn't confirmed** stops email too (D190), and the settings don't say
+  so. Nor do they say when an address is on the suppression list.
+- **The app's save** has no test that presses it: screen tests render, they don't submit.
+- **The new words are machine-drafted** in five languages (Q13).
+
+Tests: `NotificationSettingsPageTests` (an adult told nothing; a young person under 13 told email
+won't come, before the choices, with only the email boxes pointing at it; without consent, email
+and the phone); `TextRemindersScreenTests` (the app's screen shows the notice from `held`, and
+nothing without it); `NotificationApiTests` and `AppClientContractTests` (`held` is null for an
+adult, and the app's client reads it).
+The whole suite, 1910 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

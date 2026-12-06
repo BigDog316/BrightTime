@@ -17,6 +17,12 @@ internal sealed class FakeApi : HttpMessageHandler
 
     public List<HttpRequestMessage> Requests { get; } = [];
 
+    /// <summary>
+    /// Each request's method, path (after <c>/api/v1/</c>), query and body, read as it arrived: the
+    /// client disposes a request's content once it's sent.
+    /// </summary>
+    public List<SentRequest> Sent { get; } = [];
+
     /// <summary>Set to make every request fail as if offline.</summary>
     public bool Offline { get; set; }
 
@@ -35,7 +41,7 @@ internal sealed class FakeApi : HttpMessageHandler
     public static HttpResponseMessage Problem(HttpStatusCode status, string code) =>
         Respond(status, $$"""{"type":"urn:brighttime:problem:{{code}}","title":"English title","status":{{(int)status}}}""", "application/problem+json");
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
         if (Offline)
@@ -44,15 +50,30 @@ internal sealed class FakeApi : HttpMessageHandler
         }
 
         string path = request.RequestUri!.AbsolutePath["/api/v1/".Length..];
+        string body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        lock (Sent)
+        {
+            Sent.Add(new SentRequest(request.Method, path, request.RequestUri.Query, body));
+        }
+
         foreach ((HttpMethod method, string route, Func<HttpRequestMessage, HttpResponseMessage> answer) in _routes)
         {
             if (method == request.Method && string.Equals(route, path, StringComparison.Ordinal))
             {
-                return Task.FromResult(answer(request));
+                return answer(request);
             }
         }
 
-        return Task.FromResult(Problem(HttpStatusCode.NotFound, "not-found"));
+        return Problem(HttpStatusCode.NotFound, "not-found");
+    }
+
+    /// <summary>The requests sent to one route, in order.</summary>
+    public IReadOnlyList<SentRequest> SentTo(HttpMethod method, string path)
+    {
+        lock (Sent)
+        {
+            return [.. Sent.Where(s => s.Method == method && string.Equals(s.Path, path, StringComparison.Ordinal))];
+        }
     }
 
     /// <summary>The app's services over this fake, as the MAUI host would make them.</summary>
@@ -62,11 +83,15 @@ internal sealed class FakeApi : HttpMessageHandler
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         extra?.Invoke(services);
+        AddTo(services);
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>The app's services over this fake, into a collection someone else builds: a bUnit context's.</summary>
+    public void AddTo(IServiceCollection services) =>
         services.AddBrightTimeApp(
             new AppEndpoints(new Uri("https://kettle.test/api/v1/"), new Uri("https://kettle.test/")),
             _ => new HttpClient(this, disposeHandler: false));
-        return services.BuildServiceProvider();
-    }
 
     public const string Tenant = """
         {"name":"Kettle County","defaultLocale":"en","timeZone":"America/New_York",
@@ -93,3 +118,6 @@ internal sealed class FakeApi : HttpMessageHandler
          "nextCursor":null,"notices":[]}
         """;
 }
+
+/// <summary>One request as the stand-in API received it.</summary>
+internal sealed record SentRequest(HttpMethod Method, string Path, string Query, string Body);

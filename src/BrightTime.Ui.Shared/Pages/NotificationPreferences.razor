@@ -55,11 +55,11 @@ else
                 <div class="inline">
                     <div class="field">
                         <label for="from">@T["app.quiet.from"]</label>
-                        <input id="from" type="time" @bind="_quietFrom" />
+                        <input id="from" type="time" value="@Hm(_quietFrom)" @onchange="e => Quiet(e, from: true)" />
                     </div>
                     <div class="field">
                         <label for="to">@T["app.quiet.to"]</label>
-                        <input id="to" type="time" @bind="_quietTo" />
+                        <input id="to" type="time" value="@Hm(_quietTo)" @onchange="e => Quiet(e, from: false)" />
                     </div>
                 </div>
             </fieldset>
@@ -125,8 +125,29 @@ else
         _quietTo = Time(s.QuietTo);
     }
 
+    /// <summary>
+    /// A time as the server and a time field write it, with or without seconds. Not <c>@bind</c>:
+    /// its binder for a time field reads only <c>HH:mm:ss</c>, and a field filled in from empty
+    /// sends <c>HH:mm</c>, which it dropped, so the window was saved as none (D198).
+    /// </summary>
     private static TimeOnly? Time(string? value) =>
-        TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly t) ? t : null;
+        TimeOnly.TryParseExact(value, ["HH:mm", "HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly t) ? t : null;
+
+    private static string? Hm(TimeOnly? time) => time?.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private void Quiet(ChangeEventArgs e, bool from)
+    {
+        _saved = false;
+        TimeOnly? time = Time(e.Value as string);
+        if (from)
+        {
+            _quietFrom = time;
+        }
+        else
+        {
+            _quietTo = time;
+        }
+    }
 
     private void Often(bool daily)
     {

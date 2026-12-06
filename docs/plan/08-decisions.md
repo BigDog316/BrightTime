@@ -9469,6 +9469,66 @@ configuration unbound) and `KettleSeedDatabaseTests` ("Orquesta juvenil" found i
 with nothing said, "orqesta juvenil" corrected and found).
 The whole suite, 1927 tests, passed here.
 
+### D198 — The app's screens pressed in tests, and quiet hours that save (**proposed**)
+
+Each of D189, D191, D193, D194, D195 and D196 recorded the same gap. The app's screen tests render
+a screen to HTML and read it, so nothing typed into a screen or pressed a save. Sam chose on
+2026-12-06 to close it with bUnit, for the screens those gaps name, keeping the render-only tests
+as they are.
+
+**bUnit 2.11.3, in `BrightTime.Ui.Shared.Tests` only.** It renders a component, fires its events
+and re-renders, as the app's WebView would. 2.11.3 is the newest release that takes ASP.NET Core
+10.0.12, which the solution pins; 2.12 and later need 10.0.13, an upgrade not made here. It brings
+AngleSharp, AngleSharp.Css and AngleSharp.Diffing with it, all into the test project, and NuGet's
+audit passes.
+
+**`ScreenPressTests`** is the base:
+- `StartAsync` registers the app's own services (`AddBrightTimeApp`) over a `FakeApi` in bUnit's
+  context and signs in. bUnit supplies the navigation manager and a loose JS runtime.
+- `FakeApi` now keeps each request's method, path, query and body as it arrives (`SentTo`), since
+  the client disposes a request's content once it's sent.
+
+**What is pressed.**
+- **Notification settings:**
+  - a box ticked, "Once a day" chosen and a quiet window set are what the save sends, and the
+    screen says "Saved." until something changes;
+  - half a window is refused on the screen with nothing sent;
+  - a refused save says why and keeps what was ticked.
+- **Text reminders:**
+  - a number and the terms agreed ask for a code, and the code confirms the phone;
+  - a reminder unticked saves, and removing the phone loads the page again;
+  - no code is asked for without the terms;
+  - a wrong code is said beside the field (`aria-describedby`), and "Start over" goes back to the
+    number.
+- **The address combobox on the search screen:**
+  - five characters ask nothing;
+  - once typing pauses, the matches open the list;
+  - the arrows move through it, wrapping round, with `aria-activedescendant` and `aria-selected`;
+  - Enter or a press takes an option, and Escape closes the list;
+  - the search then goes near the address taken.
+- **The corrected-search notice (D197):** the app shows "Nothing matched what was typed, so these
+  are the results for “robotics”." when the API says so. This was D197's untested path.
+
+**A bug the first test found: quiet hours set in the app weren't saved.** The time fields used
+`@bind` on a `TimeOnly?`. For `type="time"` the Razor compiler's binder reads only `HH:mm:ss`. A
+field filled in from empty sends `HH:mm`, so the binder dropped it, and the window was saved as
+none while the screen said "Saved."; half a window went through the same way. The bug was found
+by the test failing and confirmed against the generated binder: "21:00" stays null, "21:00:00"
+binds. The fields now write `HH:mm` and read either form (`NotificationPreferences.Time`). Quiet
+hours set before this in the app may not have been saved; there is no production yet. The
+website's quiet hours are a posted form that already reads both forms, as the app now does, and
+no other app screen binds a time.
+
+**Known gaps.**
+- **bUnit is not a WebView.** It doesn't lay out, focus or move a caret, so D194's "Up and Down
+  also move the caret" is still untested, as is anything that needs real focus.
+- **The other screens with forms** (apply, surveys, household, your data…) still have render-only
+  tests; Sam chose to start with the recorded gaps.
+- **No screen-reader pass**, as before (D194).
+
+Tests: `NotificationSettingsPressTests` (3), `TextRemindersPressTests` (3), `SearchPressTests` (3).
+The whole suite, 1936 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

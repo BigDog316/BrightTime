@@ -37,7 +37,7 @@ Tests are xUnit v3 on Microsoft.Testing.Platform (`global.json` selects the runn
 | `BrightTime.SharedKernel.Tests` | Ids, results, paging, text | nothing |
 | `BrightTime.Localisation.Tests` | Every key in all six catalogues, ICU syntax, plurals | nothing |
 | `BrightTime.Architecture.Tests` | The module dependency order; contracts depend only on the shared kernel; only clocks read the time | nothing |
-| `BrightTime.Ui.Shared.Tests` | The app's screens and offline roster, without a device | nothing |
+| `BrightTime.Ui.Shared.Tests` | The app's screens and offline roster, without a device: rendered to HTML, or pressed with bUnit | nothing |
 | `BrightTime.Infrastructure.Tests` | Key vault, field encryption, outbox, job runner, audit | a database for some |
 | `BrightTime.Modules.*.Tests` | Each module's rules | a database for most |
 | `BrightTime.Seed.Tests` | The seed | a database |
@@ -68,8 +68,17 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
   audit row the dispatcher writes): use `Eventually.UntilAsync` or `Eventually.SomethingAsync`
   (`tests/Shared`, in every test project). It reads every 50 ms for up to 30 seconds and then
   throws, naming what it waited for and the last value it read (D175).
+- **Testing an app screen.** Most app screen tests render the screen to HTML (`HtmlRenderer`) and
+  read what it shows. To type, press, choose or submit, derive from `ScreenPressTests` (bUnit,
+  D198). `StartAsync(api)` puts the app's own services over a `FakeApi` and signs in. Then:
+  - `Render<TScreen>()`, and wait for what the screen loads (`WaitForAssertion`);
+  - fire events with bUnit's async helpers (`ChangeAsync`, `InputAsync`, `KeyDownAsync`,
+    `ClickAsync`, `SubmitAsync`): the analysers refuse the blocking ones;
+  - read what was sent with `api.SentTo(method, path)`, whose `Body` was read as it arrived.
+  bUnit is pinned at 2.11.3, the newest that takes ASP.NET Core 10.0.12; 2.12 and later need
+  10.0.13.
 
-The full suite is 1927 tests (at D197), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
+The full suite is 1936 tests (at D198), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 
 **Windows isn't Linux.** CI and production run on Linux, and some failures only happen there:
 native libraries, and code that is only thread-safe on Windows (`AesGcm` was, by luck). Run a

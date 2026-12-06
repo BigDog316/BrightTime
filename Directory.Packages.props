@@ -81,6 +81,8 @@
   <ItemGroup Label="Testing">
     <PackageVersion Include="xunit.v3" Version="4.0.1" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
+    <!-- The app's screens rendered with their events: type, press, submit (D198). Tests only. 2.11.3 is the newest that takes ASP.NET Core 10.0.12; 2.12 and later need 10.0.13. -->
+    <PackageVersion Include="bunit" Version="2.11.3" />
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.63.0" />

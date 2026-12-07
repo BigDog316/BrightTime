@@ -9652,7 +9652,7 @@ Tests: `AccountScreensPressTests` (13), `ActivityPressTests` (14), `PortfolioPre
 push phone are on `ScreenPressTests`; the render tests' fixtures the new tests share are now
 `internal`. The whole suite, 2024 tests, passed here.
 
-### D201 — A widget's frame fits it when it gets shorter (**proposed**)
+### D201 — A widget's frame fits it when it gets shorter (**accepted 2026-12-06**)
 
 Writing the M8 report, the search widget was walked in Edge on the compose stack from a partner's
 origin (the report's first acceptance criterion). The frame grew to fit 24 listings, 5,496 pixels,

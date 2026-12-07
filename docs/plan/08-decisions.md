@@ -9736,6 +9736,8 @@ rule, with the muted border. Against the old stylesheet and markup all three fai
   browser's own, and nothing checks them.
 - **Two screenshots retaken.** The providers' guide's applications and roster pictures are new;
   the guides' other pictures were taken before the darker edges and still show the old ones.
+  *Retaken 2026-12-07: the guides' other 21 website pictures on the same stack; seven changed
+  (the listing editor, forms, reports and the dashboards, supply and need, and the audit log).*
 
 No catalogue or schema changes. Tests: `StylesheetTests` (3). The whole suite, 2031 tests,
 passed here.

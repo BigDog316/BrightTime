@@ -101,7 +101,8 @@ BRIGHTTIME_GEOCODER_URL=http://nominatim:8080 docker compose -f deploy/compose.y
 - **PostgreSQL's client tools** (`psql`), and on Windows **Git Bash** or WSL, to run
   `db/apply-schema.sh`.
 - **For the app:** the MAUI Android workload (`dotnet workload install maui-android`), the Android
-  SDK and a JDK. Building for iOS needs a Mac.
+  SDK and a JDK. Building for iOS needs a Mac
+  ([below](#run-the-app-on-a-mac-the-ios-simulator-and-an-iphone)).
 
 ```bash
 dotnet build
@@ -161,6 +162,49 @@ says what each test project covers and the conventions the build enforces.
 A Debug build talks to the compose stack at `http://10.0.2.2:8000/api/v1/` (the emulator's name
 for your machine), as `kettle.localhost`. On Windows, a long checkout path can break the Android
 build (`aapt2`), so keep the checkout near the root of a drive.
+
+### Run the app on a Mac: the iOS simulator and an iPhone
+
+**Not tried yet.** The iOS app has never been compiled, so this is the plan for its first build,
+not a record of one. Expect the first build to find problems. The project only offers
+`net10.0-ios` on a Mac.
+
+On the Mac:
+
+1. Install Xcode from the App Store, open it once, and let it install its components. If the
+   build wants a different Xcode version, it says which.
+2. Install the .NET SDK named in `global.json`, Docker, and the iOS workload
+   (`dotnet workload install maui-ios`).
+3. Clone the repository and start the compose stack ([Part 1](#start-it)).
+
+**The address.** A Debug build calls `http://10.0.2.2:8000/`, which is the Android emulator's name
+for the computer it runs on. The iOS simulator shares the Mac's own network, so give a simulator
+build `localhost` instead. The `kettle.localhost` host header is set separately and stays as it
+is:
+
+```bash
+dotnet build src/BrightTime.Mobile -f net10.0-ios -t:Run -p:BrightTimeApiBase=http://localhost:8000/api/v1/ -p:BrightTimeSiteBase=http://localhost:8000/
+```
+
+**Plain http.** iOS refuses plain http by default (App Transport Security), and
+`Platforms/iOS/Info.plist` has no exception. If the app can't reach the stack, add one for local
+addresses (`NSAllowsLocalNetworking`) to Debug builds only.
+
+**An iPhone.** A phone can't reach the stack the way the simulator can:
+- **The stack has to listen on your network.** `deploy/compose.yml` publishes nginx on
+  `127.0.0.1:8000`, which only the Mac itself can reach. For a phone, change nginx's `ports` to
+  publish on the Mac's network address instead, and build with the Mac's IP address in place of
+  `localhost` in the two addresses. Anyone on the same network can then reach the stack, so do
+  this on a network you trust.
+- **Signing.** A device build has to be signed, with a provisioning profile for
+  `org.brighttime.app` made in Xcode under your Apple ID. `Platforms/iOS/Entitlements.plist` asks
+  for Associated Domains: universal links, and passwords and passkeys shared with the site (D35).
+  As far as we know, a free Apple ID's personal team can't sign that. So either join the Apple
+  Developer Program, or make the first device build without the entitlements, which leaves out
+  links and passkeys.
+- **Push notifications** need the paid program and a Firebase project in any case, with the
+  project's config files in the app build. They aren't set up
+  ([operations.md](operations.md#push-notifications)).
 
 ## Part 3: Install it for a county
 

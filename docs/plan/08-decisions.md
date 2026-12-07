@@ -9697,7 +9697,7 @@ refusal test would have passed for the wrong reason. The test's own server, a fe
 No catalogue or schema changes. Tests: `WidgetEmbedTests` (2 theories, 4 tests). The whole suite,
 2028 tests, passed here.
 
-### D202 — The consoles' tables, filter links and text boxes styled (**proposed**)
+### D202 — The consoles' tables, filter links and text boxes styled (**accepted 2026-12-06**)
 
 The user guides' screenshots (2026-12-06) showed the provider console's applications queue and
 attendance roster as a browser's bare tables, and the queue's status filters as a bulleted list.

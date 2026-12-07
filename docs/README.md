@@ -28,6 +28,7 @@ submission.
 
 | Document | Covers |
 |---|---|
+| [Installing](technical/installation.md) | Trying it on one machine, setting up to develop, and installing it for a county |
 | [Architecture](technical/architecture.md) | Hosts, modules, how they talk, tenancy, the request pipeline |
 | [Data and security](technical/data-and-security.md) | The schema, row-level security, encryption, keys, authentication, authorisation, audit |
 | [API reference](technical/api.md) | Conventions and every route of `/api/v1` |

@@ -7,8 +7,9 @@
 - [Adding a feature slice](#adding-a-feature-slice)
 - [Conventions the build enforces](#conventions-the-build-enforces)
 
-Machine-specific setup, including the Windows scratch container on port 5434 and running the app
-on the Android emulator, is in [HANDOFF.md](../HANDOFF.md#setting-up-a-machine).
+Setting up a machine, including a test database in a container and running the app on the
+Android emulator, is in [installation.md](installation.md#part-2-set-up-to-develop); this
+repository's own machines are in [HANDOFF.md](../HANDOFF.md#setting-up-a-machine).
 
 ## Tools
 

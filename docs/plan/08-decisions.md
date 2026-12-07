@@ -9776,6 +9776,49 @@ markup both fail.
 No catalogue or schema changes. Tests: `StylesheetTests` (5 now). The whole suite, 2033 tests,
 passed here.
 
+### D204 — No bare browser controls left on the website (**proposed**)
+
+D202 styled a `.field`'s controls and left the rest as a known gap. Sam chose on 2026-12-07 to
+style them.
+
+**Finding them.** A crawl of the compose stack in Edge, following every link, reached 93 page
+shapes as an organisation's admin, 76 as the county's organiser and 53 pages as a parent. It looked
+for a visible text box, select or text area without the field rule's look: a rounded edge and a
+2.75rem height. It found five kinds:
+- the home page's search box (`.home-search`);
+- the address to add to a calendar, on searches, collections and a calendar widget
+  (`.calendar-subscribe`);
+- the incident form's three dates and times: inside a `.field`, but `datetime-local` wasn't in
+  the field rule's list of types;
+- a widget's snippet for the partner's page (`.widget-snippet`);
+- a select beside its button, in a row (`.inline-actions`): a form's "Use it for" listing, and a
+  member of staff's role.
+
+The password boxes on the sign-in pages are in the editor's rule. The crawl didn't reach them, but
+the markup shows it.
+
+**The fix.** All five join the field rule, and so do `password`, `month` and `week` in a field. A
+select in a row keeps its own width (`.inline-actions > select { width: auto }`) rather than taking
+the whole line. The calendar address and the snippet keep their monospace type from their own
+rules, which come later.
+
+**The test.** `ControlStyleTests` (E2E, Chromium) runs the same check as the crawl in the browser:
+on every public route, then on eleven pages of an organisation's console and ten of the
+organiser's. Against the old stylesheet it fails on the home page, the searches, a collection and
+the organiser's incidents.
+
+**Known gaps.**
+- **The test's seed has no second member of staff, no form used by a listing and no widget**, so
+  the role select, the "Use it for" select and the snippet are covered by the crawl, not by the
+  test. The organisation test passes on the old stylesheet.
+- **Fieldsets** still have the browser's own border, as the announcement form and a member of
+  staff's sites show.
+- **The crawl changed the demo stack:** opening a conversation as the admin marked it read, and
+  each page it opened is in the audit log.
+
+No catalogue or schema changes. Tests: `ControlStyleTests` (27). The whole suite, 2060 tests,
+passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

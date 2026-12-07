@@ -150,7 +150,8 @@ main {
 
 /* Text boxes too, and the roster's marks: a bare browser control looked unlike its neighbours. The
    border is the muted ink, as in the editor: the line colour was about 1.4:1 against the page, short
-   of the 3:1 a control's edge needs (WCAG 1.4.11) (D202). */
+   of the 3:1 a control's edge needs (WCAG 1.4.11) (D202). And the controls outside a field: the home
+   page's search, a select beside its button, a calendar's address and a widget's snippet (D204). */
 .field input:not([type]),
 .field input[type="text"],
 .field input[type="email"],
@@ -158,11 +159,19 @@ main {
 .field input[type="url"],
 .field input[type="date"],
 .field input[type="time"],
+.field input[type="datetime-local"],
+.field input[type="month"],
+.field input[type="week"],
+.field input[type="password"],
 .field input[type="search"],
 .field input[type="number"],
 .field select,
 .field textarea,
-.roster select {
+.roster select,
+.home-search input,
+.inline-actions > select,
+.calendar-subscribe input[type="url"],
+.widget-snippet {
     font: inherit;
     max-width: 100%;
     min-height: 2.75rem;
@@ -963,6 +972,11 @@ button.secondary-button {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+}
+
+/* A select in a row keeps its own width rather than the field rule's whole line (D204). */
+.inline-actions > select {
+    width: auto;
 }
 
 /* A badge's picture, its own or the generated one (D87). */

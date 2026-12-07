@@ -24,15 +24,19 @@ else
     }
 
     <form method="get" action="/organiser/wording" class="filters" role="search" aria-label="@T["wording.search_label"]">
-        <label>@T["site.language"]
-            <select name="locale">
+        <div class="field">
+            <label for="wording-locale">@T["site.language"]</label>
+            <select id="wording-locale" name="locale">
                 @foreach (Locale l in Languages)
                 {
                     <option value="@l.Code" selected="@(l == Target)" lang="@l.Code">@l.NativeName</option>
                 }
             </select>
-        </label>
-        <label>@T["wording.search"] <input type="search" name="q" value="@Q" maxlength="200" /></label>
+        </div>
+        <div class="field">
+            <label for="wording-q">@T["wording.search"]</label>
+            <input id="wording-q" type="search" name="q" value="@Q" maxlength="200" />
+        </div>
         <button type="submit">@T["audit.filter.submit"]</button>
     </form>
 
@@ -100,24 +104,26 @@ else
         }
         else
         {
-            <table class="queue">
-                <thead><tr><th scope="col">@T["wording.col.key"]</th><th scope="col">@T["wording.col.text"]</th></tr></thead>
-                <tbody>
-                    @foreach (string row in Rows)
-                    {
-                        <tr>
-                            <td><a href="@EditHref(row)"><code>@row</code></a></td>
-                            <td lang="@Target.Code" dir="@Target.Direction">
-                                @(Current(row)?.Value ?? Source(Target, row))
-                                @if (Current(row) is not null)
-                                {
-                                    <span class="note"> · @T["wording.overridden_mark"]</span>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-scroll">
+                <table class="queue">
+                    <thead><tr><th scope="col">@T["wording.col.key"]</th><th scope="col">@T["wording.col.text"]</th></tr></thead>
+                    <tbody>
+                        @foreach (string row in Rows)
+                        {
+                            <tr>
+                                <td><a href="@EditHref(row)"><code>@row</code></a></td>
+                                <td lang="@Target.Code" dir="@Target.Direction">
+                                    @(Current(row)?.Value ?? Source(Target, row))
+                                    @if (Current(row) is not null)
+                                    {
+                                        <span class="note"> · @T["wording.overridden_mark"]</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             @if (_truncated)
             {
                 <p class="hint">@T.Format("wording.more", ("count", MaxRows))</p>

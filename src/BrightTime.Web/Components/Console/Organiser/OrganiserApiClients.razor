@@ -52,46 +52,48 @@ else
     }
     else
     {
-        <table class="data-table">
-            <caption>@T["apiclients.list.caption"]</caption>
-            <thead>
-                <tr>
-                    <th scope="col">@T["apiclients.col.client"]</th>
-                    <th scope="col">@T["apiclients.col.scopes"]</th>
-                    <th scope="col">@T["apiclients.col.rate"]</th>
-                    <th scope="col">@T["apiclients.col.state"]</th>
-                    <th scope="col">@T["apiclients.col.requests"]</th>
-                    <th scope="col">@T["apiclients.col.refused"]</th>
-                    <th scope="col">@T["apiclients.col.throttled"]</th>
-                    <th scope="col">@T["apiclients.col.last_seen"]</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ((ApiClientView c, ApiClientTraffic? day) in _page)
-                {
+        <div class="table-scroll">
+            <table class="data-table">
+                <caption>@T["apiclients.list.caption"]</caption>
+                <thead>
                     <tr>
-                        <th scope="row"><span dir="auto">@c.Name</span><br /><code dir="ltr">@c.ClientId</code></th>
-                        <td>@string.Join(", ", c.Scopes.Select(s => T["apiclients.scope." + s].ToString()))</td>
-                        <td>@T.Number(c.RatePerMinute)</td>
-                        <td>@T["apiclients.state." + State(c)]</td>
-                        <td>@T.Number(day?.Requests ?? 0)</td>
-                        <td>@T.Number(day?.Refused ?? 0)</td>
-                        <td>@T.Number(day?.Throttled ?? 0)</td>
-                        <td>@(day?.LastSeen is { } seen ? T.DateTime(seen) : T["apiclients.never"])</td>
+                        <th scope="col">@T["apiclients.col.client"]</th>
+                        <th scope="col">@T["apiclients.col.scopes"]</th>
+                        <th scope="col">@T["apiclients.col.rate"]</th>
+                        <th scope="col">@T["apiclients.col.state"]</th>
+                        <th scope="col">@T["apiclients.col.requests"]</th>
+                        <th scope="col">@T["apiclients.col.refused"]</th>
+                        <th scope="col">@T["apiclients.col.throttled"]</th>
+                        <th scope="col">@T["apiclients.col.last_seen"]</th>
                     </tr>
-                }
-                <tr>
-                    <th scope="row">@T["apiclients.anonymous"]</th>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td>@T.Number(_anonymous?.Requests ?? 0)</td>
-                    <td>@T.Number(_anonymous?.Refused ?? 0)</td>
-                    <td>@T.Number(_anonymous?.Throttled ?? 0)</td>
-                    <td>@(_anonymous?.LastSeen is { } anySeen ? T.DateTime(anySeen) : T["apiclients.never"])</td>
-                </tr>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach ((ApiClientView c, ApiClientTraffic? day) in _page)
+                    {
+                        <tr>
+                            <th scope="row"><span dir="auto">@c.Name</span><br /><code dir="ltr">@c.ClientId</code></th>
+                            <td>@string.Join(", ", c.Scopes.Select(s => T["apiclients.scope." + s].ToString()))</td>
+                            <td>@T.Number(c.RatePerMinute)</td>
+                            <td>@T["apiclients.state." + State(c)]</td>
+                            <td>@T.Number(day?.Requests ?? 0)</td>
+                            <td>@T.Number(day?.Refused ?? 0)</td>
+                            <td>@T.Number(day?.Throttled ?? 0)</td>
+                            <td>@(day?.LastSeen is { } seen ? T.DateTime(seen) : T["apiclients.never"])</td>
+                        </tr>
+                    }
+                    <tr>
+                        <th scope="row">@T["apiclients.anonymous"]</th>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td>@T.Number(_anonymous?.Requests ?? 0)</td>
+                        <td>@T.Number(_anonymous?.Refused ?? 0)</td>
+                        <td>@T.Number(_anonymous?.Throttled ?? 0)</td>
+                        <td>@(_anonymous?.LastSeen is { } anySeen ? T.DateTime(anySeen) : T["apiclients.never"])</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
 
         @foreach ((ApiClientView c, ApiClientTraffic? _) in _page.Where(p => p.Client.RevokedAt is null))
         {

@@ -36,36 +36,38 @@ else
     }
     else
     {
-        <table class="data-table">
-            <caption class="visually-hidden">@T["incidents.title"]</caption>
-            <thead>
-                <tr>
-                    <th scope="col">@T["incidents.col.incident"]</th>
-                    <th scope="col">@T["incidents.col.discovered"]</th>
-                    <th scope="col">@T["incidents.col.notify_by"]</th>
-                    <th scope="col">@T["incidents.col.districts"]</th>
-                    <th scope="col">@T["incidents.col.state"]</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (IncidentListItem i in _incidents)
-                {
+        <div class="table-scroll">
+            <table class="data-table">
+                <caption class="visually-hidden">@T["incidents.title"]</caption>
+                <thead>
                     <tr>
-                        <td><a href="@($"/organiser/incidents/{i.Id:D}")" dir="auto">@i.Title</a></td>
-                        <td>@T.DateTime(i.DiscoveredAt)</td>
-                        <td>
-                            @T.DateTime(i.NotifyBy)
-                            @if (i.Late)
-                            {
-                                <strong class="notice error">@T["incidents.late"]</strong>
-                            }
-                        </td>
-                        <td>@T.Format("incidents.told_count", ("told", T.Number(i.DistrictsTold)), ("count", T.Number(i.Districts)))</td>
-                        <td>@T["incidents.state." + i.State]</td>
+                        <th scope="col">@T["incidents.col.incident"]</th>
+                        <th scope="col">@T["incidents.col.discovered"]</th>
+                        <th scope="col">@T["incidents.col.notify_by"]</th>
+                        <th scope="col">@T["incidents.col.districts"]</th>
+                        <th scope="col">@T["incidents.col.state"]</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (IncidentListItem i in _incidents)
+                    {
+                        <tr>
+                            <td><a href="@($"/organiser/incidents/{i.Id:D}")" dir="auto">@i.Title</a></td>
+                            <td>@T.DateTime(i.DiscoveredAt)</td>
+                            <td>
+                                @T.DateTime(i.NotifyBy)
+                                @if (i.Late)
+                                {
+                                    <strong class="notice error">@T["incidents.late"]</strong>
+                                }
+                            </td>
+                            <td>@T.Format("incidents.told_count", ("told", T.Number(i.DistrictsTold)), ("count", T.Number(i.Districts)))</td>
+                            <td>@T["incidents.state." + i.State]</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 
     <h2 id="open-heading">@T["incidents.open.heading"]</h2>

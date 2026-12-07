@@ -871,6 +871,10 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   class) get ruled rows, the queue's status filters are a row, not a bulleted list, and a field's
   text boxes and text areas look like its selects, with an edge of 3:1 or more.
   `StylesheetTests` checks all three from the `.razor` files and the stylesheet.
+- **The audit log fits its page, and every table scrolls inside itself** (D203): the nine
+  tables outside `.table-scroll` (the audit log, the review queue's four, and four more) are in
+  it; the audit log's email addresses and request paths may break, so its table fits the column;
+  the audit and wording filter forms use `.field`. `StylesheetTests` checks both.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -1119,6 +1123,7 @@ D57 leaves two things open: QuestPDF's licence (Community is free only under US$
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).
 D46 reports that deleting an organisation, listing or community report would fail against append-only tables; that needs a decision before anything deletes them.
 Counsel should also review the terms' draft text (`AccountTerms.Current`).
+D203 (the audit log fits its page, and every table scrolls inside itself) is proposed.
 Q3 is answered (email plus, with a signed-form fallback), and the youth 30-minute refresh idle stays for now.
 
 - **Counsel:** confirm D31's rule that email plus covers only scopes that don't disclose a

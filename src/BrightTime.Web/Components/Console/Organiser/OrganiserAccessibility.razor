@@ -88,28 +88,30 @@ else
     @if (closed.Count > 0)
     {
         <h2>@T["accessibility.queue.closed_heading"]</h2>
-        <table class="data-table">
-            <caption class="visually-hidden">@T["accessibility.queue.closed_heading"]</caption>
-            <thead>
-                <tr>
-                    <th scope="col">@T["accessibility.queue.what"]</th>
-                    <th scope="col">@T["accessibility.queue.outcome"]</th>
-                    <th scope="col">@T["accessibility.queue.note"]</th>
-                    <th scope="col">@T["accessibility.queue.closed_on"]</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (BarrierReportView r in closed)
-                {
+        <div class="table-scroll">
+            <table class="data-table">
+                <caption class="visually-hidden">@T["accessibility.queue.closed_heading"]</caption>
+                <thead>
                     <tr>
-                        <td dir="auto">@r.WhatHappened</td>
-                        <td>@T["accessibility.outcome." + r.Outcome]</td>
-                        <td dir="auto">@(r.Note ?? "-")</td>
-                        <td>@(r.ClosedAt is { } at ? T.DateShort(at) : "-")</td>
+                        <th scope="col">@T["accessibility.queue.what"]</th>
+                        <th scope="col">@T["accessibility.queue.outcome"]</th>
+                        <th scope="col">@T["accessibility.queue.note"]</th>
+                        <th scope="col">@T["accessibility.queue.closed_on"]</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (BarrierReportView r in closed)
+                    {
+                        <tr>
+                            <td dir="auto">@r.WhatHappened</td>
+                            <td>@T["accessibility.outcome." + r.Outcome]</td>
+                            <td dir="auto">@(r.Note ?? "-")</td>
+                            <td>@(r.ClosedAt is { } at ? T.DateShort(at) : "-")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 }
 

@@ -9,6 +9,8 @@ namespace BrightTime.Architecture.Tests;
 /// names, rendered as a browser's bare table: no lines between rows, a header that looks like the
 /// data. The applications queue and the roster shipped that way, the queue's filter links as a
 /// bulleted list, and the roster's reason as a bare browser text box.
+/// Every table also scrolls inside itself, and a filter form's controls are fields (D203): the audit
+/// log's table pushed the whole page sideways, and its filters were bare browser controls.
 /// </summary>
 public sealed partial class StylesheetTests
 {
@@ -37,6 +39,41 @@ public sealed partial class StylesheetTests
         bare.ShouldBeEmpty(
             "Give each a class from the table rule in app.css (data-table if it has none of its own): "
             + string.Join(", ", ruled.Order(StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public void Every_table_scrolls_inside_itself()
+    {
+        List<string> loose = [];
+        foreach (string file in Pages())
+        {
+            string text = File.ReadAllText(file);
+            foreach (Match table in Table().Matches(text))
+            {
+                string before = text[..table.Index].TrimEnd();
+                if (!before.EndsWith("<div class=\"table-scroll\">", StringComparison.Ordinal))
+                {
+                    loose.Add($"{Path.GetRelativePath(Web, file)}: <table{table.Groups["attributes"].Value}>");
+                }
+            }
+        }
+
+        loose.ShouldBeEmpty("Put each straight inside <div class=\"table-scroll\">, so a wide one never scrolls the page sideways");
+    }
+
+    [Fact]
+    public void A_filter_forms_controls_are_fields()
+    {
+        List<string> bare = [];
+        foreach (string file in Pages())
+        {
+            foreach (Match form in FilterForm().Matches(File.ReadAllText(file)))
+            {
+                bare.AddRange(BareLabel().Matches(form.Value).Select(l => $"{Path.GetRelativePath(Web, file)}: {l.Value}"));
+            }
+        }
+
+        bare.ShouldBeEmpty("Give each control a <div class=\"field\"> with a <label for>, as the other filter forms do");
     }
 
     [Fact]
@@ -106,6 +143,12 @@ public sealed partial class StylesheetTests
 
     [GeneratedRegex(@"<table(?<attributes>(?:\s+class=""(?<class>[^""]*)"")?[^>]*)>")]
     private static partial Regex Table();
+
+    [GeneratedRegex(@"<form\b[^>]*class=""filters""[^>]*>.*?</form>", RegexOptions.Singleline)]
+    private static partial Regex FilterForm();
+
+    [GeneratedRegex(@"<label>[^<]*")]
+    private static partial Regex BareLabel();
 
     [GeneratedRegex(@"(?<selectors>[^{}]+)\{(?<body>[^{}]*)\}")]
     private static partial Regex CssRule();

@@ -19,20 +19,36 @@
 else
 {
     <form method="get" action="/organiser/audit" class="filters" role="search" aria-label="@T["audit.filter_label"]">
-        <label>@T["audit.filter.person"] <input type="email" name="actor" value="@ActorEmail" autocomplete="off" /></label>
-        <label>@T["audit.filter.action"] <input type="text" name="action" value="@Action" placeholder="auth." /></label>
-        <label>@T["audit.filter.subject"] <input type="text" name="subject" value="@Subject" inputmode="text" /></label>
-        <label>@T["audit.col.outcome"]
-            <select name="outcome">
+        <div class="field">
+            <label for="audit-actor">@T["audit.filter.person"]</label>
+            <input id="audit-actor" type="email" name="actor" value="@ActorEmail" autocomplete="off" />
+        </div>
+        <div class="field">
+            <label for="audit-action">@T["audit.filter.action"]</label>
+            <input id="audit-action" type="text" name="action" value="@Action" placeholder="auth." />
+        </div>
+        <div class="field">
+            <label for="audit-subject">@T["audit.filter.subject"]</label>
+            <input id="audit-subject" type="text" name="subject" value="@Subject" inputmode="text" />
+        </div>
+        <div class="field">
+            <label for="audit-outcome">@T["audit.col.outcome"]</label>
+            <select id="audit-outcome" name="outcome">
                 <option value="" selected="@string.IsNullOrEmpty(Outcome)">@T["audit.outcome.any"]</option>
                 @foreach (string o in Outcomes)
                 {
                     <option value="@o" selected="@(Outcome == o)">@T["audit.outcome." + o]</option>
                 }
             </select>
-        </label>
-        <label>@T["audit.filter.from"] <input type="date" name="from" value="@From" /></label>
-        <label>@T["audit.filter.to"] <input type="date" name="to" value="@To" /></label>
+        </div>
+        <div class="field">
+            <label for="audit-from">@T["audit.filter.from"]</label>
+            <input id="audit-from" type="date" name="from" value="@From" />
+        </div>
+        <div class="field">
+            <label for="audit-to">@T["audit.filter.to"]</label>
+            <input id="audit-to" type="date" name="to" value="@To" />
+        </div>
         <button type="submit">@T["audit.filter.submit"]</button>
     </form>
 
@@ -51,51 +67,53 @@ else
     }
     else
     {
-        <table class="queue audit">
-            <caption class="visually-hidden">@T["audit.caption"]</caption>
-            <thead>
-                <tr><th scope="col">@T["audit.col.when"]</th><th scope="col">@T["audit.col.who"]</th><th scope="col">@T["audit.col.action"]</th><th scope="col">@T["audit.col.outcome"]</th><th scope="col">@T["audit.col.subject"]</th><th scope="col">@T["audit.col.detail"]</th></tr>
-            </thead>
-            <tbody>
-                @foreach (AuditRow row in _page.Rows)
-                {
-                    <tr>
-                        <td><time datetime="@row.OccurredAt.ToString("O", CultureInfo.InvariantCulture)">@When(row.OccurredAt)</time></td>
-                        <td>@Who(row)</td>
-                        <td><code>@row.Action</code></td>
-                        <td>@T["audit.outcome." + row.Outcome]</td>
-                        <td>
-                            @if (row.SubjectKind is not null)
-                            {
-                                <span>@row.SubjectKind</span>
-                                @foreach (Guid id in row.SubjectIds.Take(3))
+        <div class="table-scroll">
+            <table class="queue audit">
+                <caption class="visually-hidden">@T["audit.caption"]</caption>
+                <thead>
+                    <tr><th scope="col">@T["audit.col.when"]</th><th scope="col">@T["audit.col.who"]</th><th scope="col">@T["audit.col.action"]</th><th scope="col">@T["audit.col.outcome"]</th><th scope="col">@T["audit.col.subject"]</th><th scope="col">@T["audit.col.detail"]</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (AuditRow row in _page.Rows)
+                    {
+                        <tr>
+                            <td><time datetime="@row.OccurredAt.ToString("O", CultureInfo.InvariantCulture)">@When(row.OccurredAt)</time></td>
+                            <td class="who">@Who(row)</td>
+                            <td><code>@row.Action</code></td>
+                            <td>@T["audit.outcome." + row.Outcome]</td>
+                            <td>
+                                @if (row.SubjectKind is not null)
                                 {
-                                    <a href="@Link(subject: id.ToString())" class="subject-id" title="@id">@id.ToString()[..8]</a>
+                                    <span>@row.SubjectKind</span>
+                                    @foreach (Guid id in row.SubjectIds.Take(3))
+                                    {
+                                        <a href="@Link(subject: id.ToString())" class="subject-id" title="@id">@id.ToString()[..8]</a>
+                                    }
+                                    @if (row.SubjectCount > 3)
+                                    {
+                                        <span> @T.Format("audit.more_subjects", ("count", row.SubjectCount - 3))</span>
+                                    }
                                 }
-                                @if (row.SubjectCount > 3)
+                            </td>
+                            <td>
+                                @if (row.Reason is not null)
                                 {
-                                    <span> @T.Format("audit.more_subjects", ("count", row.SubjectCount - 3))</span>
+                                    <div>@T.Format("audit.reason", ("reason", row.Reason))</div>
                                 }
-                            }
-                        </td>
-                        <td>
-                            @if (row.Reason is not null)
-                            {
-                                <div>@T.Format("audit.reason", ("reason", row.Reason))</div>
-                            }
-                            @foreach ((string key, string value) in row.Detail.OrderBy(d => d.Key, StringComparer.Ordinal))
-                            {
-                                <div><span class="detail-key">@key</span>: @value</div>
-                            }
-                            @if (row.Resource is not null)
-                            {
-                                <div class="hint">@row.Resource</div>
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+                                @foreach ((string key, string value) in row.Detail.OrderBy(d => d.Key, StringComparer.Ordinal))
+                                {
+                                    <div><span class="detail-key">@key</span>: @value</div>
+                                }
+                                @if (row.Resource is not null)
+                                {
+                                    <div class="hint">@row.Resource</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
 
         <nav aria-label="@T["audit.pages"]" class="pager">
             @if (!string.IsNullOrEmpty(Before))

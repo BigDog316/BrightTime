@@ -31,20 +31,22 @@ else
         }
         else
         {
-            <table class="queue">
-                <caption class="visually-hidden">@T["organiser.queue.oldest_first"]</caption>
-                <thead><tr><th scope="col">@T["organiser.col.listing"]</th><th scope="col">@T["organiser.col.organisation"]</th><th scope="col">@T["organiser.col.submitted"]</th></tr></thead>
-                <tbody>
-                    @foreach (ListingRow row in _listings.AwaitingReview)
-                    {
-                        <tr>
-                            <td><a href="/organiser/review/listings/@row.Id">@row.Title</a></td>
-                            <td>@OrgName(row)</td>
-                            <td>@When(row.SubmittedAt)</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-scroll">
+                <table class="queue">
+                    <caption class="visually-hidden">@T["organiser.queue.oldest_first"]</caption>
+                    <thead><tr><th scope="col">@T["organiser.col.listing"]</th><th scope="col">@T["organiser.col.organisation"]</th><th scope="col">@T["organiser.col.submitted"]</th></tr></thead>
+                    <tbody>
+                        @foreach (ListingRow row in _listings.AwaitingReview)
+                        {
+                            <tr>
+                                <td><a href="/organiser/review/listings/@row.Id">@row.Title</a></td>
+                                <td>@OrgName(row)</td>
+                                <td>@When(row.SubmittedAt)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </section>
 
@@ -58,20 +60,22 @@ else
         }
         else
         {
-            <table class="queue">
-                <caption class="visually-hidden">@T["organiser.queue.oldest_first"]</caption>
-                <thead><tr><th scope="col">@T["organiser.col.listing"]</th><th scope="col">@T["organiser.col.organisation"]</th><th scope="col">@T["organiser.col.changed"]</th></tr></thead>
-                <tbody>
-                    @foreach (PendingEditRow edit in _listings.EditsWaiting)
-                    {
-                        <tr>
-                            <td><a href="/organiser/review/listings/@edit.Listing.Id">@edit.Listing.Title</a></td>
-                            <td>@OrgName(edit.Listing)</td>
-                            <td>@When(edit.SavedAt)</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-scroll">
+                <table class="queue">
+                    <caption class="visually-hidden">@T["organiser.queue.oldest_first"]</caption>
+                    <thead><tr><th scope="col">@T["organiser.col.listing"]</th><th scope="col">@T["organiser.col.organisation"]</th><th scope="col">@T["organiser.col.changed"]</th></tr></thead>
+                    <tbody>
+                        @foreach (PendingEditRow edit in _listings.EditsWaiting)
+                        {
+                            <tr>
+                                <td><a href="/organiser/review/listings/@edit.Listing.Id">@edit.Listing.Title</a></td>
+                                <td>@OrgName(edit.Listing)</td>
+                                <td>@When(edit.SavedAt)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </section>
 
@@ -84,19 +88,21 @@ else
         }
         else
         {
-            <table class="queue">
-                <thead><tr><th scope="col">@T["organiser.col.listing"]</th><th scope="col">@T["organiser.col.organisation"]</th><th scope="col">@T["organiser.col.changed"]</th></tr></thead>
-                <tbody>
-                    @foreach (ListingRow row in _listings.ChangedSinceReview)
-                    {
-                        <tr>
-                            <td><a href="/organiser/review/listings/@row.Id">@row.Title</a></td>
-                            <td>@OrgName(row)</td>
-                            <td>@When(row.UpdatedAt)</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-scroll">
+                <table class="queue">
+                    <thead><tr><th scope="col">@T["organiser.col.listing"]</th><th scope="col">@T["organiser.col.organisation"]</th><th scope="col">@T["organiser.col.changed"]</th></tr></thead>
+                    <tbody>
+                        @foreach (ListingRow row in _listings.ChangedSinceReview)
+                        {
+                            <tr>
+                                <td><a href="/organiser/review/listings/@row.Id">@row.Title</a></td>
+                                <td>@OrgName(row)</td>
+                                <td>@When(row.UpdatedAt)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </section>
 
@@ -110,19 +116,21 @@ else
             }
             else
             {
-                <table class="queue">
-                    <thead><tr><th scope="col">@T["organiser.col.organisation"]</th><th scope="col">@T["organiser.col.status"]</th><th scope="col">@T["organiser.col.applied"]</th></tr></thead>
-                    <tbody>
-                        @foreach (OrganisationQueueRow o in _organisations)
-                        {
-                            <tr>
-                                <td><a href="/organiser/review/organisations/@o.Id.Value">@o.DisplayName</a></td>
-                                <td>@T[BrightTime.Modules.Directory.Vetting.OrganisationVetting.StatusPhrase(o.Status)]</td>
-                                <td>@When(o.SubmittedAt)</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                <div class="table-scroll">
+                    <table class="queue">
+                        <thead><tr><th scope="col">@T["organiser.col.organisation"]</th><th scope="col">@T["organiser.col.status"]</th><th scope="col">@T["organiser.col.applied"]</th></tr></thead>
+                        <tbody>
+                            @foreach (OrganisationQueueRow o in _organisations)
+                            {
+                                <tr>
+                                    <td><a href="/organiser/review/organisations/@o.Id.Value">@o.DisplayName</a></td>
+                                    <td>@T[BrightTime.Modules.Directory.Vetting.OrganisationVetting.StatusPhrase(o.Status)]</td>
+                                    <td>@When(o.SubmittedAt)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
         </section>
     }

@@ -9742,6 +9742,39 @@ rule, with the muted border. Against the old stylesheet and markup all three fai
 No catalogue or schema changes. Tests: `StylesheetTests` (3). The whole suite, 2031 tests,
 passed here.
 
+### D203 — The audit log fits its page, and every table scrolls inside itself (**proposed**)
+
+Retaking the user guides' pictures after D202 showed the audit log's table wider than the page
+(896 pixels in a 760-pixel window; the earlier picture was 907), so the whole page scrolled
+sideways, and its filters as bare browser controls. Sam chose on 2026-12-07 to fix the page.
+
+**What was wrong.**
+- **The table.** 33 of the website's 42 tables are inside `.table-scroll`, which keeps a wide table
+  from scrolling the page. Nine weren't: the audit log, closed barrier reports, API keys, incidents,
+  the review queue's four, and the wording list. And the audit log's table couldn't fit its column:
+  an email address and a request's path are each one long word, so the table was 729 pixels in a
+  672-pixel column at any window width.
+- **The filters.** The audit log's and the wording page's filter forms wrapped each control in its
+  label. The other filter forms put each in a `.field`, which D202 styles; these two weren't, so
+  their boxes were the browser's own.
+
+**The fix.**
+- The nine tables are inside `.table-scroll`.
+- The audit log's who column and request paths may break anywhere (`overflow-wrap: anywhere`);
+  the action's code already could. Its table now fits the column, 672 pixels, at 760 and 1,280
+  pixels wide. At 375 it scrolls inside itself, and the page doesn't.
+- The two filter forms put each control in a `.field` with a `<label for>`, like the rest.
+
+**The tests.** `StylesheetTests` adds two: every `<table>` sits straight inside
+`<div class="table-scroll">`, and no filter form has a `<label>` without `for`. Against the old
+markup both fail.
+
+**Known gaps.**
+- **Nothing checks a table fits.** A table inside `.table-scroll` can still be wider than its
+  column; it scrolls inside itself rather than pushing the page. Only a browser can measure that.
+
+No catalogue or schema changes.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

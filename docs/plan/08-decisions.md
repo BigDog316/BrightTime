@@ -9742,7 +9742,7 @@ rule, with the muted border. Against the old stylesheet and markup all three fai
 No catalogue or schema changes. Tests: `StylesheetTests` (3). The whole suite, 2031 tests,
 passed here.
 
-### D203 — The audit log fits its page, and every table scrolls inside itself (**proposed**)
+### D203 — The audit log fits its page, and every table scrolls inside itself (**accepted 2026-12-07**)
 
 Retaking the user guides' pictures after D202 showed the audit log's table wider than the page
 (896 pixels in a 760-pixel window; the earlier picture was 907), so the whole page scrolled
@@ -9773,7 +9773,8 @@ markup both fail.
 - **Nothing checks a table fits.** A table inside `.table-scroll` can still be wider than its
   column; it scrolls inside itself rather than pushing the page. Only a browser can measure that.
 
-No catalogue or schema changes.
+No catalogue or schema changes. Tests: `StylesheetTests` (5 now). The whole suite, 2033 tests,
+passed here.
 
 ## Open questions
 

@@ -9697,6 +9697,49 @@ refusal test would have passed for the wrong reason. The test's own server, a fe
 No catalogue or schema changes. Tests: `WidgetEmbedTests` (2 theories, 4 tests). The whole suite,
 2028 tests, passed here.
 
+### D202 — The consoles' tables, filter links and text boxes styled (**proposed**)
+
+The user guides' screenshots (2026-12-06) showed the provider console's applications queue and
+attendance roster as a browser's bare tables, and the queue's status filters as a bulleted list.
+Sam chose on 2026-12-06 to fix the console's styling.
+
+**What was wrong.** `app.css` styles a table by its class, and only by its class. Of the website's
+42 tables, 29 are `queue` and four more have classes the stylesheet rules (`staff`,
+`import-report`, `hours`, `diff`). Nine weren't: `applications`, `roster`, `payments` and
+`data-table` have classes it never named, and five had none (moderation history, closed barrier
+reports, incidents, an organisation's clearances in review, and staff clearances). The queue's
+filters are `<nav class="filters"><ul>`, and `.filters` is written for the filter forms: a flex row
+of labels, which a list inside a `nav` doesn't use.
+
+Looking at the roster also showed its reason box as a bare browser text box. A `.field` styled
+its selects and its search and number boxes, but no other text box and no text area, so a form
+with both had a styled select beside a bare text box. And the border it gave them,
+`--bt-line`, is about 1.4:1 against the page, short of the 3:1 a control's edge needs
+(WCAG 1.4.11). The editor's own controls already used `--bt-muted` (6.1:1).
+
+**The fix.** In `app.css` only, besides a class on five tables:
+- `applications`, `roster`, `payments` and `data-table` join the ruled-rows rule beside `staff`;
+  the five tables with no class are `data-table`.
+- `nav.filters ul` is a wrapping row with no bullets, and its current link is bold and not
+  underlined, like the finder's list and map switch.
+- A `.field`'s text boxes (no type, text, email, tel, url, date, time) and text areas get the rule
+  its selects had, and so does the roster's mark select; the rule's border is `--bt-muted`.
+  Every styled select and search box in a field now has a darker edge.
+
+**The test that would have caught it.** `StylesheetTests` (architecture tests) reads the `.razor`
+files and `app.css`: every `<table>` has a class that a `border-collapse` rule names; the filter
+links' list has no bullets and marks the current one; and a field's text boxes are in its selects'
+rule, with the muted border. Against the old stylesheet and markup all three fail.
+
+**Known gaps.**
+- **Only these.** Controls outside a `.field` and the editor (a few inline forms) are still the
+  browser's own, and nothing checks them.
+- **Two screenshots retaken.** The providers' guide's applications and roster pictures are new;
+  the guides' other pictures were taken before the darker edges and still show the old ones.
+
+No catalogue or schema changes. Tests: `StylesheetTests` (3). The whole suite, 2031 tests,
+passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

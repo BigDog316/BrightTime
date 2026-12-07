@@ -64,7 +64,7 @@ server work: D30 to D41; M3 from D42).
   - left: counsel's review of the notice, rights and terms, the manual accessibility audit and
     screen-reader pass (`docs/accessibility/audit.md`), the store checklists, and the vendor pen
     test (plan/09).
-- **The full suite** is 2028 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 2031 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -866,6 +866,11 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   `WidgetEmbedTests` frames a search widget from a partner's page on a loopback port of its own (a
   `TcpListener`, since Chromium's local network access checks refuse a page the browser was
   handed), fits it growing and shrinking, and has an unlisted origin refused by `frame-ancestors`.
+- **The consoles' tables, filter links and text boxes styled** (D202): nine tables that
+  `app.css` never ruled (the applications queue, the roster, payments, API keys and five with no
+  class) get ruled rows, the queue's status filters are a row, not a bulleted list, and a field's
+  text boxes and text areas look like its selects, with an edge of 3:1 or more.
+  `StylesheetTests` checks all three from the `.razor` files and the stylesheet.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -1114,6 +1119,7 @@ D57 leaves two things open: QuestPDF's licence (Community is free only under US$
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).
 D46 reports that deleting an organisation, listing or community report would fail against append-only tables; that needs a decision before anything deletes them.
 Counsel should also review the terms' draft text (`AccountTerms.Current`).
+D202 (the consoles' tables, filter links and text boxes styled) is proposed.
 Q3 is answered (email plus, with a signed-form fallback), and the youth 30-minute refresh idle stays for now.
 
 - **Counsel:** confirm D31's rule that email plus covers only scopes that don't disclose a

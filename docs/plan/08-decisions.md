@@ -9776,7 +9776,7 @@ markup both fail.
 No catalogue or schema changes. Tests: `StylesheetTests` (5 now). The whole suite, 2033 tests,
 passed here.
 
-### D204 — No bare browser controls left on the website (**proposed**)
+### D204 — No bare browser controls left on the website (**accepted 2026-12-07**)
 
 D202 styled a `.field`'s controls and left the rest as a known gap. Sam chose on 2026-12-07 to
 style them.

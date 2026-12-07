@@ -6,9 +6,10 @@ registrations and record attendance. A network organiser vets the organisations 
 listings. The seed region is Kettle County, NY (fictional), in six languages: English, Spanish,
 Chinese (Simplified), Bengali, Haitian Creole and Arabic.
 
-This documentation describes the application as built through decision D165 (2026-12-03):
-milestones M1 to M7 are built, M1 and M3 are signed off, M4 to M7 are reported and await sign-off,
-and M8 is under way.
+This documentation describes the application as built through decision D200 (2026-12-06):
+milestones M1 to M8 are built, M1 and M3 are signed off, and M4 to M8 are reported and await
+sign-off. M8's sign-off also waits on the pen test, the manual accessibility audit and store
+submission.
 
 ## For people who use BrightTime
 
@@ -56,8 +57,8 @@ pictures phone-sized.
 - [plan/](plan/README.md): the plan as approved, and [plan/08-decisions.md](plan/08-decisions.md),
   which records every decision (D1 to D200) and every open question.
 - [m1-report.md](m1-report.md), [m3-report.md](m3-report.md), [m4-report.md](m4-report.md),
-  [m5-report.md](m5-report.md), [m6-report.md](m6-report.md) and [m7-report.md](m7-report.md):
-  the milestone reports.
+  [m5-report.md](m5-report.md), [m6-report.md](m6-report.md), [m7-report.md](m7-report.md) and
+  [m8-report.md](m8-report.md): the milestone reports.
 - [HANDOFF.md](HANDOFF.md): where the work stands, and setting up a development machine.
 - [seed.md](seed.md) and [import.md](import.md): the Kettle County seed, and importing listings.
 - [accessibility/](accessibility/): the keyboard-only pass, and the worksheet for the manual audit.

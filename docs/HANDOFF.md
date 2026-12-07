@@ -10,9 +10,10 @@ server work: D30 to D41; M3 from D42).
 
 **Where things stand (2026-12-06, through D200).** M1 to M7 are built.
 - **Signed off:** M1 (2026-10-19) and M3 (2026-10-22).
-- **Reported, not yet signed off:** M4, M5, M6 and M7, each with a report in this folder.
-- **M8 is under way:**
-  - done so far: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151),
+- **Reported, not yet signed off:** M4, M5, M6, M7 and M8, each with a report in this folder.
+- **M8 is reported** ([m8-report.md](m8-report.md), 2026-12-06), and can't be signed off yet: the
+  pen test, the manual accessibility audit and store submission wait on people outside the team.
+  - built: partners' API keys (D149), widgets (D150, D152), calendar feeds (D151),
     security headers and CSP (D153), backups and the restore drill (D154), load testing and
     admission (D155), one connection pool per connection string (D156), and supply-chain
     scanning (D157), district connections with their agreements (D158), key rotation (D159),
@@ -63,7 +64,7 @@ server work: D30 to D41; M3 from D42).
   - left: counsel's review of the notice, rights and terms, the manual accessibility audit and
     screen-reader pass (`docs/accessibility/audit.md`), the store checklists, and the vendor pen
     test (plan/09).
-- **The full suite** is 2024 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 2028 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -854,6 +855,17 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   refused agreement beside "I agree"; `Home`'s More, `Saved`, `SpaceFeed`'s take-down, `Goals`,
   `Projects`, `Portfolio`'s hide and `PortfolioShowcase` say an action's refusal on its card or
   beside its button, never in the page's reload notice.
+- **The M8 report** ([m8-report.md](m8-report.md)), not signed off. Three of four acceptance
+  criteria are met and tested: a partner's search widget (walked in Edge from two origins, which
+  found that the frame never shrank, fixed in D201), no youth scope for the public API, and the
+  restore drill.
+  The pen test isn't done. Also waiting on outside parties: the manual accessibility audit, store
+  submission, the 10,000-search staging run, and a first meeting with each real outside service.
+- **A widget's frame fits it when it gets shorter** (D201): `embed-frame.js` reports the body's
+  height and observes the body, where the document's scroll height could only grow. The new E2E
+  `WidgetEmbedTests` frames a search widget from a partner's page on a loopback port of its own (a
+  `TcpListener`, since Chromium's local network access checks refuse a page the browser was
+  handed), fits it growing and shrinking, and has an unlisted origin refused by `frame-ancestors`.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -1097,6 +1109,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
 ## Waiting on Sam
 
 Every decision through D200 is accepted (D30 and D31 on 2026-10-19, D32 to D46 on 2026-10-20, D47 to D57 on 2026-10-21, D58 to D66 on 2026-10-22, D67 to D70 on 2026-10-25, D71 on 2026-10-29, D72 to D74 on 2026-10-31, D75 and D76 on 2026-11-04, D77 to D81 on 2026-11-05, D82 and D83 on 2026-11-06, D84 to D93 on 2026-11-21, D94 to D100 on 2026-11-22, D101 to D103 on 2026-11-23, D104 and D105 on 2026-11-24, D106 to D112 on 2026-11-26, D113 to D120 on 2026-11-27, D121 to D132 on 2026-11-28, D133 to D138 on 2026-11-29, D139 to D143 on 2026-11-30, D144 to D149 on 2026-12-01, D150 to D162 on 2026-12-02, D163 to D172 on 2026-12-03, D173 to D187 on 2026-12-04, D188 to D194 on 2026-12-05, D195 to D200 on 2026-12-06).
+D201 (a widget's frame fits it when it gets shorter) is proposed.
 D74 leaves two things for you before cards go live: add the `checkout.session.*` events to the webhook endpoint in Stripe, and try it with test keys.
 D57 leaves two things open: QuestPDF's licence (Community is free only under US$1M revenue) and fonts for names in Bengali, Chinese and Arabic.
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).

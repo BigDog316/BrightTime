@@ -9652,6 +9652,51 @@ Tests: `AccountScreensPressTests` (13), `ActivityPressTests` (14), `PortfolioPre
 push phone are on `ScreenPressTests`; the render tests' fixtures the new tests share are now
 `internal`. The whole suite, 2024 tests, passed here.
 
+### D201 — A widget's frame fits it when it gets shorter (**proposed**)
+
+Writing the M8 report, the search widget was walked in Edge on the compose stack from a partner's
+origin (the report's first acceptance criterion). The frame grew to fit 24 listings, 5,496 pixels,
+but a search in it that found nothing left 340 pixels of widget in the same 5,496-pixel frame: a
+partner's page with a screenful of blank space under it. Sam chose on 2026-12-06 to fix it before
+committing the report.
+
+**Why.** `embed-frame.js` told the partner's page `document.documentElement.scrollHeight`. The
+root element's scroll height is never less than the viewport, and inside a frame the viewport is
+the frame. So the height it reported could only grow, and its `ResizeObserver`, on the root
+element, didn't fire when the content shrank. Every page in the frame is a fresh load (the form
+and the pager say `_self`), so every search or page told the frame at least its current height.
+
+**The fix.** It reports the body's height: the larger of its `scrollHeight` and its box's height,
+rounded up, and observes the body. The body has no margin and no height of its own (`app.css`), so
+its height is the widget's, and its `scrollHeight` adds anything that overflows it. `embed.js` on
+the partner's page is unchanged: it still checks the message came from that frame's own window and
+origin, and keeps the height between 120 and 6,000 pixels. Partners don't need a new snippet.
+
+**The test that would have caught it.** No test had framed a widget from another origin in a
+browser: the widget tests read the page's headers and markup. `WidgetEmbedTests` (E2E, Chromium
+and WebKit) does it now, with a partner's page served from a loopback port of its own:
+- the partner's origin frames a free-only search widget, which shows its heading and results; the
+  frame fits the widget's body to the pixel, taller than its first 600; a search inside the frame
+  that finds nothing, and the frame fits again, under 600;
+- an origin the widget doesn't list gets no widget, and the browser's refusal names
+  `frame-ancestors`.
+
+With the old script, both engines fail the first: "a frame of 5496 px for a widget of 339.8125 px".
+
+The partner's page isn't answered by the browser itself (`RouteAsync`). Chromium counts a page it
+was handed as public, and its local network access checks then refuse both `embed.js` and the
+frame (`ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`) before the site's policy is asked. The
+refusal test would have passed for the wrong reason. The test's own server, a few lines over a
+`TcpListener`, avoids that.
+
+**Known gaps.**
+- **Not tried over https.** The tests and the walk frame the widget from loopback http, which
+  `WebOrigin` allows for that reason; a partner's real page and the county's site will both be
+  https.
+
+No catalogue or schema changes. Tests: `WidgetEmbedTests` (2 theories, 4 tests). The whole suite,
+2028 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

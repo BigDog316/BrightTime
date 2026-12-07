@@ -7,9 +7,14 @@
         return;
     }
 
+    // The body's height, not the document's: the document's scrollHeight is never less than the
+    // frame itself, so a widget that got shorter (a search that found less) would keep the frame
+    // at its tallest (D201). The body has no margin and no height of its own (app.css), so its
+    // height is the widget's; scrollHeight adds anything that overflows it.
     var last = 0;
     function tell() {
-        var height = Math.ceil(document.documentElement.scrollHeight);
+        var body = document.body;
+        var height = Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().height));
         if (height !== last) {
             last = height;
             window.parent.postMessage({ type: "brighttime-widget-height", height: height }, "*");
@@ -18,7 +23,7 @@
 
     window.addEventListener("load", tell);
     if (typeof ResizeObserver === "function") {
-        new ResizeObserver(tell).observe(document.documentElement);
+        new ResizeObserver(tell).observe(document.body);
     } else {
         window.addEventListener("resize", tell);
     }

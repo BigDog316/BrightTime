@@ -473,7 +473,9 @@ A widget puts the county's programs on a partner's own page: **Widgets** makes t
 - **Where it may be shown**: the partner's sites, like https://library.example.org. Any other site
   gets an empty frame.
 - Each widget shows a **preview**, as a partner's page would, and the **snippet** to give the
-  partner. They paste it where the widget should go; links in it open the county's site.
+  partner. They paste it where the widget should go; links in it open the county's site. Its
+  script fits the frame to the widget, taller or shorter as readers search and page through it;
+  without the script, the frame is 600 pixels tall and scrolls.
 - **Switch off** a widget to empty it on every page; disabling or revoking its key does the same.
 
 ## District connections

@@ -626,9 +626,8 @@ county whose map lacks hamlets and villages shows longer lines to choose from.
   after a restore (D173).
 - Object storage for media: undecided. Media bytes are kept in the database (D103), and reports
   are made on request.
-- Address suggestions while typing: there's no geocode proxy (D184), so an address is found
-  only when the search runs.
-- SMS (Q9).
+- Texts (Q9): built behind the county's switch (D188), but the county must register its A2P 10DLC
+  brand and campaign before turning it on.
 - A permission a release adds for existing tenants' roles, such as `incident.manage` (D165),
   goes in a data migration (D171); none is needed until a tenant exists outside development. A
   tenant's own domains, languages, settings and geography change with `BrightTime.Provision

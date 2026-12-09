@@ -246,6 +246,12 @@ public static class JobsComposition
             BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.SchemaName, BrightTime.Modules.Integrations.Persistence.IntegrationsDbContext.MigrationsHistoryTable);
         BrightTime.Modules.Integrations.IntegrationsServices.AddDistrictJobs(services);
 
+        // Partners' API keys (D205): twenty past midnight in the county's time, the organisers who look
+        // after keys are told of those that run out within two weeks, and of those that just have.
+        services.AddScoped<BrightTime.Modules.Platform.Clients.ApiClients>();
+        services.AddScoped<IApiClientDirectory>(sp => sp.GetRequiredService<BrightTime.Modules.Platform.Clients.ApiClients>());
+        BrightTime.Modules.Integrations.IntegrationsServices.AddApiKeyJobs(services);
+
         // The OneRoster sync (D160): each night at half past four in the county's time, and when an
         // organiser asks, a connection that's on reads its district's students and finds them among
         // the households families made. It never makes one.

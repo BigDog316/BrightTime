@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using BrightTime.Api.Public;
 using BrightTime.Modules.Integrations.Traffic;
+using BrightTime.Modules.Platform.Clients;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -17,7 +18,7 @@ namespace BrightTime.Api.Tests;
 /// browser on another site is refused; a fourth call in the minute is held back. A key that's
 /// wrong, from another secret, rotated away, disabled or revoked is refused; anonymous calls go on
 /// as before. Every call is counted for the traffic page. Someone else can't manage keys, and the
-/// schema refuses a scope that would reach a young person.
+/// schema refuses a scope that would reach a young person. A key works through its last day (D205).
 /// </summary>
 [Collection(ApiDatabase.Name)]
 public sealed class ApiClientApiTests(ApiFixture api)
@@ -165,6 +166,53 @@ public sealed class ApiClientApiTests(ApiFixture api)
             ("id", id))).ShouldBe(5);
 
         (await CallAsync("listings", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_key_works_through_its_last_day_and_again_with_a_later_one()
+    {
+        RequireDatabase();
+        HttpClient organiser = await SignedInAsync(Organiser);
+        string name = "Museum guide " + ApiFixture.Letters();
+        (Guid id, string clientId, string key) = await MakeAsync(organiser, name, ["listings.read"], 100);
+        DateOnly today = DateOnly.ParseExact(await api.ScalarAsync<string>(
+            "select to_char((now() at time zone t.timezone)::date, 'YYYY-MM-DD') from platform.api_client c join platform.tenant t on t.id = c.tenant_id where c.id = @id",
+            ("id", id)), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Uri self = new($"api/v1/organiser/api-clients/{id}", UriKind.Relative);
+        object With(DateOnly? last) => new { name, scopes = new[] { "listings.read" }, ratePerMinute = 100, expiresOn = last?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) };
+
+        // Its last day is today: it works, and the page says so.
+        (await organiser.PutAsJsonAsync(self, With(today), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await CallAsync("listings", key)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await RowAsync(organiser, id)).GetProperty("client").GetProperty("expiresOn").GetString().ShouldBe(today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        (await api.ScalarAsync<long>(
+            "select count(*) from platform.audit_event where action = 'platform.api_client.changed' and @id = any(subject_ids) and detail->>'expires_on' = @d",
+            ("id", id), ("d", today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)))).ShouldBe(1);
+
+        // A day on, it's refused, saying why only to whoever holds the whole key.
+        await api.ExecuteAsync("update platform.api_client set expires_on = @d where id = @id", ("d", today.AddDays(-1)), ("id", id));
+        Guid tenant = await api.ScalarAsync<Guid>("select tenant_id from platform.api_client where id = @id", ("id", id));
+        ApiKeyMiddleware.Forget(api.Factory.Services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), tenant, clientId);
+        HttpResponseMessage refused = await CallAsync("listings", key);
+        JsonElement problem = await JsonAsync(refused, HttpStatusCode.Unauthorized);
+        problem.GetProperty("type").GetString().ShouldBe("urn:brighttime:problem:api_client.expired");
+        problem.GetProperty("date").GetString()!.ShouldBe(today.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        await ProblemAsync(await CallAsync("listings", clientId + ".somebody-elses-secret"), HttpStatusCode.Unauthorized, "api_client.invalid");
+        (await CallAsync("listings", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Its other details can change with the day left as it is; another day gone, or one too far, is refused.
+        (await organiser.PutAsJsonAsync(self, With(today.AddDays(-1)), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await ProblemAsync(await organiser.PutAsJsonAsync(self, With(today.AddDays(-2)), Ct), HttpStatusCode.BadRequest, "api_client.expires");
+        await ProblemAsync(await organiser.PutAsJsonAsync(self, With(today.AddDays(ApiClients.MaxDaysAhead + 1)), Ct), HttpStatusCode.BadRequest, "api_client.expires");
+        await ProblemAsync(await organiser.PostAsJsonAsync(new Uri("api/v1/organiser/api-clients", UriKind.Relative),
+            new { name = "Old", scopes = new[] { "listings.read" }, ratePerMinute = 60, expiresOn = today.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }, Ct),
+            HttpStatusCode.BadRequest, "api_client.expires");
+
+        // A later day, or none, and it works again with the same key.
+        (await organiser.PutAsJsonAsync(self, With(today.AddDays(30)), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await CallAsync("listings", key)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await organiser.PutAsJsonAsync(self, With(null), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await api.ScalarAsync<bool>("select expires_on is null from platform.api_client where id = @id", ("id", id))).ShouldBeTrue();
     }
 
     [Fact]

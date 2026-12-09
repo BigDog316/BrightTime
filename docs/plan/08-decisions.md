@@ -9819,6 +9819,68 @@ the organiser's incidents.
 No catalogue or schema changes. Tests: `ControlStyleTests` (27). The whole suite, 2060 tests,
 passed here.
 
+### D205 — Partners' API keys can run out (**proposed**)
+
+D149 left out expiry dates for partners' keys. Sam chose on 2026-12-09 to add them: an optional
+last day set by the county, expired keys refused, the days left shown in the console, and the
+county reminded before a key lapses.
+
+**The day.** `platform.api_client.expires_on` is a `date`, the key's last day in the county's time,
+or null for a key that doesn't run out. Keys already issued have none and keep working. A key works
+through its last day and is refused from the next. (D158's agreements stop on their date; a key's
+day is the last it works, so the console can say "Works until".) The county sets it when
+it makes a key or under **Change**, and may move it, clear it, or leave a day already past as it
+is. A new day must be today or later and at most three years away (`api_client.expires`). A key
+that ran out works again with a later day, or none, and keeps its secret; rotating it doesn't
+change the day. The day is in the audit detail of `created` and `changed` (`expires_on`).
+
+**Refused.** The API's key middleware checks the day after the secret's hash. So only a caller
+holding the whole key learns it ran out: 401 `api_client.expired`, with the day in `date`. A wrong
+secret is still `api_client.invalid`. The refusal is counted on the traffic page under the client,
+like a scope or origin refusal. A client's row stays cached for 30 seconds (D149), so a key runs
+out within that of midnight. Saving a new day through the API host forgets the cache, as other
+changes do. A widget (D150) whose key has run out is no longer shown, since its client isn't live
+(`ApiClientSummary.IsLive` now also needs the key not run out). The console's widget form offers
+only live keys.
+
+**The console.** A **Works until** column shows the last day and the days left ("9 days left",
+"Its last day is today"), "Ran out after …", or "No end date". The state reads **Run out** once
+it has. Each live key's card shows the same.
+
+**The reminder.** `integration.api_key_expiry` runs at twenty past midnight in the county's time,
+booked per tenant when the worker starts and each night after, like D158's sweep. It tells each
+holder of `api_clients.manage` of every key that's on (enabled and not revoked) whose last day is
+within 14 days, today included, and of every one that ran out in the last 7 days. Each is told once
+per key, last day and notice, so a later day brings a new reminder. The notification kind is
+`api_key_expiry`, with keys `notify.apikey.expiring` and `notify.apikey.lapsed`, and it links to
+`/organiser/api-clients`. Nothing is switched off: the refusal is where the key is checked. A key
+run out for more than a week isn't news, and a worker down for longer than that misses telling of
+it.
+
+**Migration `0013-api-key-expiry`** adds the column and the notification kind to
+`ck_notification_kind`.
+
+**Tests.**
+- `ApiKeyExpiryTests` (integration): the sweep over eight keys (due soon, last day today, ran out
+  three days ago, far off, long gone, disabled, revoked, no day). Two organisers are told of three,
+  once across two nights; nobody else is told. The next night is booked once. A key is live through
+  its last day and not after. Also the permission name, the last-day rule, and the next run.
+- `ApiClientApiTests`: a key works on its last day; it's refused a day on, with the day, and a
+  wrong secret is still invalid; it works again with a later day or none. The day is audited, and
+  past or too-far days are refused.
+- `ApiClientsConsoleTests`: the console refuses a past day, keeps a good one, and shows the days
+  left.
+
+**Known gaps.**
+- **The reminder is a notification only.** An organiser gets it by email only if they chose
+  emails for notifications (D190, D195). Nothing emails the partner's contact.
+- **The partner learns it ran out only when a call is refused.** The API sends no warning header
+  before the day.
+- **Translations are machine drafts**, as for the rest of `apiclients.` (Q13).
+
+Tests: `ApiKeyExpiryTests` (7), one new in `ApiClientApiTests`, and `ApiClientsConsoleTests`
+extended. The whole suite, 2068 tests, passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

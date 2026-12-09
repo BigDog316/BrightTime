@@ -1,4 +1,4 @@
-@* What an organiser writes about a public API client (D149): its name, contact, scopes, limit and origins. *@
+@* What an organiser writes about a public API client (D149): its name, contact, last day (D205), scopes, limit and origins. *@
 @using BrightTime.Modules.Platform.Clients
 
 <div class="field">
@@ -8,6 +8,12 @@
 <div class="field">
     <label for="@($"{Prefix}-contact")">@T["apiclients.field.contact"]</label>
     <input id="@($"{Prefix}-contact")" name="@($"{Prefix}-contact")" type="email" maxlength="254" dir="ltr" value="@Client?.ContactEmail" />
+</div>
+<div class="field">
+    <label for="@($"{Prefix}-expires")">@T["apiclients.field.expires"]</label>
+    <input id="@($"{Prefix}-expires")" name="@($"{Prefix}-expires")" type="date" value="@Client?.ExpiresOn?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"
+           aria-describedby="@($"{Prefix}-expires-hint")" />
+    <p id="@($"{Prefix}-expires-hint")" class="hint">@T.Format("apiclients.field.expires_hint", ("days", BrightTime.Modules.Platform.Contracts.ApiKeyExpiry.ReminderDays))</p>
 </div>
 <fieldset>
     <legend>@T["apiclients.field.scopes"]</legend>

@@ -50,6 +50,17 @@ public static class IntegrationsServices
     }
 
     /// <summary>
+    /// The nightly look at partners' API keys (D205): its job and the booking at the worker's start.
+    /// Needs the Integrations context, identity queries and Platform's <c>IApiClientDirectory</c>.
+    /// </summary>
+    public static IServiceCollection AddApiKeyJobs(this IServiceCollection services)
+    {
+        services.AddJobHandler<ApiKeys.ApiKeyExpirySweepHandler>();
+        services.AddHostedService<ApiKeys.ApiKeyExpirySweepScheduler>();
+        return services;
+    }
+
+    /// <summary>
     /// The roster sync, OneRoster (D160), Ed-Fi (D166) and OneRoster files over SFTP (D170): its job, the nightly booking at the worker's start, and the clients.
     /// Needs the Integrations context, flags, geography and identity queries, field encryption and
     /// Enrollment's <c>IRosterMatching</c>.

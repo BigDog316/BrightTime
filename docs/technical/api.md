@@ -100,7 +100,10 @@ under it, `collections.read`, `geography.read` (`/public/neighbourhoods`, `/publ
 `orgs.read` (`/public/organisations`) and `taxonomy.read`; `/public/tenant` takes any key. Any other
 public route (portfolios, badges, issuers, playlists, the showcase, reports, surveys) refuses a
 keyed call, as does a route outside the key's scopes: 403 `api_client.scope`. A key that lists
-sites refuses a call from a browser on another (`Origin`): 403 `api_client.origin`.
+sites refuses a call from a browser on another (`Origin`): 403 `api_client.origin`. A key may have
+a last day (D205): it works through that day in the county's time, and from the next a call with it
+is a 401 `api_client.expired`, with the day in `date`. Only a caller that sends the whole key, secret
+included, is told it ran out; a wrong secret is `api_client.invalid` as before.
 
 | Route | |
 |---|---|
@@ -408,8 +411,8 @@ Organisations' listings, sites, staff and profile are managed in the web console
 | `POST /organiser/incidents/{id}/notices` | `{ audience, body, familiesScope?, organisationIds? }` → 201, the incident. `audience` is `districts` or `families`; `familiesScope` is `district_students`, `organisations` (with `organisationIds`) or `everyone`; `body` 20 to 6,000 (`incident.body`, with `min` and `max`). Replaces that audience's waiting draft; a districts' one needs a district (`incident.no_districts`) |
 | `POST /organiser/incidents/{id}/notices/{noticeId}/approve` | Sends it: never by whoever drafted it (`incident.own_draft` 403). Refusals: `incident.notice_not_found`, `.notice_approved`, `.closed`, `.all_told` (a districts' one with nobody left to tell) |
 | `POST /organiser/incidents/{id}/close` | `{ note }` (5 to 2,000, `incident.close_note`), once every district is told (`incident.districts_untold` 409) |
-| `GET /organiser/api-clients` | With `api_clients.manage` (D149; network organisers, platform admins): `{ clients, anonymous }`, each client (`id`, `name`, `clientId`, `scopes`, `ratePerMinute`, `allowedOrigins`, `contactEmail`, `isEnabled`, `createdAt`, `keyRotatedAt`, `revokedAt`) with `lastDay`: `requests`, `refused`, `throttled`, `failed`, `lastSeen` over 24 hours |
-| `POST /organiser/api-clients` | `{ name, contactEmail, scopes, ratePerMinute, allowedOrigins }` → 201 `{ client, key }`, the only time the key is shown (`no-store`). `PUT /{id}` changes the same fields; the key stays |
+| `GET /organiser/api-clients` | With `api_clients.manage` (D149; network organisers, platform admins): `{ clients, anonymous }`, each client (`id`, `name`, `clientId`, `scopes`, `ratePerMinute`, `allowedOrigins`, `contactEmail`, `isEnabled`, `createdAt`, `keyRotatedAt`, `revokedAt`, `expiresOn`) with `lastDay`: `requests`, `refused`, `throttled`, `failed`, `lastSeen` over 24 hours |
+| `POST /organiser/api-clients` | `{ name, contactEmail, scopes, ratePerMinute, allowedOrigins, expiresOn }` → 201 `{ client, key }`, the only time the key is shown (`no-store`). `PUT /{id}` changes the same fields; the key stays. `expiresOn` (D205) is the key's last day, `yyyy-MM-dd`, or null for none: today or later and at most three years away (`api_client.expires`, with `years`), except that a `PUT` may leave a past day as it is |
 | `POST /organiser/api-clients/{id}/rotate` | A new key, `{ client, key }`; the old one stops at once |
 | `POST /organiser/api-clients/{id}/disable`, `/enable`, `/revoke` | Stops a key until enabled; starts it again; stops it for good (`api_client.revoked` after) |
 | `GET /organiser/widgets` | With `api_clients.manage` (D150): each widget (`id`, `key`, `clientId`, `clientName`, `clientLive`, `label`, `kind`, `presets`, `accent`, `locale`, `allowedOrigins`, `isEnabled`, `createdAt`) |

@@ -9,7 +9,8 @@ namespace BrightTime.Web.Tests;
 /// <summary>
 /// Public API keys in the console (D149). The county's organiser makes a key, which is shown on
 /// that page only (its hash kept, nothing in the URL), then rotates it (a new key), disables and
-/// revokes it; a key with nothing to read is refused. A provider's admin can't reach the page.
+/// revokes it; a key with nothing to read is refused. A key may have a last day (D205), shown with
+/// the days left to it. A provider's admin can't reach the page.
 /// </summary>
 [Collection(ConsoleDatabase.Name)]
 public sealed partial class ApiClientsConsoleTests(ConsoleFixture db)
@@ -77,6 +78,20 @@ public sealed partial class ApiClientsConsoleTests(ConsoleFixture db)
         (await db.ScalarAsync<bool>("select revoked_at is not null and secret_hash is null from platform.api_client where id = @id", ("id", id))).ShouldBeTrue();
         await organiser.GetAsync("/organiser/api-clients?done=revoked");
         Shown(organiser.Html).ShouldContain("Revoked: its key stops within a minute, for good.");
+
+        // A last day (D205): today or later, shown with the days left; one already gone is refused.
+        string last = await db.ScalarAsync<string>("select to_char((now() at time zone timezone)::date + 9, 'YYYY-MM-DD') from platform.tenant where id = (select tenant_id from platform.api_client where id = @id)", ("id", id));
+        string gone = await db.ScalarAsync<string>("select to_char((now() at time zone timezone)::date - 1, 'YYYY-MM-DD') from platform.tenant where id = (select tenant_id from platform.api_client where id = @id)", ("id", id));
+        string dated = "Museum guide " + Guid.NewGuid().ToString("N")[..8];
+        await organiser.GetAsync("/organiser/api-clients");
+        await organiser.PostAsync("/organiser/api-clients", "create", ("new-name", dated), ("new-scope", "listings.read"), ("new-rate", "60"), ("new-expires", gone));
+        Shown(organiser.Html).ShouldContain("A key's last day is today or later, and at most 3 years away.");
+        await organiser.GetAsync("/organiser/api-clients");
+        await organiser.PostAsync("/organiser/api-clients", "create", ("new-name", dated), ("new-scope", "listings.read"), ("new-rate", "60"), ("new-expires", last));
+        (await db.ScalarAsync<string>("select to_char(expires_on, 'YYYY-MM-DD') from platform.api_client where name = @n", ("n", dated))).ShouldBe(last);
+        await organiser.GetAsync("/organiser/api-clients");
+        Shown(organiser.Html).ShouldContain("9 days left");
+        organiser.Html.ShouldContain($"value=\"{last}\"");
 
         using Browser provider = db.NewBrowser();
         await provider.SignInAsync($"admin@{db.Data.Organisations.First(o => o.Status == "approved").Slug}.example.org");

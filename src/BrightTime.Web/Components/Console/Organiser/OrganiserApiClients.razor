@@ -13,7 +13,7 @@
     The public API's partner keys (D149): every client the county has made, live ones first, with
     what each did in the last 24 hours. A key is shown on the page that makes or rotates it and
     never again; only its hash is kept. Disabling stops a key until it's enabled; revoking stops it
-    for good.
+    for good. A key with a last day (D205) shows how many days it has left, or that it ran out.
 *@
 <PageTitle>@T["apiclients.title"] · BrightTime</PageTitle>
 
@@ -61,6 +61,7 @@ else
                         <th scope="col">@T["apiclients.col.scopes"]</th>
                         <th scope="col">@T["apiclients.col.rate"]</th>
                         <th scope="col">@T["apiclients.col.state"]</th>
+                        <th scope="col">@T["apiclients.col.expires"]</th>
                         <th scope="col">@T["apiclients.col.requests"]</th>
                         <th scope="col">@T["apiclients.col.refused"]</th>
                         <th scope="col">@T["apiclients.col.throttled"]</th>
@@ -75,6 +76,7 @@ else
                             <td>@string.Join(", ", c.Scopes.Select(s => T["apiclients.scope." + s].ToString()))</td>
                             <td>@T.Number(c.RatePerMinute)</td>
                             <td>@T["apiclients.state." + State(c)]</td>
+                            <td>@Expiry(c)</td>
                             <td>@T.Number(day?.Requests ?? 0)</td>
                             <td>@T.Number(day?.Refused ?? 0)</td>
                             <td>@T.Number(day?.Throttled ?? 0)</td>
@@ -83,6 +85,7 @@ else
                     }
                     <tr>
                         <th scope="row">@T["apiclients.anonymous"]</th>
+                        <td></td>
                         <td></td>
                         <td></td>
                         <td></td>
@@ -104,6 +107,10 @@ else
                     {
                         <text> · @T["apiclients.contact"] <span dir="ltr">@contact</span></text>
                     }</p>
+                @if (c.ExpiresOn is not null)
+                {
+                    <p>@T["apiclients.col.expires"]: @Expiry(c)</p>
+                }
                 @if (c.AllowedOrigins.Count > 0)
                 {
                     <p>@T["apiclients.origins"] <span dir="ltr">@string.Join(", ", c.AllowedOrigins)</span></p>
@@ -147,6 +154,7 @@ else
     private ApiClientTraffic? _anonymous;
     private ApiClientIssued? _issued;
     private string? _problem;
+    private DateOnly _today;
 
     protected override async Task OnInitializedAsync()
     {
@@ -158,24 +166,40 @@ else
 
     private async Task LoadAsync()
     {
+        _today = Get<ApiClients>().Today;
         IReadOnlyList<ApiClientView> clients = await Get<ApiClients>().ListAsync();
         IReadOnlyList<ApiClientTraffic> traffic = await Get<ApiRequestMetrics>().SinceAsync(Get<IClock>().UtcNow.AddHours(-24));
         _anonymous = traffic.FirstOrDefault(t => t.ClientId is null);
         _page = [.. clients.Select(c => (c, traffic.FirstOrDefault(t => t.ClientId == c.Id)))];
     }
 
-    private static string State(ApiClientView c) => c.RevokedAt is not null ? "revoked" : c.IsEnabled ? "live" : "disabled";
+    private string State(ApiClientView c) =>
+        c.RevokedAt is not null ? "revoked" : !c.IsEnabled ? "disabled" : ApiClients.HasRunOut(c.ExpiresOn, _today) ? "expired" : "live";
+
+    // Its last day and the days left to it, today included; or that it ran out; or that it doesn't.
+    private string Expiry(ApiClientView c) => c.ExpiresOn switch
+    {
+        null => T["apiclients.expires.never"],
+        { } last when ApiClients.HasRunOut(last, _today) => T.Format("apiclients.expires.ran_out", ("day", T.DateShort(last))),
+        { } last when last == _today => T.DateShort(last) + " · " + T["apiclients.expires.today"],
+        { } last => T.DateShort(last) + " · " + T.Format("apiclients.expires.left", ("count", last.DayNumber - _today.DayNumber)),
+    };
 
     private ApiClientInput Input(string prefix)
     {
         IFormCollection form = HttpContext.Request.Form;
         int? rate = int.TryParse(form[prefix + "-rate"].ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int r) ? r : null;
+        // A date box sends yyyy-MM-dd, or nothing. Anything else reads as a day long past, which is refused.
+        string expires = form[prefix + "-expires"].ToString().Trim();
+        DateOnly? last = expires.Length == 0 ? null
+            : DateOnly.TryParseExact(expires, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateOnly d) ? d : DateOnly.MinValue;
         return new ApiClientInput(
             form[prefix + "-name"].ToString(),
             form[prefix + "-contact"].ToString(),
             [.. form[prefix + "-scope"].Where(s => s is not null).Select(s => s!)],
             rate,
-            form[prefix + "-origins"].ToString().Split(['\n', '\r', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            form[prefix + "-origins"].ToString().Split(['\n', '\r', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            last);
     }
 
     private async Task CreateAsync()

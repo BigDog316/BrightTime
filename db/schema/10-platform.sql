@@ -668,6 +668,8 @@ create table api_client (
   created_by     uuid,
   key_rotated_at timestamptz,
   updated_at     timestamptz not null default now(),
+  -- D205: the last day, in the county's time, the key works; none, and it doesn't run out.
+  expires_on     date,
   constraint ux_api_client_client_id unique (client_id),
   constraint ck_api_client_name check (length(btrim(name)) between 1 and 200),
   constraint ck_api_client_rate check (rate_limit_per_min between 1 and 6000),

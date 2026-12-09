@@ -220,8 +220,8 @@ bypasses row-level security: a superuser, or a login with `Options=-c role=brigh
    - Then it sets `status = 'active'` and emails each organiser a link to choose a password. The
      link lasts 3 days. If a send fails, or the link runs out, run `invite --slug <slug>`: it
      sends a fresh one to each organiser still without a password.
-   - Restart the worker. It books each tenant's nightly jobs at start: agreements, clearances,
-     the rollup, supply, re-encryption. A tenant counts once it has a domain.
+   - Restart the worker. It books each tenant's nightly jobs at start: agreements, partners' API
+     keys, clearances, the rollup, supply, re-encryption. A tenant counts once it has a domain.
    - A host that served the closed site keeps saying so for up to 5 minutes.
 6. **Check:**
    - the site answers on its domain;

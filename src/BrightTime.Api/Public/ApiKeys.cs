@@ -28,7 +28,8 @@ public static class ApiScopeExtensions
 /// <summary>
 /// Partners' keys on <c>/api/v1/public</c> (D149). A call without <see cref="Header"/> is
 /// anonymous, as it always was, limited by its network. A call with one must carry a key this
-/// county issued, enabled and not revoked (else 401 <c>api_client.invalid</c>), whose scopes cover
+/// county issued, enabled and not revoked (else 401 <c>api_client.invalid</c>), not run out (else
+/// 401 <c>api_client.expired</c>, D205: told only to a caller holding the whole key), whose scopes cover
 /// the route (else 403 <c>api_client.scope</c>), from one of its origins if it lists any (else 403
 /// <c>api_client.origin</c>); then it's limited at the client's own rate. Every public call is
 /// counted for the traffic page, by client, minute, route and status class.
@@ -68,6 +69,16 @@ public sealed class ApiKeyMiddleware(RequestDelegate next, ApiTrafficCounter cou
             {
                 counter.Count(tenantId, null, now, endpoint, StatusCodes.Status401Unauthorized);
                 await ApiProblems.From(new Error(ErrorKind.Unauthenticated, "api_client.invalid", "That API key isn't one this county issued, or it was disabled or revoked."))
+                    .ExecuteAsync(context).ConfigureAwait(false);
+                return;
+            }
+
+            if (ApiClients.HasRunOut(client.ExpiresOn, clock.TodayIn(tenant.TimeZone)))
+            {
+                counter.Count(tenantId, client.Id, now, endpoint, StatusCodes.Status401Unauthorized);
+                string last = client.ExpiresOn!.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                await ApiProblems.From(new Error(ErrorKind.Unauthenticated, "api_client.expired", $"That API key ran out after {last}; ask the county for a new date.",
+                        Arguments: new Dictionary<string, object>(StringComparer.Ordinal) { ["date"] = last }))
                     .ExecuteAsync(context).ConfigureAwait(false);
                 return;
             }

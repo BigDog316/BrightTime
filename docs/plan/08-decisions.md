@@ -9819,7 +9819,7 @@ the organiser's incidents.
 No catalogue or schema changes. Tests: `ControlStyleTests` (27). The whole suite, 2060 tests,
 passed here.
 
-### D205 — Partners' API keys can run out (**proposed**)
+### D205 — Partners' API keys can run out (**accepted 2026-12-09**)
 
 D149 left out expiry dates for partners' keys. Sam chose on 2026-12-09 to add them: an optional
 last day set by the county, expired keys refused, the days left shown in the console, and the

@@ -14,6 +14,12 @@ RUN dotnet publish src/BrightTime.Web/BrightTime.Web.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS runtime
 WORKDIR /app
 
+# Ubuntu's glibc 2.39-0ubuntu8.13 (CVE-2026-136270), until Microsoft's image carries it: then
+# remove this. Only those two packages are upgraded; nothing else is installed.
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends --only-upgrade libc6 libc-bin \
+ && rm -rf /var/lib/apt/lists/*
+
 # Non-root. The container writes nothing outside /tmp.
 RUN useradd --uid 64198 --create-home --shell /usr/sbin/nologin brighttime
 USER 64198

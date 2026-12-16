@@ -57,7 +57,7 @@ public sealed record ApiClientRecord(
 /// last day in the county's time, and is refused from the next; a new date, or none, starts it
 /// again. Every change is audited.
 /// </summary>
-public sealed class ApiClients(PlatformDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock) : IApiClientDirectory
+public sealed class ApiClients(PlatformDbContext db, ITenantContext tenant, AuditTrail audit, IClock clock) : IApiClientDirectory, IApiKeyLetters
 {
     public const string Created = "platform.api_client.created";
     public const string Changed = "platform.api_client.changed";
@@ -230,7 +230,56 @@ public sealed class ApiClients(PlatformDbContext db, ITenantContext tenant, Audi
         await FindAsync(id, cancellationToken).ConfigureAwait(false) is { } found ? Summary(found) : null;
 
     private ApiClientSummary Summary(ApiClientView c) =>
-        new(c.Id, c.Name, c.ClientId, c.IsEnabled && c.RevokedAt is null && !HasRunOut(c.ExpiresOn, Today), c.ExpiresOn, c.IsEnabled && c.RevokedAt is null);
+        new(c.Id, c.Name, c.ClientId, c.IsEnabled && c.RevokedAt is null && !HasRunOut(c.ExpiresOn, Today), c.ExpiresOn, c.IsEnabled && c.RevokedAt is null,
+            c.ContactEmail is not null);
+
+    /// <summary>
+    /// The moment a key with <paramref name="lastDay"/> stops (D206): the start of the next day in
+    /// the county's zone, or the first moment after it if a clock change skips it.
+    /// </summary>
+    public static DateTimeOffset StopsAt(DateOnly lastDay, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        DateTime next = lastDay.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        while (zone.IsInvalidTime(next))
+        {
+            next = next.AddMinutes(30);
+        }
+
+        return new DateTimeOffset(next, zone.GetUtcOffset(next)).ToUniversalTime();
+    }
+
+    public async Task<ApiKeyLetter?> LetterAsync(Guid clientId, DateOnly lastDay, string notice, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        DateOnly today = Today;
+        bool fits = notice switch
+        {
+            ApiKeyExpiryMail.Expiring => lastDay >= today,
+            ApiKeyExpiryMail.Lapsed => lastDay < today,
+            _ => false,
+        };
+        if (!fits)
+        {
+            return null;
+        }
+
+        bool lapsed = notice == ApiKeyExpiryMail.Lapsed;
+        return await db.InTransactionAsync(ct => db.Database.SqlQuery<ApiKeyLetter>(
+                $"""
+                 select c.contact_email as "To", c.name as "Name", c.client_id::text as "ClientId", c.expires_on as "LastDay", t.region_name as "Region"
+                   from platform.api_client c join platform.tenant t on t.id = c.tenant_id
+                  where c.id = {clientId} and c.is_enabled and c.revoked_at is null and c.contact_email is not null and c.expires_on = {lastDay}
+                    and (case when {lapsed} then c.contact_lapsed_for else c.contact_warned_for end) is distinct from {lastDay}
+                 """)
+            .FirstOrDefaultAsync(ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task MarkToldAsync(Guid clientId, DateOnly lastDay, string notice, CancellationToken cancellationToken = default) =>
+        db.InTransactionAsync(ct => notice == ApiKeyExpiryMail.Lapsed
+                ? db.Database.ExecuteSqlAsync($"update platform.api_client set contact_lapsed_for = {lastDay} where id = {clientId}", ct)
+                : db.Database.ExecuteSqlAsync($"update platform.api_client set contact_warned_for = {lastDay} where id = {clientId}", ct),
+            cancellationToken);
 
     public async Task<ApiClientView?> FindAsync(Guid id, CancellationToken cancellationToken = default)
     {

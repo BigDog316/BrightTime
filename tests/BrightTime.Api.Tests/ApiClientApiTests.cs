@@ -181,9 +181,18 @@ public sealed class ApiClientApiTests(ApiFixture api)
         Uri self = new($"api/v1/organiser/api-clients/{id}", UriKind.Relative);
         object With(DateOnly? last) => new { name, scopes = new[] { "listings.read" }, ratePerMinute = 100, expiresOn = last?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) };
 
-        // Its last day is today: it works, and the page says so.
+        // Far off, a call doesn't say when the key stops (D206).
+        (await organiser.PutAsJsonAsync(self, With(today.AddDays(ApiKeyMiddleware.SunsetWithinDays + 1)), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await CallAsync("listings", key)).Headers.Contains(ApiKeyMiddleware.SunsetHeader).ShouldBeFalse();
+
+        // Its last day is today: it works, each call says when it stops, and the page says so.
         (await organiser.PutAsJsonAsync(self, With(today), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await CallAsync("listings", key)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        HttpResponseMessage lastCall = await CallAsync("listings", key);
+        lastCall.StatusCode.ShouldBe(HttpStatusCode.OK);
+        TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(await api.ScalarAsync<string>(
+            "select t.timezone from platform.api_client c join platform.tenant t on t.id = c.tenant_id where c.id = @id", ("id", id)));
+        lastCall.Headers.GetValues(ApiKeyMiddleware.SunsetHeader).Single()
+            .ShouldBe(ApiClients.StopsAt(today, zone).ToString("r", System.Globalization.CultureInfo.InvariantCulture));
         (await RowAsync(organiser, id)).GetProperty("client").GetProperty("expiresOn").GetString().ShouldBe(today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         (await api.ScalarAsync<long>(
             "select count(*) from platform.audit_event where action = 'platform.api_client.changed' and @id = any(subject_ids) and detail->>'expires_on' = @d",

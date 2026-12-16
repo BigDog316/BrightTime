@@ -3,9 +3,9 @@ namespace BrightTime.Modules.Platform.Contracts;
 /// <summary>
 /// A public API client as other modules see it (D150): never its key. On: enabled and not revoked.
 /// Live: on, and not run out (D205). <paramref name="ExpiresOn"/> is its key's last day in the
-/// county's time.
+/// county's time. <paramref name="HasContact"/>: it has a contact address to tell (D206).
 /// </summary>
-public sealed record ApiClientSummary(Guid Id, string Name, string ClientId, bool IsLive, DateOnly? ExpiresOn = null, bool IsOn = false);
+public sealed record ApiClientSummary(Guid Id, string Name, string ClientId, bool IsLive, DateOnly? ExpiresOn = null, bool IsOn = false, bool HasContact = false);
 
 /// <summary>
 /// The tenant's public API clients (D149), for what hangs off one: a widget is shown only while

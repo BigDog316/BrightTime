@@ -1,3 +1,6 @@
+using BrightTime.Abstractions.Messaging;
+using BrightTime.Hosting.Localisation;
+using BrightTime.Hosting.Mail;
 using BrightTime.Infrastructure.Auditing;
 using BrightTime.Infrastructure.Jobs;
 using BrightTime.Infrastructure.Persistence;
@@ -22,7 +25,8 @@ namespace BrightTime.IntegrationTests;
 /// keys of each key that's on and runs out within two weeks (today's included), and of each that
 /// ran out in the last week, once for each last day: not of one with no last day, one further off,
 /// one long run out, or one disabled or revoked. A key works through its last day in the county's
-/// time.
+/// time. A key's contact is emailed too (D206), once for each last day, however many nights the
+/// sweep books it.
 /// </summary>
 [Collection(nameof(DatabaseCollection))]
 public sealed class ApiKeyExpiryTests(DatabaseFixture database)
@@ -121,6 +125,88 @@ public sealed class ApiKeyExpiryTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task A_keys_contact_is_emailed_once_for_each_last_day()
+    {
+        Assert.SkipUnless(database.IsAvailable, database.SkipReason ?? "No database.");
+        await TestHost.EnsureLoginsAsync(Cs, Ct);
+        Guid tenant = UuidV7.NewId();
+        Guid soon = UuidV7.NewId();
+        Guid lapsed = UuidV7.NewId();
+        string queue = "keys-" + tenant.ToString("N")[..8];
+        DateOnly today = SystemClock.Instance.TodayIn(NewYork);
+        await using (NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct))
+        {
+            await Sql.SeedTenantAsync(connection, tenant, "keys-" + tenant.ToString("N"));
+            await Sql.ExecAsync(connection, null,
+                """
+                insert into platform.api_client (id, tenant_id, name, client_id, secret_hash, scopes, is_enabled, expires_on, contact_email)
+                select coalesce(v.id, gen_random_uuid()), @t, v.name, 'bt' || substr(md5(random()::text), 1, 16), '\x00'::bytea,
+                       array['listings.read'], v.enabled, v.expires, v.contact
+                  from (values (@soon, 'Library <finder>', @in10, true, 'dev@library.example.org'),
+                               (@lapsed, 'Parks & trails', @ago3, true, 'apps@parks.example.org'),
+                               (null::uuid, 'No contact', @in10, true, null::text),
+                               (null::uuid, 'Disabled', @in10, false, 'off@example.org')) as v(id, name, expires, enabled, contact);
+                """,
+                [("t", tenant), ("soon", soon), ("lapsed", lapsed), ("in10", today.AddDays(10)), ("ago3", today.AddDays(-3))]);
+        }
+
+        RecordingMail mail = new();
+        await using ServiceProvider worker = Worker(tenant, mail);
+        async Task NightAsync()
+        {
+            await SweepAsync(worker, tenant);
+            await using NpgsqlConnection c = await Sql.OpenAsync(Cs, Ct);
+            await Sql.ExecAsync(c, null, "update platform.job set queue = @q where tenant_id = @t and job_type = @j and state = 'ready'",
+                [("q", queue), ("t", tenant), ("j", ApiKeyExpiryMail.JobType)]);
+            await worker.GetRequiredService<JobRunner>().DrainAsync(Ct);
+        }
+
+        await NightAsync();
+        await NightAsync();
+        mail.Sent.Count.ShouldBe(2, "one each, the second night sending nothing");
+
+        EmailMessage warned = mail.Sent.Single(m => m.To == "dev@library.example.org");
+        string clientId = await ScalarAsync<string>("select client_id::text from platform.api_client where id = @id", soon);
+        warned.Subject.ShouldContain("stops after");
+        warned.Subject.ShouldContain("Kettle County, New York");
+        warned.TextBody.ShouldContain(clientId);
+        warned.TextBody.ShouldContain("Library <finder>");
+        warned.HtmlBody.ShouldContain("Library &lt;finder&gt;");
+        warned.TextBody.ShouldNotContain("email.api_key");
+        warned.TextBody.ShouldContain("Your key stays the same.");
+        EmailMessage told = mail.Sent.Single(m => m.To == "apps@parks.example.org");
+        told.Subject.ShouldContain("has stopped");
+        told.HtmlBody.ShouldContain("Parks &amp; trails");
+
+        (await ScalarAsync<string>("select to_char(contact_warned_for, 'YYYY-MM-DD') from platform.api_client where id = @id", soon))
+            .ShouldBe(today.AddDays(10).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        (await ScalarAsync<string>("select to_char(contact_lapsed_for, 'YYYY-MM-DD') from platform.api_client where id = @id", lapsed))
+            .ShouldBe(today.AddDays(-3).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+
+        // A new last day is a new warning.
+        await using (NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct))
+        {
+            await Sql.ExecAsync(connection, null, "update platform.api_client set expires_on = @d where id = @id", [("d", today.AddDays(12)), ("id", soon)]);
+        }
+
+        await NightAsync();
+        mail.Sent.Count(m => m.To == "dev@library.example.org").ShouldBe(2);
+        mail.Sent.Count.ShouldBe(3);
+
+        // The letter answers only for the key's own day and a notice that fits it.
+        await using AsyncServiceScope scope = worker.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(new TenantId(tenant), NewYork, Locale.English);
+        IApiKeyLetters letters = scope.ServiceProvider.GetRequiredService<IApiKeyLetters>();
+        (await letters.LetterAsync(soon, today.AddDays(10), ApiKeyExpiryMail.Expiring, Ct)).ShouldBeNull("no longer its last day");
+        (await letters.LetterAsync(soon, today.AddDays(12), ApiKeyExpiryMail.Lapsed, Ct)).ShouldBeNull("it hasn't passed");
+        (await letters.LetterAsync(soon, today.AddDays(12), ApiKeyExpiryMail.Expiring, Ct)).ShouldBeNull("told already");
+    }
+
+    [Fact]
+    public void A_key_stops_at_the_start_of_the_next_day_in_the_county() =>
+        ApiClients.StopsAt(new DateOnly(2026, 12, 9), NewYork).ShouldBe(new DateTimeOffset(2026, 12, 10, 5, 0, 0, TimeSpan.Zero));
+
+    [Fact]
     public void The_sweep_asks_for_the_permission_that_manages_keys() =>
         ApiKeyExpirySweepHandler.ManagePermission.ShouldBe(Permissions.ApiClients.Manage);
 
@@ -152,9 +238,24 @@ public sealed class ApiKeyExpiryTests(DatabaseFixture database)
         return await scope.ServiceProvider.GetRequiredService<ApiKeyExpirySweepHandler>().SweepAsync(bookNext: true, Ct);
     }
 
-    private ServiceProvider Worker(Guid tenant) =>
+    private async Task<T> ScalarAsync<T>(string sql, Guid id)
+    {
+        await using NpgsqlConnection connection = await Sql.OpenAsync(Cs, Ct);
+        return await Sql.ScalarAsync<T>(connection, null, sql, [("id", id)]);
+    }
+
+    private ServiceProvider Worker(Guid tenant, RecordingMail? mail = null) =>
         TestHost.Worker(Cs, "keys-" + tenant.ToString("N")[..8], services =>
         {
+            if (mail is not null)
+            {
+                services.AddScoped<IAuditWriter>(sp => sp.GetRequiredService<AuditTrail>());
+                services.AddBrightTimeText(hasDatabase: true);
+                services.AddSingleton<IEmailSender>(mail);
+                services.AddScoped<IApiKeyLetters>(sp => sp.GetRequiredService<ApiClients>());
+                services.AddJobHandler<ApiKeyExpiryMailHandler>();
+            }
+
             string jobs = TestHost.As(Cs, TestHost.JobsLogin);
             services.AddScoped(sp => new AuditTrail(
                 sp.GetRequiredService<ITenantContext>(), NoAuditRequestInfo.Instance, sp.GetRequiredService<IClock>(), sp.GetRequiredService<NpgsqlDataSource>()));
@@ -165,4 +266,19 @@ public sealed class ApiKeyExpiryTests(DatabaseFixture database)
             services.AddScoped<IApiClientDirectory>(sp => sp.GetRequiredService<ApiClients>());
             services.AddJobHandler<ApiKeyExpirySweepHandler>();
         });
+
+    private sealed class RecordingMail : IEmailSender
+    {
+        public List<EmailMessage> Sent { get; } = [];
+
+        public Task<DeliveryReceipt> SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
+        {
+            lock (Sent)
+            {
+                Sent.Add(message);
+            }
+
+            return Task.FromResult(new DeliveryReceipt(true, "test"));
+        }
+    }
 }

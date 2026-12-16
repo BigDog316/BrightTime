@@ -252,6 +252,10 @@ public static class JobsComposition
         services.AddScoped<IApiClientDirectory>(sp => sp.GetRequiredService<BrightTime.Modules.Platform.Clients.ApiClients>());
         BrightTime.Modules.Integrations.IntegrationsServices.AddApiKeyJobs(services);
 
+        // And each key's contact, by email, once for each last day (D206).
+        services.AddScoped<IApiKeyLetters>(sp => sp.GetRequiredService<BrightTime.Modules.Platform.Clients.ApiClients>());
+        services.AddJobHandler<BrightTime.Hosting.Mail.ApiKeyExpiryMailHandler>();
+
         // The OneRoster sync (D160): each night at half past four in the county's time, and when an
         // organiser asks, a connection that's on reads its district's students and finds them among
         // the households families made. It never makes one.

@@ -103,7 +103,9 @@ keyed call, as does a route outside the key's scopes: 403 `api_client.scope`. A 
 sites refuses a call from a browser on another (`Origin`): 403 `api_client.origin`. A key may have
 a last day (D205): it works through that day in the county's time, and from the next a call with it
 is a 401 `api_client.expired`, with the day in `date`. Only a caller that sends the whole key, secret
-included, is told it ran out; a wrong secret is `api_client.invalid` as before.
+included, is told it ran out; a wrong secret is `api_client.invalid` as before. From 14 days before
+the last day, each answer to a keyed call carries `Sunset` (RFC 8594): the moment the key stops, the
+start of the next day in the county's time, as an HTTP date (D206).
 
 | Route | |
 |---|---|

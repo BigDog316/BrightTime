@@ -21,9 +21,10 @@ namespace BrightTime.Modules.Integrations.ApiKeys;
 /// The nightly look at partners' API keys (D205), twenty past midnight in the county's time. The
 /// county's organisers who look after keys are told of each key that's on (enabled, not revoked)
 /// and runs out within <see cref="ReminderDays"/> days, once for that last day; and of each that
-/// ran out in the last <see cref="LapsedWithinDays"/> days, once. Nothing is switched off: a key
-/// that has run out is refused where it's checked, and works again with a later date. Then the
-/// next night's is booked.
+/// ran out in the last <see cref="LapsedWithinDays"/> days, once. A key with a contact address has
+/// an email booked for each too (D206, <see cref="ApiKeyExpiryMail"/>), which the key's row stops
+/// from being sent twice. Nothing is switched off: a key that has run out is refused where it's
+/// checked, and works again with a later date. Then the next night's is booked.
 /// </summary>
 public sealed class ApiKeyExpirySweepHandler(
     IntegrationsDbContext db, TenantContext tenant, IClock clock, IApiClientDirectory clients, IIdentityQueries identity) : IJobHandler
@@ -74,6 +75,16 @@ public sealed class ApiKeyExpirySweepHandler(
         {
             await db.InTransactionAsync(async ct =>
             {
+                foreach ((ApiClientSummary client, DateOnly last) in lapsed)
+                {
+                    await BookMailAsync(client, last, ApiKeyExpiryMail.Lapsed, ct).ConfigureAwait(false);
+                }
+
+                foreach ((ApiClientSummary client, DateOnly last) in expiring)
+                {
+                    await BookMailAsync(client, last, ApiKeyExpiryMail.Expiring, ct).ConfigureAwait(false);
+                }
+
                 foreach (Guid organiser in await identity.GetUsersWithPermissionAsync(ManagePermission, ct).ConfigureAwait(false))
                 {
                     foreach ((ApiClientSummary client, DateOnly last) in lapsed)
@@ -103,6 +114,25 @@ public sealed class ApiKeyExpirySweepHandler(
         }
 
         return (lapsed.Count, expiring.Count);
+    }
+
+    // The contact's email, if the key has a contact: the host sends it unless the key's row says they were told.
+    private Task BookMailAsync(ApiClientSummary client, DateOnly last, string notice, CancellationToken ct)
+    {
+        if (!client.HasContact)
+        {
+            return Task.CompletedTask;
+        }
+
+        ApiKeyExpiryMail mail = new(client.Id, last, notice);
+        return db.EnqueueJobAsync(new JobRequest
+        {
+            JobType = ApiKeyExpiryMail.JobType,
+            TenantId = tenant.TenantId,
+            UniqueKey = mail.Key,
+            Payload = mail,
+            Priority = 50,
+        }, ct);
     }
 
     // Once for each organiser, key, last day and notice: a retried sweep, or the next night's, says

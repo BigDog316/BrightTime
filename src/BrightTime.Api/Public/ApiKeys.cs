@@ -29,7 +29,9 @@ public static class ApiScopeExtensions
 /// Partners' keys on <c>/api/v1/public</c> (D149). A call without <see cref="Header"/> is
 /// anonymous, as it always was, limited by its network. A call with one must carry a key this
 /// county issued, enabled and not revoked (else 401 <c>api_client.invalid</c>), not run out (else
-/// 401 <c>api_client.expired</c>, D205: told only to a caller holding the whole key), whose scopes cover
+/// 401 <c>api_client.expired</c>, D205: told only to a caller holding the whole key; within
+/// <see cref="SunsetWithinDays"/> days of its last day each answer says when it stops, in
+/// <see cref="SunsetHeader"/>, D206), whose scopes cover
 /// the route (else 403 <c>api_client.scope</c>), from one of its origins if it lists any (else 403
 /// <c>api_client.origin</c>); then it's limited at the client's own rate. Every public call is
 /// counted for the traffic page, by client, minute, route and status class.
@@ -43,6 +45,12 @@ public sealed class ApiKeyMiddleware(RequestDelegate next, ApiTrafficCounter cou
     public const string Header = "X-Api-Key";
     public const string ItemKey = "brighttime.api_client";
     public const string LimitHeader = "X-RateLimit-Limit";
+
+    /// <summary>When a key stops, as an HTTP date (RFC 8594), on a keyed call near its last day (D206).</summary>
+    public const string SunsetHeader = "Sunset";
+
+    /// <summary>How near its last day a key's calls carry <see cref="SunsetHeader"/>: as near as the county is warned.</summary>
+    public const int SunsetWithinDays = Modules.Platform.Contracts.ApiKeyExpiry.ReminderDays;
     public static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
 
     private static readonly PathString Public = "/api/v1/public";
@@ -73,7 +81,8 @@ public sealed class ApiKeyMiddleware(RequestDelegate next, ApiTrafficCounter cou
                 return;
             }
 
-            if (ApiClients.HasRunOut(client.ExpiresOn, clock.TodayIn(tenant.TimeZone)))
+            DateOnly today = clock.TodayIn(tenant.TimeZone);
+            if (ApiClients.HasRunOut(client.ExpiresOn, today))
             {
                 counter.Count(tenantId, client.Id, now, endpoint, StatusCodes.Status401Unauthorized);
                 string last = client.ExpiresOn!.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
@@ -92,6 +101,10 @@ public sealed class ApiKeyMiddleware(RequestDelegate next, ApiTrafficCounter cou
 
             context.Items[ItemKey] = client;
             context.Response.Headers[LimitHeader] = client.RatePerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (client.ExpiresOn is { } lastDay && lastDay.DayNumber - today.DayNumber <= SunsetWithinDays)
+            {
+                context.Response.Headers[SunsetHeader] = ApiClients.StopsAt(lastDay, tenant.TimeZone).ToString("r", System.Globalization.CultureInfo.InvariantCulture);
+            }
         }
 
         int status = StatusCodes.Status500InternalServerError;

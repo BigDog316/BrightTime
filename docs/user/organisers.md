@@ -451,8 +451,9 @@ get their own limit and you see their traffic.
   effect within a minute.
 - **Its last day** (optional): the key works through that day, in the county's time, and is
   refused from the next. The table shows the days left, and a notification tells you two weeks
-  before, and again once it has run out. To keep it working, give it a later day, or none, under
-  **Change**: the partner's key stays the same.
+  before, and again once it has run out. The key's contact email gets the same two emails, in
+  the county's language, so give the partner's address there. To keep it working, give it a
+  later day, or none, under **Change**: the partner's key stays the same.
 - The table shows each key's last 24 hours: calls, those refused, those over its limit, and the
   last call, and calls made without a key. Every change to a key is in the audit log.
 

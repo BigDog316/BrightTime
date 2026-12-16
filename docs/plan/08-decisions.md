@@ -9881,6 +9881,57 @@ it.
 Tests: `ApiKeyExpiryTests` (7), one new in `ApiClientApiTests`, and `ApiClientsConsoleTests`
 extended. The whole suite, 2068 tests, passed here.
 
+### D206 — A partner hears before its key runs out (**proposed**)
+
+D205 told only the county, and left two gaps: nothing emailed the partner, and the API gave no
+warning before refusing a key. Sam chose on 2026-12-13 to close both.
+
+**The email.** The night's `integration.api_key_expiry` sweep, for each key it tells the county
+of, also books `platform.api_key_expiry_mail` if the key has a contact address (D149's
+`contact_email`). The worker sends it: two weeks before the last day ("Your API key for … stops
+after …") and once it has run out ("… has stopped"). It names the key and its public client id,
+never its secret; gives the last day; says to ask the county for a later day, with the key kept;
+and says why they got it (they're the key's contact). It's worded in the county's language, since a
+partner's own isn't kept, and every value is encoded. Nothing links to the console: a partner has
+no sign-in there.
+
+**Once for each last day.** A job's unique key only dedupes jobs still waiting, so the key's row
+records what was sent: `contact_warned_for` and `contact_lapsed_for`, the last day each notice was
+about. The worker reads the letter just before sending and sends nothing if the key is off,
+revoked, has no contact, has a different last day now, the notice no longer fits the day, or the
+contact was told. It marks the row after the mail server accepts. A refused send is retried by
+the job, since a missed warning means calls refused without notice. A send that's accepted but
+not marked (the worker stops between the two) sends again: twice is better than never. A later
+last day is a new warning, as for the county.
+
+**The header.** From 14 days before its last day, today included, each answer to a call with the
+key carries `Sunset` (RFC 8594): the start of the day after the last, in the county's zone, as an
+HTTP date. A refused call (`api_client.expired`) doesn't carry it: the problem has the day.
+`ApiClients.StopsAt` works out the moment; a day whose midnight a clock change skips starts at the
+first moment after.
+
+**Migration `0014-api-key-contact`** adds the two columns.
+
+**Strings.** `email.api_key.*` in six languages, listed in each catalogue's `@@drafts` with the
+other emails for counsel's review. The console's hint now says the contact is reminded too.
+
+**Tests.**
+- `ApiKeyExpiryTests` (integration): over four keys (due soon, ran out, no contact, disabled) and
+  three nights, the two with contacts are emailed once each, with the key's name and client id
+  encoded and no raw string keys; the marks hold the days; a new last day sends a new warning.
+  The letter answers nothing for an old day, a notice that doesn't fit, or a contact told already.
+  Also the moment a key stops.
+- `ApiClientApiTests`: no `Sunset` far off; on the last day it's the start of the next day in the
+  county's zone.
+
+**Known gaps.**
+- **The county's language, not the partner's.**
+- **No email if the worker is down** for longer than D205's week; the header still warns.
+- **Translations are machine drafts** (Q13).
+
+Tests: `ApiKeyExpiryTests` (9), `ApiClientApiTests` extended. The whole suite, 2070 tests,
+passed here.
+
 ## Open questions
 
 **Q1 — Which New York county?** You chose "a New York county" without naming

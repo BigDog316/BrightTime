@@ -64,7 +64,7 @@ server work: D30 to D41; M3 from D42).
   - left: counsel's review of the notice, rights and terms, the manual accessibility audit and
     screen-reader pass (`docs/accessibility/audit.md`), the store checklists, and the vendor pen
     test (plan/09).
-- **The full suite** is 2068 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
+- **The full suite** is 2070 tests, all passing on Windows against PostgreSQL 18.6 and PostGIS
   3.6.4. CI runs on Linux, so check `gh run list --branch main --limit 1` after each push.
 
 What follows is the record as it was built, oldest first at the top, with the latest slices
@@ -885,6 +885,11 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   its widgets stop showing. The console shows the days left. The nightly
   `integration.api_key_expiry` tells holders of `api_clients.manage` two weeks before and once it
   has run out (kind `api_key_expiry`). Migration `0013-api-key-expiry`.
+- **A partner hears before its key runs out** (D206): the same sweep books
+  `platform.api_key_expiry_mail` for each key with a contact address. The worker emails that
+  address, in the county's language, two weeks before and once it has run out, once for each last
+  day (`api_client.contact_warned_for`, `contact_lapsed_for`). Keyed calls within 14 days of the
+  last day carry a `Sunset` header. Migration `0014-api-key-contact`.
 - **The field cipher on Linux** (`ab1d6a8`, a fix, no decision): `AesGcmFieldCipher` shared one
   `AesGcm` per tenant across requests, and on Linux concurrent use corrupted ciphertexts
   (18,361 of 20,000 in its concurrency test). Main's CI caught it on D155's surge test. Each
@@ -1133,6 +1138,7 @@ D57 leaves two things open: QuestPDF's licence (Community is free only under US$
 D56 leaves two things open: what to do when a waived fee is paid anyway (it is logged now, not changed), and whether organisations must be paid out directly (Stripe Connect).
 D46 reports that deleting an organisation, listing or community report would fail against append-only tables; that needs a decision before anything deletes them.
 Counsel should also review the terms' draft text (`AccountTerms.Current`).
+D206 (a partner hears before its key runs out) is proposed.
 Q3 is answered (email plus, with a signed-form fallback), and the youth 30-minute refresh idle stays for now.
 
 - **Counsel:** confirm D31's rule that email plus covers only scopes that don't disclose a
@@ -1140,7 +1146,7 @@ Q3 is answered (email plus, with a signed-form fallback), and the youth 30-minut
   consent, confirmation and registration emails (each catalogue's `@@drafts`) before launch.
 - **Open questions:**
   - Q7 (map tiles and geocoding) and Q13 (translations).
-  - Q4 is answered (D176); the record classes' rules come next, one by one.
+  - Q4 is answered (D176); every record class now has its pruner.
   - Firebase and Apple developer accounts, for push in M2, and the app identifiers and
     signing fingerprints for `AppLinks:*`.
 

@@ -515,9 +515,11 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   (text, getting around, questions, people to ask, activities here, a collection) one language at
   a time, orders them, and publishes or archives the page. A language is a whole version of the
   page, as the public page has always read it. No schema change.
-- **System.Formats.Cbor pinned to 10.0.15** (D90): a DoS advisory (CVE-2026-118747) on
+- **System.Formats.Cbor pinned** (D90, now 10.0.16): a DoS advisory (CVE-2026-118747) on
   the 9.0.0 that Fido2 brings made every fresh restore fail NuGet audit. Central transitive
-  pinning is on; only that package changed. Drop the pin when Fido2 takes a fixed version.
+  pinning is on. Drop the pin when Fido2 takes a fixed version. Since 2026-12-15 the Microsoft
+  packages are on .NET 10.0.16, with `Microsoft.Bcl.Cryptography`, `Microsoft.Extensions.Identity.Core`
+  and `Microsoft.Extensions.Validation` pinned there too, for the advisories of 2026-12-10.
 - **Downloading a portfolio in the app** (D81): *Take it with you* on **Your
   portfolio** makes the printable PDF, and once they hold a badge, the badges (OB 3.0) and a
   learner record (CLR 2.0), with D68's route. The phone's share sheet saves or sends the file. The
@@ -836,7 +838,7 @@ Rebuild the compose volume first: the schema and the role permissions changed.
   the list nightly. The finder may read the list. `FinderPage.CorrectedText`; the API and the
   website say `finder.notice.corrected`. Migration `0012-catalogue-words`.
 - **The app's screens pressed in tests** (D198): bUnit 2.11.3 in `BrightTime.Ui.Shared.Tests`
-  (the newest that takes ASP.NET Core 10.0.12). `ScreenPressTests` puts the app's services over a
+  (it takes ASP.NET Core 10.0.12 or later). `ScreenPressTests` puts the app's services over a
   `FakeApi`, which now keeps each request's body (`SentTo`). Notification settings, text
   reminders, the address combobox and the corrected-search notice are typed into and pressed.
   The first test found the quiet-hours fields' `@bind` read only `HH:mm:ss`, so a window typed in

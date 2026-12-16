@@ -82,8 +82,8 @@ BRIGHTTIME_TEST_CONNECTION="Host=127.0.0.1;Port=5433;Database=brighttime;Usernam
     stand-in registered before `StartAsync`, since the app's own registrations only fill gaps;
     `ScreenPressTests` has one for the share sheet (`ShareSheet`), the system browser (`Browser`)
     and push (`Phone`), each keeping what it was handed.
-  bUnit is pinned at 2.11.3, the newest that takes ASP.NET Core 10.0.12; 2.12 and later need
-  10.0.13.
+  bUnit is pinned at 2.11.3, the approved version; it takes ASP.NET Core 10.0.12 or later.
+  Moving to a later bUnit is a package upgrade like any other.
 
 The full suite is 2024 tests (at D200), all passing against PostgreSQL 18.6 and PostGIS 3.6.4.
 

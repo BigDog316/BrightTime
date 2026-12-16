@@ -9881,7 +9881,7 @@ it.
 Tests: `ApiKeyExpiryTests` (7), one new in `ApiClientApiTests`, and `ApiClientsConsoleTests`
 extended. The whole suite, 2068 tests, passed here.
 
-### D206 — A partner hears before its key runs out (**proposed**)
+### D206 — A partner hears before its key runs out (**accepted 2026-12-15**)
 
 D205 told only the county, and left two gaps: nothing emailed the partner, and the API gave no
 warning before refusing a key. Sam chose on 2026-12-13 to close both.

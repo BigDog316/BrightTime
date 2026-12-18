@@ -571,6 +571,15 @@ comes" books that job at once for what waited (D196). The settings tell a person
 address is on `notify.suppression_list` and to ask the county, so delete the row to start mail
 again.
 
+Three emails go straight to an address instead, so `notify.suppression_list` doesn't stop them:
+- **Listing decisions** (D102), to whoever sent the listing in and the organisation's owners.
+  They have no setting.
+- **An incident's letter to a district** (D165), to the district's privacy contact. A refused
+  send is retried; marking the district told some other way stops it.
+- **A partner key's reminders** (D206), to the key's contact address, two weeks before its last
+  day and once it has run out. A refused send is retried. To stop them, clear the key's contact
+  under **Public API keys**.
+
 ## Badges
 
 - Set `Security:SigningKeys:default` (or one key per organisation) in the Api before anyone awards

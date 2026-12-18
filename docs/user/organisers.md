@@ -442,9 +442,10 @@ Partners who show the county's programs on their own sites or apps (a library, a
 them through the public API. They don't need a key, but with one, from **Public API keys**, they
 get their own limit and you see their traffic.
 
-- **Make a key**: who it's for, a contact, what it can read (programs, organisations, categories,
-  neighbourhoods and places, collections), how many calls a minute, and, if it's used from a web
-  page, the sites it's used on. Nothing about young people can be chosen.
+- **Make a key**: who it's for, the partner's contact email (it gets the key's reminders), what
+  it can read (programs, organisations, categories, neighbourhoods and places, collections), how
+  many calls a minute, and, if it's used from a web page, the sites it's used on. Nothing about
+  young people can be chosen.
 - **The key is shown once.** Copy it and give it to the partner safely; it isn't kept. If it's
   lost, **Rotate the key**: the partner gets a new one, and the old one stops.
 - **Disable** stops a key until you **Enable** it; **Revoke** stops it for good. Either takes
